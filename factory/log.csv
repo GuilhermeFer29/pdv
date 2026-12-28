@@ -4,3 +4,4 @@ id,order,risk,rounds,review,merged,undone
 02,02-base-site,high,4,4,yes,no
 04,04-entrar,high,2,5,yes,no
 07,07-dinheiro,medium,2,5,yes,no
+06,06-loja-e-usuarios,high,1,5,yes,no
