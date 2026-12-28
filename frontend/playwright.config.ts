@@ -1,6 +1,9 @@
 import { defineConfig } from '@playwright/test';
+import { portaDeTeste } from './tests/telas/porta';
 
-const ENDERECO = 'http://127.0.0.1:5174';
+// One port for each copy of the code: two stations can test their screens at the same moment.
+const PORTA = portaDeTeste(process.cwd());
+const ENDERECO = `http://127.0.0.1:${PORTA}`;
 
 export default defineConfig({
   testDir: 'tests/telas',
@@ -13,5 +16,5 @@ export default defineConfig({
     launchOptions: { executablePath: '/usr/bin/chromium-browser' },
   },
   // Always a server of this copy, so a test never reads the screens of another one.
-  webServer: { command: 'npm run dev -- --port 5174 --strictPort --host 127.0.0.1', url: ENDERECO, reuseExistingServer: false },
+  webServer: { command: `npm run dev -- --port ${PORTA} --strictPort --host 127.0.0.1`, url: ENDERECO, reuseExistingServer: false },
 });
