@@ -50,8 +50,6 @@
 
   .kitchen :focus-visible { outline-color: var(--color-kitchen-text); }
 
-  dialog::backdrop { background: rgb(23 35 28 / 0.4); }
-
   @media (prefers-reduced-motion: reduce) {
     * { transition: none !important; animation: none !important; }
   }
