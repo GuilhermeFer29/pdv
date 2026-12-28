@@ -1,5 +1,5 @@
 """O que entra e o que sai nas rotas de categorias e de produtos."""
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field
 
@@ -82,6 +82,9 @@ class ProdutoSaida(BaseModel):
     tipo: TipoProduto
     controla_estoque: bool
     estoque_minimo: int
+    # Quantas unidades inteiras ainda dá para vender. Nulo: sem limite, porque nada do que ele gasta teve movimento no estoque.
+    disponivel: int | None
+    situacao: Literal["ok", "acabando", "esgotado"]
     vendavel: bool
     ativo: bool
     remocoes: list[str]
