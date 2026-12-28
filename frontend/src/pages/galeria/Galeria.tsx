@@ -1,5 +1,6 @@
 import { PecasBase } from './PecasBase';
 import { PecasDeCadastro } from './PecasDeCadastro';
+import { PecasDeFormulario } from './PecasDeFormulario';
 import { PecasDePagamento } from './PecasDePagamento';
 import { PecasDeVenda } from './PecasDeVenda';
 
@@ -12,6 +13,7 @@ export function Galeria() {
       <PecasDeVenda />
       <PecasDePagamento />
       <PecasDeCadastro />
+      <PecasDeFormulario />
     </main>
   );
 }

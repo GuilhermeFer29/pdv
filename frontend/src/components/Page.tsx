@@ -1,0 +1,33 @@
+import { useId, type ReactNode } from 'react';
+import { Notice } from './Notice';
+
+type Props = { title: string; actions?: ReactNode; footer?: ReactNode; loading?: boolean; failure?: { message: string; onRetry: () => void }; children: ReactNode };
+
+// The column of "Estrutura da venda" in DESIGN.md. The theme has no class for it.
+const COLUMN = 'mx-auto max-w-[960px]';
+
+/**
+ * The mold of a screen of records: the title with the buttons of the top (`actions`), the content and the main action in the `footer`.
+ * Without the data only the title is there, with what is happening: the buttons and the footer act on the data, so they wait for it. `loading` wins over a `failure` from before.
+ * It fills the height of whatever is around it. Only the part above the footer scrolls, so the footer never covers the content, and both keep the room of the scroll bar, so their columns are in line.
+ */
+export function Page({ title, actions, footer, loading = false, failure, children }: Props) {
+  const titleId = useId();
+  const ready = !loading && !failure;
+  return (
+    <section aria-labelledby={titleId} className="flex h-full flex-col">
+      <div className="min-h-0 flex-1 overflow-y-auto p-xl [scrollbar-gutter:stable]">
+        <div className={`grid grid-cols-1 gap-xl ${COLUMN}`}>
+          <header className="flex min-h-touch flex-wrap items-center justify-between gap-md">
+            <h1 id={titleId} className="min-w-0 t-title wrap-anywhere">{title}</h1>
+            {ready && actions && <div className="flex flex-wrap gap-sm">{actions}</div>}
+          </header>
+          <p role="status" className="empty:absolute">{loading && 'Carregando…'}</p>
+          {!loading && failure && <Notice tone="failure" message={failure.message} action={{ label: 'Tentar de novo', onClick: failure.onRetry }} />}
+          {ready && children}
+        </div>
+      </div>
+      {ready && footer && <footer className="overflow-hidden border-t border-border bg-surface px-xl py-md [scrollbar-gutter:stable]"><div className={`flex flex-wrap justify-end gap-sm ${COLUMN}`}>{footer}</div></footer>}
+    </section>
+  );
+}
