@@ -2,7 +2,7 @@
 import pytest
 
 from app.models import Perfil
-from tests.ajudas import FALTA, PRODUTO, anotar_consultas, ao_mesmo_tempo, criar_acesso, gravar, montar_lanchonete, ver
+from tests.ajudas import FALTA, PRODUTO, anotar_consultas, ao_mesmo_tempo, como_ve, criar_acesso, gravar, montar_lanchonete, ver
 
 COMPOSTO = {"tipo": "composto", "controla_estoque": False}
 
@@ -51,7 +51,7 @@ async def test_composto_guarda_a_receita_e_os_adicionais_nao_controla_estoque_e_
     # Igualdade exata, sem campo a mais. O composto não tem prateleira própria, mesmo enviado com `controla_estoque` ligado; o ingrediente tem.
     assert itens["xbacon"] == {"id": itens["xbacon"]["id"], **PRODUTO, **xbacon, **COMPOSTO}
     assert itens["bacon"] == {"id": itens["bacon"]["id"], **PRODUTO, "nome": "Bacon", "unidade": "kg", "vendavel": False}
-    assert await ver(client, quem, "produtos") == [itens[chave] for chave in ("bacon", "carne", "pao", "xbacon")]
+    assert await ver(client, quem, "produtos") == como_ve(perfil, *[itens[chave] for chave in ("bacon", "carne", "pao", "xbacon")])
 
 
 @pytest.mark.parametrize("perfil", [Perfil.ATENDENTE, Perfil.COZINHA])
@@ -62,7 +62,7 @@ async def test_atendente_e_cozinha_nao_trocam_a_receita_nem_os_adicionais(client
     recusas = [await gravar(client, quem, rota, tipo="composto", receita=[item(itens["pao"])], adicionais=[extra()]) for rota in ("produtos", f"produtos/{itens['xbacon']['id']}")]
 
     assert [resposta.status_code for resposta in recusas] == [403, 403]
-    assert await ver(client, quem, "produtos") == [itens[chave] for chave in ("bacon", "carne", "pao", "xbacon")]
+    assert await ver(client, quem, "produtos") == como_ve(perfil, *[itens[chave] for chave in ("bacon", "carne", "pao", "xbacon")])
 
 
 @pytest.mark.parametrize(("recusa", "alvo", "ao_criar", "campos"), REGRAS)

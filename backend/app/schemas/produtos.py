@@ -49,13 +49,21 @@ class AdicionalSaida(BaseModel):
     quantidade: int | None
 
 
+# Só algarismos, de 4 a 14. É texto: os zeros à esquerda contam.
+CodigoDeBarras = Annotated[Texto, Field(pattern="^[0-9]{4,14}$")]
+# De 0 a R$ 999.999,99, como o preço.
+Custo = Annotated[int, Field(ge=0, le=99_999_999, strict=True)]
+
+
 class ProdutoDados(BaseModel):
-    """Só a categoria e os campos fiscais podem faltar. O resto vem sempre: alterar troca o cadastro inteiro, e um campo esquecido não vira zero."""
+    """Só a categoria, o código de barras, o custo e os campos fiscais podem faltar. O resto vem sempre: alterar troca o cadastro inteiro, e um campo esquecido não vira zero."""
 
     nome: Aparado = Field(min_length=1, max_length=120)
     categoria_id: int | None = Field(default=None, strict=True)
+    codigo_de_barras: CodigoDeBarras | None = None
     # De 0 a R$ 999.999,99.
     preco_centavos: int = Field(ge=0, le=99_999_999, strict=True)
+    custo_centavos: Custo | None = None
     unidade: Unidade
     tipo: TipoProduto
     # Em milésimos da unidade, até 999.999,999.
@@ -74,11 +82,19 @@ class ProdutoDados(BaseModel):
     cclasstrib: Texto | None = Field(default=None, pattern="^[0-9]{6}$")
 
 
-# Sem `loja_id`: a loja nunca sai na resposta.
+class ProdutoAlterar(ProdutoDados):
+    """Ao alterar, o código de barras e o custo vêm sempre, nem que seja nulo: esquecidos, seriam apagados sem ninguém perceber."""
+
+    codigo_de_barras: CodigoDeBarras | None
+    custo_centavos: Custo | None
+
+
+# Sem `loja_id`: a loja nunca sai na resposta. E sem o custo, que é só do dono.
 class ProdutoSaida(BaseModel):
     id: int
     nome: str
     categoria_id: int | None
+    codigo_de_barras: str | None
     preco_centavos: int
     unidade: Unidade
     tipo: TipoProduto
@@ -97,3 +113,7 @@ class ProdutoSaida(BaseModel):
     origem: str | None
     csosn: str | None
     cclasstrib: str | None
+
+
+class ProdutoDoDono(ProdutoSaida):
+    custo_centavos: int | None
