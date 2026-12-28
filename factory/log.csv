@@ -19,3 +19,4 @@ id,order,risk,rounds,review,merged,undone
 17,17-pecas-de-cadastro,high,2,5,yes,no
 20,20-quantos-da-para-vender,high,2,5,yes,no
 16,16-clientes,medium,4,5,yes,no
+22,22-migracoes,high,3,5,yes,no

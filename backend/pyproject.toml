@@ -15,6 +15,7 @@ dependencies = [
     "argon2-cffi>=23.1",
     "pyjwt>=2.9",
     "email-validator>=2.2",
+    "alembic>=1.16",
 ]
 
 [dependency-groups]
@@ -32,3 +33,7 @@ asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "session"
 asyncio_default_test_loop_scope = "session"
 testpaths = ["tests"]
+
+[tool.alembic]
+# Sem alembic.ini: o endereço do banco vem do app/config.py, pelo migrations/env.py.
+script_location = "%(here)s/migrations"
