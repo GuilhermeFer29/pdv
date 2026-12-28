@@ -26,6 +26,7 @@ from sqlmodel import SQLModel
 from app import database as app_database
 from app.config import get_settings
 from app.main import app
+from tests.ajudas import Acesso, criar_acesso
 
 URL = get_settings().database_url
 
@@ -56,3 +57,13 @@ async def engine(criar_banco):
 async def client(engine):
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://teste") as http:
         yield http
+
+
+@pytest_asyncio.fixture
+async def dono(client) -> Acesso:
+    return await criar_acesso("Lanchonete A")
+
+
+@pytest_asyncio.fixture
+async def outra_loja(client) -> Acesso:
+    return await criar_acesso("Mercearia B")
