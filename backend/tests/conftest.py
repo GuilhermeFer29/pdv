@@ -20,7 +20,7 @@ os.environ["JWT_SECRET"] = "segredo-usado-apenas-nos-testes-automaticos"
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import text
-from sqlalchemy.ext.asyncio import create_async_engine
+from sqlalchemy.ext.asyncio import AsyncConnection, create_async_engine
 from sqlmodel import SQLModel
 
 from app import database as app_database
@@ -41,18 +41,29 @@ async def criar_banco():
         exists = await conn.scalar(text("SELECT 1 FROM pg_database WHERE datname = :nome"), {"nome": BANCO})
         if not exists:
             await conn.execute(text(f'CREATE DATABASE "{BANCO}"'))
+        tabelas = create_async_engine(URL)
+        async with tabelas.begin() as preparo:
+            # A rodada começa do zero, mesmo que outra cópia do código tenha deixado tabelas diferentes neste banco de teste.
+            await preparo.execute(text("DROP SCHEMA public CASCADE"))
+            await preparo.execute(text("CREATE SCHEMA public"))
+            await preparo.run_sync(SQLModel.metadata.create_all)
+        await tabelas.dispose()
         yield
     await admin.dispose()
+
+
+async def _esvaziar(conn: AsyncConnection) -> None:
+    """Tira todas as linhas e volta os números para o 1. Recriar as tabelas a cada teste tomava quase todo o tempo da rodada."""
+    for tabela in reversed(SQLModel.metadata.sorted_tables):
+        await conn.execute(tabela.delete())
+    await conn.execute(text("SELECT setval(format('%I.%I', schemaname, sequencename)::regclass, 1, false) FROM pg_sequences WHERE schemaname = 'public'"))
 
 
 @pytest_asyncio.fixture
 async def engine(criar_banco):
     test_engine = create_async_engine(URL)
     async with test_engine.begin() as conn:
-        # Começa do zero, mesmo que outra cópia do código tenha deixado tabelas diferentes neste banco de teste.
-        await conn.execute(text("DROP SCHEMA public CASCADE"))
-        await conn.execute(text("CREATE SCHEMA public"))
-        await conn.run_sync(SQLModel.metadata.create_all)
+        await _esvaziar(conn)
     # A fábrica de sessão real do sistema passa a usar o banco de teste.
     app_database.async_session_maker.configure(bind=test_engine)
     yield test_engine
