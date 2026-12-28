@@ -150,7 +150,7 @@ async def test_duas_trocas_do_mesmo_cliente_ao_mesmo_tempo_deixam_uma_delas_inte
 ])
 async def test_busca_por_pedaco_do_nome_ou_do_telefone_sem_diferenciar_maiuscula_nem_acento(client, dono, busca, achados):
     # O João foi gravado com o til separado da letra, como alguns celulares mandam.
-    clientes = {"José": ("José Conceição", "43900001234"), "João": ("Joa\u0303o Lima", "4333330000"), "Antônia": ("ANTÔNIA", "4399992455"), "Bar 24": ("Bar 24", "4333331111"), "100%_": ("100%_", "4333335555")}
+    clientes = {"José": ("José Conceição", "43900001234"), "João": ("Joa\u0303o Lima", "4333330000"), "Antônia": ("ANTÔNIA", "43999922455"), "Bar 24": ("Bar 24", "4333331111"), "100%_": ("100%_", "4333335555")}
     apelidos = {(await gravar(client, dono, "clientes", nome=nome, telefone=telefone)).json()["id"]: apelido for apelido, (nome, telefone) in clientes.items()}
 
     assert [apelidos[cliente["id"]] for cliente in await buscar(client, dono, busca)] == achados
