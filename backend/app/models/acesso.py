@@ -18,6 +18,8 @@ class Store(SQLModel, table=True):
 
     id: int | None = Field(default=None, primary_key=True)
     nome: str = Field(max_length=120)
+    # Minutos até um pedido contar como atrasado.
+    minutos_atraso: int = Field(default=15, ge=1, le=240)
     criado_em: datetime = Field(default_factory=agora, sa_column=coluna_de_data())
 
 
