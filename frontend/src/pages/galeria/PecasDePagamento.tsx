@@ -10,6 +10,7 @@ import { TextField } from '../../components/TextField';
 export function PecasDePagamento() {
   const [centavos, setCentavos] = useState(0);
   const [aberta, setAberta] = useState(false);
+  const [ocupada, setOcupada] = useState(false);
   const [fechamentos, setFechamentos] = useState(0);
   const fechar = () => setAberta(false);
   return (
@@ -25,12 +26,13 @@ export function PecasDePagamento() {
       <Card title="Janela">
         <div className="grid justify-items-start gap-md">
           <Button onClick={() => setAberta(true)}>Abrir janela</Button>
+          <Button onClick={() => { setOcupada(true); setAberta(true); }}>Abrir ocupada: recusa fechar uma vez</Button>
           <p className="t-label text-text-muted">Vezes em que a janela fechou: {fechamentos}</p>
         </div>
         <Dialog
           title="Cancelar pedido 48"
           open={aberta}
-          onClose={() => { fechar(); setFechamentos((antes) => antes + 1); }}
+          onClose={() => { setFechamentos((antes) => antes + 1); if (ocupada) setOcupada(false); else fechar(); }}
           actions={<><Button onClick={fechar}>Manter pedido</Button><Button variant="danger" onClick={fechar}>Cancelar pedido 48</Button></>}
         >
           <p>O pedido 48, de R$ 51,00, será cancelado.</p>

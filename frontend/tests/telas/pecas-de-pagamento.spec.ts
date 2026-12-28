@@ -207,3 +207,21 @@ test('a janela prende o foco e o toque, fecha com Esc, com o botão de fechar e 
   await tecla(page, '5').click();
   await conferirValor(page, 'R$ 0,05', 5);
 });
+
+test('a janela volta quando quem a usa recusa o fechamento, e depois fecha e abre como antes', async ({ page }) => {
+  const abrir = botao(page, 'Abrir ocupada: recusa fechar uma vez');
+  const fechou = page.getByText(/^Vezes em que a janela fechou/);
+  for (const antes of [0, 2]) {
+    await abrir.click();
+    await page.keyboard.press('Escape');
+    // Told once, and the window is there again with the focus inside it.
+    await expect(fechou).toHaveText(`Vezes em que a janela fechou: ${antes + 1}`);
+    await expect(janela(page).getByRole('button', { name: 'Fechar' })).toBeFocused();
+    expect(await janela(page).evaluate((el) => el.matches(':modal'))).toBe(true);
+
+    await page.keyboard.press('Escape');
+    await expect(janela(page)).toBeHidden();
+    await expect(abrir).toBeFocused();
+    await expect(fechou).toHaveText(`Vezes em que a janela fechou: ${antes + 2}`);
+  }
+});
