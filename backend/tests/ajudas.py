@@ -2,6 +2,7 @@
 import asyncio
 import json
 from dataclasses import dataclass
+from uuid import uuid4
 
 from sqlalchemy import event, text
 from sqlmodel import SQLModel, select
@@ -70,8 +71,17 @@ async def gravar(client, quem: Acesso, rota: str, **campos):
     # O mesmo vale para `clientes` e `clientes/7`.
     if rota.startswith("clientes"):
         completo = {**CLIENTE, **campos}
+    # `pedidos` não tem cadastro de exemplo: vai só o que o teste monta.
+    if rota.startswith("pedidos"):
+        completo = campos
     enviado = {campo: valor for campo, valor in completo.items() if valor is not FALTA}
     return await client.request("PUT" if "/" in rota else "POST", f"/api/{rota}", content=json.dumps(enviado), headers={**quem.cabecalho, "Content-Type": "application/json"})
+
+
+def pedir(total_centavos: object, *itens: tuple, **campos) -> dict:
+    """Os campos de um pedido de balcão, com identificador novo, para o `gravar`. Cada item é o produto, quantas unidades e, se houver, os outros campos dele."""
+    linhas = [{"produto_id": produto["id"], "unidades": unidades, **dict(*resto)} for produto, unidades, *resto in itens]
+    return {"rota": "pedidos", "identificador": str(uuid4()), "tipo": "balcao", "itens": linhas, "total_centavos": total_centavos, **campos}
 
 
 async def montar_lanchonete(client, quem: Acesso) -> dict[str, dict]:
