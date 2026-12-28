@@ -43,4 +43,5 @@ class SaldoSaida(BaseModel):
     unidade: Unidade
     saldo: int
     estoque_minimo: int
-    situacao: Literal["ok", "acabando", "esgotado"]
+    # `sem_contagem` é o produto que nunca teve movimento: ainda não é controlado, e não está esgotado.
+    situacao: Literal["ok", "acabando", "esgotado", "sem_contagem"]
