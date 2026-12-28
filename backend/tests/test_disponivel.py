@@ -57,7 +57,8 @@ async def test_composto_conta_pelo_ingrediente_que_acaba_primeiro_e_avisa_se_alg
     for chave, saldo in zip(("pao", "carne", "bacon"), saldos, strict=True):
         if saldo is not None:
             await plantar_movimento(dono, itens[chave], "entrada", saldo)
-    cadastro = {"nome": "X-bacon", **receita_de((itens["pao"], 1000), (itens["carne"], 1000), (itens["bacon"], 50))}
+    # O mínimo do próprio composto é outro, e não vale: quem avisa é o mínimo de cada ingrediente.
+    cadastro = {"nome": "X-bacon", "estoque_minimo": 0, **receita_de((itens["pao"], 1000), (itens["carne"], 1000), (itens["bacon"], 50))}
 
     gravados = [await gravar(client, dono, rota, **cadastro) for rota in (f"produtos/{itens['xbacon']['id']}", "produtos")]
 
