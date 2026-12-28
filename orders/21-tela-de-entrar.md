@@ -1,0 +1,9 @@
+# Order: tela de entrar
+
+Who hurts: o dono, o atendente e a cozinha: a API já reconhece cada um, mas não existe tela para entrar, e nenhuma outra tela pode existir sem saber quem está usando
+Now: `/` mostra só o nome do sistema
+Want: a primeira tela de verdade, em `frontend/src/pages/Entrar.tsx`: nome do sistema, e-mail, senha e o botão "Entrar". Quem entra vai para `/`, que por enquanto mostra o nome da loja, o nome da pessoa e o botão "Sair". Sem sessão, qualquer endereço leva a `/entrar`, e depois de entrar a pessoa volta para onde queria ir. A sessão fica guardada no navegador e vale depois de recarregar a página; ao abrir, o site confere a sessão com `GET /api/eu`. "Sair" apaga a sessão. Quando a API responde 401 em qualquer chamada, a sessão é apagada e a tela de entrar aparece com "Sua sessão terminou. Entre de novo.". Os erros aparecem por extenso: e-mail ou senha incorretos (a senha é limpa e o foco volta para ela), espera por muitas tentativas (a mensagem que a API manda, com o tempo), e sem conexão com o sistema ("Não foi possível falar com o sistema. Confira a internet e tente de novo."). O botão não envia duas vezes. As chamadas passam por um lugar só, `frontend/src/api/cliente.ts`; a sessão fica em `frontend/src/sessao.tsx`, com Context do React; um arquivo da API para cada assunto (`src/api/acesso.ts`)
+Proof: `frontend/tests/telas/entrar.spec.ts` roda as regras do design na tela, em 1366 e em 360 px, e confere cada frase acima com respostas da API simuladas no navegador, inclusive só com o teclado. A foto fica em `docs/telas/entrar.png`
+Don't: menu e moldura das telas (próximo pedido); recuperar senha; biblioteca nova; mudar a API, o `DESIGN.md`, o `theme.css` ou o `regras.ts`; mostrar a galeria fora do modo de desenvolvimento
+Expected risk: `high` é previsto: entra a foto `docs/telas/entrar.png`, que o classificador conta como arquivo grande, e o assunto é entrada no sistema
+Size: under 380 lines, sem contar a foto
