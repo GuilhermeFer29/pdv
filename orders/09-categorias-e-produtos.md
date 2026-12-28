@@ -1,0 +1,8 @@
+# Order: categorias e produtos vendidos por unidade
+
+Who hurts: o dono, que precisa cadastrar o que vende, com preço; e o atendente, que precisa da lista de produtos para vender
+Now: não existe cadastro de produto nem de categoria
+Want: tabelas `categorias` e `produtos` em `backend/app/models/catalogo.py`, as duas com `loja_id`. Categoria: nome (único na loja, 409 se repetir) e ordem. Produto: nome, categoria (opcional), preço em centavos (de 0 a R$ 999.999,99), unidade (`un`, `kg`, `g`, `l` ou `ml`), estoque mínimo em milésimos, se é vendável (um ingrediente como o pão tem estoque mas não aparece na venda), se está ativo, até 20 botões prontos de observação (como "sem cebola") e os campos fiscais, ainda opcionais, cada um com o formato conferido: NCM (8 algarismos), CEST (7), origem (0 a 8), CSOSN (3 ou 4) e classificação dos impostos novos (6). Rotas: `GET /api/categorias` e `GET /api/produtos` para qualquer perfil; `POST /api/categorias`, `PUT /api/categorias/{id}`, `POST /api/produtos` e `PUT /api/produtos/{id}` só para o dono. Categoria ou produto de outra loja não existe para quem chama (404). Produto não é apagado: sai de cena ficando inativo. Regras em `services/produtos.py`, formatos em `schemas/produtos.py`, rotas em `routers/produtos.py`, ligadas em `main.py`. O tipo `Aparado` passa de `schemas/loja.py` para `schemas/base.py`, para os cadastros usarem o mesmo
+Proof: `backend/tests/test_produtos.py` confere cada regra acima, os três perfis, cada recusa de formato e o isolamento entre lojas; o teste falha se o filtro por loja for retirado
+Don't: receita, adicionais e produto composto (próximo pedido); estoque e a conta de quantos dá para vender; apagar produto ou categoria; tela
+Size: under 380 lines

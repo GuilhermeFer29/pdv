@@ -38,3 +38,24 @@ async def desativar(usuario_id: int) -> None:
         usuario = await session.get(User, usuario_id)
         usuario.ativo = False
         await session.commit()
+
+
+CATEGORIA = {"nome": "Bebidas", "ordem": 1}
+# Um cadastro completo de produto: cada teste troca só o campo que quer conferir.
+PRODUTO = {
+    "nome": "Refrigerante lata", "categoria_id": None, "preco_centavos": 700, "unidade": "un", "estoque_minimo": 6000, "vendavel": True, "ativo": True,
+    "remocoes": [], "ncm": None, "cest": None, "origem": None, "csosn": None, "cclasstrib": None,
+}
+# Valor do campo que o teste quer deixar de fora do cadastro enviado.
+FALTA = object()
+
+
+async def ver(client, quem: Acesso, rota: str):
+    return (await client.get(f"/api/{rota}", headers=quem.cabecalho)).json()
+
+
+async def gravar(client, quem: Acesso, rota: str, **campos):
+    """Cria (`categorias`, `produtos`) ou, com o número na rota (`produtos/7`), altera um cadastro completo com os campos trocados."""
+    completo = {**(CATEGORIA if rota.startswith("categorias") else PRODUTO), **campos}
+    enviado = {campo: valor for campo, valor in completo.items() if valor is not FALTA}
+    return await client.request("PUT" if "/" in rota else "POST", f"/api/{rota}", json=enviado, headers=quem.cabecalho)
