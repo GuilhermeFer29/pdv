@@ -1,7 +1,7 @@
 import type { Sessao } from './acesso';
 
-/** Where this browser keeps the session. The other tabs hear when it changes. */
-export const CHAVE_DA_SESSAO = 'pdv-sessao';
+/** Where this browser keeps the session. */
+const CHAVE_DA_SESSAO = 'pdv-sessao';
 /** Event of the window: the API refused the session and it was erased. */
 export const SESSAO_TERMINOU = 'pdv-sessao-terminou';
 
@@ -11,17 +11,7 @@ export class ErroDaApi extends Error {
   }
 }
 
-/** What is stored may come from an old version or from someone's hand: whatever is not a session counts as none. */
-export function lerSessao(): Sessao | null {
-  try {
-    const { token, nome, perfil, loja } = JSON.parse(localStorage.getItem(CHAVE_DA_SESSAO) ?? '{}') as Record<string, unknown>;
-    // The token goes in a header, which refuses other characters: with one of them every call would look like a lost connection.
-    const inteira = [token, nome, perfil, loja].every((parte) => typeof parte === 'string') && /^[\w.-]+$/.test(String(token));
-    return inteira ? ({ token, nome, perfil, loja } as Sessao) : null;
-  } catch {
-    return null;
-  }
-}
+export const lerSessao = () => JSON.parse(localStorage.getItem(CHAVE_DA_SESSAO) ?? 'null') as Sessao | null;
 
 export function guardarSessao(sessao: Sessao | null): void {
   if (sessao) localStorage.setItem(CHAVE_DA_SESSAO, JSON.stringify(sessao));
@@ -46,8 +36,8 @@ export async function api<T>(caminho: string, { corpo, semSessao = false }: { co
     headers: { ...(corpo !== undefined && { 'Content-Type': 'application/json' }), ...(token && { Authorization: `Bearer ${token}` }) },
     body: JSON.stringify(corpo),
   }).catch(() => null);
-  // A late refusal of an old session says nothing about the one that is stored now.
-  if (resposta?.status === 401 && token && lerSessao()?.token === token) {
+  // A late refusal of an old session says nothing about the one that is stored now. A call that found none stored, because another tab left, ends here too.
+  if (resposta?.status === 401 && !semSessao && lerSessao()?.token === token) {
     guardarSessao(null);
     window.dispatchEvent(new Event(SESSAO_TERMINOU));
   }
