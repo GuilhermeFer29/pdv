@@ -1,6 +1,9 @@
 """Atalhos para montar o cenário dos testes."""
+import asyncio
 import json
 from dataclasses import dataclass
+
+from sqlalchemy import event
 
 from app import database as app_database
 from app.models import Perfil, Store, User
@@ -46,6 +49,8 @@ CATEGORIA = {"nome": "Bebidas", "ordem": 1}
 PRODUTO = {
     "nome": "Refrigerante lata", "categoria_id": None, "preco_centavos": 700, "unidade": "un", "estoque_minimo": 6000, "vendavel": True, "ativo": True,
     "remocoes": [], "ncm": None, "cest": None, "origem": None, "csosn": None, "cclasstrib": None,
+    # `controla_estoque` só existe na resposta: enviado junto, não vale, porque quem decide é o tipo.
+    "tipo": "unidade", "receita": [], "adicionais": [], "controla_estoque": True,
 }
 # Valor do campo que o teste quer deixar de fora do cadastro enviado.
 FALTA = object()
@@ -60,3 +65,26 @@ async def gravar(client, quem: Acesso, rota: str, **campos):
     completo = {**(CATEGORIA if rota.startswith("categorias") else PRODUTO), **campos}
     enviado = {campo: valor for campo, valor in completo.items() if valor is not FALTA}
     return await client.request("PUT" if "/" in rota else "POST", f"/api/{rota}", content=json.dumps(enviado), headers={**quem.cabecalho, "Content-Type": "application/json"})
+
+
+async def montar_lanchonete(client, quem: Acesso) -> dict[str, dict]:
+    """Uma lanchonete pequena: pão, hambúrguer e bacon como ingredientes, e o x-bacon composto, com o "bacon extra"."""
+    itens = {}
+    for chave, nome, unidade in (("pao", "Pão", "un"), ("carne", "Hambúrguer", "un"), ("bacon", "Bacon", "kg")):
+        itens[chave] = (await gravar(client, quem, "produtos", nome=nome, unidade=unidade, vendavel=False)).json()
+    receita = [{"ingrediente_id": itens[chave]["id"], "quantidade": quantidade} for chave, quantidade in (("pao", 1000), ("carne", 1000), ("bacon", 50))]
+    extra = {"nome": "Bacon extra", "preco_centavos": 500, "ingrediente_id": itens["bacon"]["id"], "quantidade": 50}
+    return itens | {"xbacon": (await gravar(client, quem, "produtos", nome="X-bacon", preco_centavos=2200, remocoes=["sem cebola"], tipo="composto", receita=receita, adicionais=[extra])).json()}
+
+
+def anotar_consultas(engine) -> list[str]:
+    """Devolve a lista onde entra, daqui até o fim do teste, cada comando que chega ao banco."""
+    comandos: list[str] = []
+    event.listen(engine.sync_engine, "before_cursor_execute", lambda conexao, cursor, comando, *resto: comandos.append(comando))
+    return comandos
+
+
+async def ao_mesmo_tempo(client, quem: Acesso, *gravacoes: dict) -> list:
+    """Faz as gravações (os campos de `gravar`, com a `rota`) ao mesmo tempo. Antes abre uma conexão com o banco para cada uma: sem isso, a segunda ainda estaria abrindo a sua quando a primeira acabasse."""
+    await asyncio.gather(*[ver(client, quem, "produtos") for _ in gravacoes])
+    return await asyncio.gather(*[gravar(client, quem, **gravacao) for gravacao in gravacoes])

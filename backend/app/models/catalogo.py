@@ -1,7 +1,7 @@
 """O que a loja vende. Dinheiro em centavos inteiros e quantidade em milésimos inteiros."""
 from enum import StrEnum
 
-from sqlalchemy import JSON, Column, Index, text
+from sqlalchemy import JSON, Column, Index, UniqueConstraint, text
 from sqlmodel import Field, SQLModel
 
 
@@ -11,6 +11,12 @@ class Unidade(StrEnum):
     G = "g"
     L = "l"
     ML = "ml"
+
+
+class TipoProduto(StrEnum):
+    UNIDADE = "unidade"
+    # Como o x-bacon: não tem prateleira própria, gasta os ingredientes da receita.
+    COMPOSTO = "composto"
 
 
 class Category(SQLModel, table=True):
@@ -34,6 +40,7 @@ class Product(SQLModel, table=True):
     nome: str = Field(max_length=120)
     preco_centavos: int = Field(ge=0)
     unidade: Unidade
+    tipo: TipoProduto
     # Em milésimos da unidade.
     estoque_minimo: int = Field(ge=0)
     # Um ingrediente, como o pão, tem estoque mas não aparece na venda.
@@ -49,3 +56,29 @@ class Product(SQLModel, table=True):
     csosn: str | None = Field(default=None, max_length=4)
     # Classificação dos impostos novos.
     cclasstrib: str | None = Field(default=None, max_length=6)
+
+
+class RecipeItem(SQLModel, table=True):
+    __tablename__ = "itens_de_receita"
+    # O mesmo ingrediente não aparece duas vezes na receita.
+    __table_args__ = (UniqueConstraint("produto_id", "ingrediente_id"),)
+
+    id: int | None = Field(default=None, primary_key=True)
+    loja_id: int = Field(foreign_key="lojas.id", index=True)
+    produto_id: int = Field(foreign_key="produtos.id")
+    ingrediente_id: int = Field(foreign_key="produtos.id", index=True)
+    # Em milésimos da unidade do ingrediente.
+    quantidade: int = Field(gt=0)
+
+
+class Addon(SQLModel, table=True):
+    __tablename__ = "adicionais"
+
+    id: int | None = Field(default=None, primary_key=True)
+    loja_id: int = Field(foreign_key="lojas.id", index=True)
+    produto_id: int = Field(foreign_key="produtos.id", index=True)
+    nome: str = Field(max_length=60)
+    preco_centavos: int = Field(ge=0)
+    # Só o adicional que gasta estoque tem ingrediente e quantidade, em milésimos da unidade do ingrediente.
+    ingrediente_id: int | None = Field(default=None, foreign_key="produtos.id", index=True)
+    quantidade: int | None = Field(default=None, gt=0)
