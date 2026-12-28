@@ -14,6 +14,8 @@ HIGH = (
     "auth",
     "entrar",
     "sessao",
+    "acesso",
+    "services/loja",
     "security",
     "deps.py",
     "config.py",

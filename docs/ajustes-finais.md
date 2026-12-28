@@ -22,7 +22,7 @@ Notas opcionais das revisões, para resolver juntas no último pedido da fase 2.
 
 - Um `aria-describedby` passado de fora para o `TextField` desliga o texto do erro.
 - A fileira de categorias numa linha só, com rolagem, ainda não é conferida na venda.
-- A conferência do design não pega um `.svg` colorido importado, um desenho colorido direto no `index.html` nem uma fonte chamada pelo nome.
+- A letra do título do cartão e do rótulo do campo não é conferida.
 - Uma janela precisa ficar montada na tela, mudando só o `open`, para devolver o foco.
 - No teclado numérico, Enter repete a tecla em foco em vez de concluir.
 - O bloco de produto com o selo "Acabando" precisa de cerca de 170 px: em 1366 px cabem 4 colunas, e não as 5 do `DESIGN.md`.
