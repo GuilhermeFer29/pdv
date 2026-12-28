@@ -83,8 +83,8 @@ test('cada peça de venda tem as cores e as medidas do seu componente no DESIGN.
     ['badge-ok', botao(page, /^Pedido 46/).getByText('Preparando'), POR_INTEIRO],
   ];
   for (const [nome, peca, comparar] of pecas) await conferir(nome, peca, comparar);
-  const [doNome, daNota] = [await caixaDe(linha.getByText('X-bacon')), await caixaDe(linha.getByText('sem cebola'))];
-  expect([daNota.x, daNota.y >= doNome.y + doNome.height], 'a observação fica embaixo do nome, na coluna do nome').toEqual([doNome.x, true]);
+  const [doNome, daNota, doValor] = [await caixaDe(linha.getByText('X-bacon')), await caixaDe(linha.getByText('sem cebola')), await caixaDe(linha.getByText('R$ 44,00'))];
+  expect([daNota.x, daNota.y >= doNome.y + doNome.height, doValor.y < doNome.y + doNome.height && doValor.y + doValor.height > doNome.y], 'a observação fica embaixo do nome, na coluna do nome, e o valor na linha do nome').toEqual([doNome.x, true, true]);
 
   // Without a component in DESIGN.md: the border of a chosen option has the color of its fill or of its text,
   // and every piece that answers a touch takes the soft highlight while the touch lasts, like the secondary button.
