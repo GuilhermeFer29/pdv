@@ -1,0 +1,57 @@
+/* Classes are read only from src/, so a class name written in a test never reaches the site. */
+@import "tailwindcss" source("..");
+@import "./theme.css";
+
+/* The fonts ship without the "liga" feature, which turned "(6)" into a circled digit. See DESIGN.md. */
+@font-face {
+  font-family: 'Rethink Sans';
+  font-weight: 400 800;
+  font-display: swap;
+  src: url('/fonts/RethinkSans.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Chivo Mono';
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('/fonts/ChivoMono.woff2') format('woff2');
+}
+
+/* One class per typography token of DESIGN.md. */
+@utility t-title { font: var(--font-weight-title) var(--text-title) / var(--leading-title) var(--font-title); }
+@utility t-section { font: var(--font-weight-section) var(--text-section) / var(--leading-section) var(--font-section); }
+@utility t-body { font: var(--font-weight-body) var(--text-body) / var(--leading-body) var(--font-body); }
+@utility t-item { font: var(--font-weight-item) var(--text-item) / var(--leading-item) var(--font-item); }
+@utility t-label { font: var(--font-weight-label) var(--text-label) / var(--leading-label) var(--font-label); }
+@utility t-button { font: var(--font-weight-button) var(--text-button) / var(--leading-button) var(--font-button); }
+@utility t-button-lg { font: var(--font-weight-button-lg) var(--text-button-lg) / var(--leading-button-lg) var(--font-button-lg); }
+@utility t-number { font: var(--font-weight-number) var(--text-number) / var(--leading-number) var(--font-number); white-space: nowrap; }
+@utility t-number-lg { font: var(--font-weight-number-lg) var(--text-number-lg) / var(--leading-number-lg) var(--font-number-lg); letter-spacing: var(--tracking-number-lg); white-space: nowrap; }
+@utility t-number-xl { font: var(--font-weight-number-xl) var(--text-number-xl) / var(--leading-number-xl) var(--font-number-xl); letter-spacing: var(--tracking-number-xl); white-space: nowrap; }
+@utility t-kitchen-number { font: var(--font-weight-kitchen-number) var(--text-kitchen-number) / var(--leading-kitchen-number) var(--font-kitchen-number); }
+@utility t-kitchen-item { font: var(--font-weight-kitchen-item) var(--text-kitchen-item) / var(--leading-kitchen-item) var(--font-kitchen-item); }
+@utility t-kitchen-note { font: var(--font-weight-kitchen-note) var(--text-kitchen-note) / var(--leading-kitchen-note) var(--font-kitchen-note); }
+
+@layer base {
+  html, body, #raiz { height: 100%; }
+
+  body {
+    font: var(--font-weight-body) var(--text-body) / var(--leading-body) var(--font-body);
+    color: var(--color-text);
+    background: var(--color-background);
+  }
+
+  button { cursor: pointer; }
+  button:disabled { cursor: not-allowed; }
+
+  :focus-visible {
+    outline: 3px solid var(--color-text);
+    outline-offset: 2px;
+  }
+
+  .kitchen :focus-visible { outline-color: var(--color-kitchen-text); }
+
+  @media (prefers-reduced-motion: reduce) {
+    * { transition: none !important; animation: none !important; }
+  }
+}
