@@ -52,6 +52,8 @@ PRODUTO = {
     # `controla_estoque` só existe na resposta: enviado junto, não vale, porque quem decide é o tipo.
     "tipo": "unidade", "receita": [], "adicionais": [], "controla_estoque": True,
 }
+ENDERECO = {"logradouro": "Rua das Flores", "numero": "120-A", "bairro": "Centro", "complemento": "", "referencia": ""}
+CLIENTE = {"nome": "José Conceição", "telefone": "43900001234", "observacao": "", "enderecos": [ENDERECO]}
 # Valor do campo que o teste quer deixar de fora do cadastro enviado.
 FALTA = object()
 
@@ -63,6 +65,9 @@ async def ver(client, quem: Acesso, rota: str):
 async def gravar(client, quem: Acesso, rota: str, **campos):
     """Cria (`categorias`, `produtos`) ou, com o número na rota (`produtos/7`), altera um cadastro completo com os campos trocados. O corpo vai escrito à mão, para um texto estragado chegar à API como foi enviado."""
     completo = {**(CATEGORIA if rota.startswith("categorias") else PRODUTO), **campos}
+    # O mesmo vale para `clientes` e `clientes/7`.
+    if rota.startswith("clientes"):
+        completo = {**CLIENTE, **campos}
     enviado = {campo: valor for campo, valor in completo.items() if valor is not FALTA}
     return await client.request("PUT" if "/" in rota else "POST", f"/api/{rota}", content=json.dumps(enviado), headers={**quem.cabecalho, "Content-Type": "application/json"})
 
