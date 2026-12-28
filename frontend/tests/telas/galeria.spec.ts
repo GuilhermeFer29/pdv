@@ -37,7 +37,9 @@ test('cada peça tem as cores e as medidas do seu componente no DESIGN.md', asyn
   const receber = botao('Receber R$ 51,00');
   const verFila = botao('Ver fila (6)');
   const cancelar = botao('Cancelar pedido 48');
-  const neutro = page.getByText('Balcão');
+  // The pieces of the sale, further down the gallery, repeat the words of the badges: each badge is looked for in its own card.
+  const selo = (texto: string) => page.locator('section', { has: page.getByRole('heading', { name: 'Selos' }) }).getByText(texto);
+  const neutro = selo('Balcão');
   const campo = page.getByLabel('Nome do produto');
   const cartao = page.locator('section').first();
   const segurar = async (peca: Locator) => {
@@ -54,11 +56,11 @@ test('cada peça tem as cores e as medidas do seu componente no DESIGN.md', asyn
     ['field-outline', verFila, DE_BORDA],
     ['button-danger', cancelar],
     ['button-danger-pressed', cancelar],
-    ['badge-ok', page.getByText('Preparando'), POR_INTEIRO],
-    ['badge-ready', page.getByText('Pronto'), POR_INTEIRO],
-    ['badge-late', page.getByText('Atrasado'), POR_INTEIRO],
-    ['badge-low', page.getByText('Acabando'), POR_INTEIRO],
-    ['badge-out', page.getByText('Esgotado'), POR_INTEIRO],
+    ['badge-ok', selo('Preparando'), POR_INTEIRO],
+    ['badge-ready', selo('Pronto'), POR_INTEIRO],
+    ['badge-late', selo('Atrasado'), POR_INTEIRO],
+    ['badge-low', selo('Acabando'), POR_INTEIRO],
+    ['badge-out', selo('Esgotado'), POR_INTEIRO],
     // DESIGN.md has no neutral badge: it is a badge with the colors of the muted text of the page and the line that divides blocks.
     ['page-muted', neutro],
     ['divider', neutro, DE_BORDA],
