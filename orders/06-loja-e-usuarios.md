@@ -6,4 +6,4 @@ Want: `backend/app/deps.py` ganha `exigir_perfil` (com os atalhos `exigir_dono` 
 Proof: `backend/tests/test_loja.py` confere cada regra acima, os três perfis (atendente e cozinha não cadastram nem listam usuários) e o isolamento: uma loja não lista, não altera nem desativa nada da outra, e o teste falha se o filtro por loja for retirado
 Don't: criar produtos, clientes, estoque ou tela; trocar senha, editar usuário ou reativar acesso; limitar tentativas de entrada
 Expected risk: `high` é previsto: o pedido muda `deps.py` e `pyproject.toml`
-Size: under 330 lines, sem contar o `uv.lock`
+Size: under 380 lines (eram 330; a diferença são recusas de entrada inválida e os testes delas), sem contar o `uv.lock`
