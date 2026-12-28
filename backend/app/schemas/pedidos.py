@@ -1,7 +1,5 @@
 """O que entra e o que sai nas rotas de pedidos. Dinheiro em centavos inteiros; quantidade em unidades inteiras, e não em milésimos."""
-from datetime import date, datetime
-from typing import Annotated
-from uuid import UUID
+from datetime import datetime
 
 from pydantic import BaseModel, Field
 
@@ -19,11 +17,8 @@ class ItemDoPedidoDados(BaseModel):
 
 
 class PedidoDados(BaseModel):
-    identificador: UUID
     tipo: TipoPedido
     nome: Aparado = Field(default="", max_length=120)
-    # Texto, porque existe "Varanda 2". Só no balcão.
-    mesa: Annotated[Aparado, Field(min_length=1, max_length=20)] | None = None
     itens: list[ItemDoPedidoDados] = Field(min_length=1, max_length=50)
     # O total que a tela mostrou ao cliente. Serve só para conferir com o calculado.
     total_centavos: int = Field(ge=0, strict=True)
@@ -41,11 +36,8 @@ class ItemDoPedidoSaida(BaseModel):
 # Sem `loja_id`: a loja nunca sai na resposta.
 class PedidoSaida(BaseModel):
     id: int
-    numero: int
-    dia: date
     tipo: TipoPedido
     nome: str
-    mesa: str | None
     preparo: Preparo
     pagamento: Pagamento
     total_centavos: int
