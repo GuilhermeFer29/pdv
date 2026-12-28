@@ -19,9 +19,12 @@ mkdir -p "$OUT"
 : > "$OUT/proof"
 
 cleanup() {
+  # Interrupted: the suites still running would keep the test database locked.
+  for job in $(jobs -p); do kill -- "-$job" 2>/dev/null; done
   git worktree remove --force "$old" >/dev/null 2>&1 || echo "note: temporary copy left at $old" >&2
 }
 trap cleanup EXIT
+trap 'exit 130' INT TERM
 
 no() {
   echo "REFUSED: $1"
@@ -82,6 +85,8 @@ after=$?
 [ "$before" -eq 0 ] && no "test passes without your change"
 [ "$after" -ne 0 ] && no "test still fails (see .factory/after.txt)"
 # The three suites do not depend on each other, so they run at the same time.
+# With `set -m` each one is a group of its own, which `cleanup` can end whole.
+set -m
 declare -A suites
 for suite in api unidade telas; do
   run "$ROOT" "$suite" > "$OUT/all-$suite.txt" 2>&1 &

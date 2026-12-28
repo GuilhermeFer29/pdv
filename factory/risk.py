@@ -48,7 +48,8 @@ def risk(rows: Iterable[Tuple[int, int, str]]) -> str:
     if sum(added + removed for added, removed, _ in items) > MAX_DIFF_LINES:
         return "high: too big to check"
     for _, removed, path in items:
-        if any(word in path for word in HIGH):
+        # A component is named in PascalCase: pages/Estoque.tsx is as much about stock as services/estoque.py.
+        if any(word.lower() in path.lower() for word in HIGH):
             return f"high: {path}"
         if _is_test_file(path) and removed > 0:
             return "high: removed test lines"
@@ -68,5 +69,5 @@ def _parse_numstat(output: str) -> list[Tuple[int, int, str]]:
 
 
 if __name__ == "__main__":
-    out = subprocess.check_output(["git", "diff", "--numstat", f"{BASE}...HEAD"], text=True)
+    out = subprocess.check_output(["git", "diff", "--numstat", "--no-renames", f"{BASE}...HEAD"], text=True)
     print(risk(_parse_numstat(out)))
