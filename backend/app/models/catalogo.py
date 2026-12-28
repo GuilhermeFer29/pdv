@@ -29,6 +29,8 @@ class Category(SQLModel, table=True):
     nome: str = Field(max_length=60)
     # Posição na lista: a menor aparece primeiro.
     ordem: int = Field(ge=0)
+    # Desligado, como nos lanches, os produtos da categoria vendem sem limite e saem do estoque. O livro de movimentos fica como está.
+    controla_estoque: bool
 
 
 class Product(SQLModel, table=True):
