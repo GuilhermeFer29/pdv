@@ -118,7 +118,22 @@ O projeto novo copia a forma do Gestor Financeiro IA, do mesmo autor, que fica n
 
 **Onde este projeto se afasta do Gestor:** o Gestor guarda dinheiro em decimal (`app/models/transaction.py:31`). Aqui o dinheiro é guardado em centavos inteiros, pelo motivo da seção 2.
 
-**Método de trabalho:** cada entrega pequena tem uma ordem escrita, um teste que falha antes e passa depois, e a leitura de um revisor independente. No PDV eu não junto código na linha principal sozinho, porque a autorização de merge automático vale só para o portfólio.
+**Método de trabalho: a fábrica.** O PDV é construído pelo método do playbook "Como construir uma fábrica de software" (Shubh Jain, edição 2027), o mesmo do portfólio. As regras estão em [AGENTS.md](AGENTS.md), e os scripts, em `factory/`.
+
+| Estação | O que acontece | Onde |
+|---|---|---|
+| Pedido | Uma mudança só, com "Agora", "Quero", "Prova" e "Não faça" | `orders/NN-nome.md` |
+| 1. Isolar | Cada pedido ganha uma cópia própria do código | `./factory/new.sh` |
+| 2. Construir | Só o que o pedido diz, no lugar certo | guia `where-code-goes` |
+| 3. Provar | O teste falha no código antigo e passa no novo | `./factory/prove.sh` |
+| 4. Entregar | Classificação de risco, cartão e leitura de outro modelo | `factory/risk.py`, `cards/NN-nome.md` |
+| Placar | Uma linha por pedido | `factory/log.csv` |
+
+Três adaptações ao PDV:
+
+- **Linha de construção.** Não há envio ao GitHub, então não há pull request. Os pedidos provados e revisados são juntados na branch `construcao`. A `main` só recebe código quando o dono do projeto aprovar, de uma vez ou aos poucos.
+- **Risco.** Logins, pagamento, caixa, configurações, pacotes, a própria fábrica e o `DESIGN.md` são sempre risco alto. Um pedido de risco alto só entra se a ordem dele disser que isso era esperado.
+- **Tamanho.** Cada pedido fica abaixo de 400 linhas, que é o limite do classificador. O alvo é 100.
 
 ## 7. Fases
 

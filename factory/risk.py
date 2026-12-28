@@ -1,0 +1,68 @@
+"""Risk classifier for the diff of an order against the base line (Station 4).
+
+Run the copy that lives on the base line, never the one in the change:
+    git show construcao:factory/risk.py | python3 -
+"""
+
+import subprocess
+from typing import Iterable, Tuple
+
+BASE = "construcao"
+# Logins, money at the till, settings, packages, the factory itself and the approved design.
+HIGH = (
+    "auth",
+    "security",
+    "deps.py",
+    "config.py",
+    "pagament",
+    "caixa",
+    "migrations",
+    "secret",
+    ".github/",
+    "factory/",
+    "docker-compose",
+    "pyproject.toml",
+    "package.json",
+    "DESIGN.md",
+    "theme.css",
+)
+LOW = (".md", ".css", ".txt", ".png")
+# Written by the package managers: nobody reads them line by line.
+GENERATED = ("uv.lock", "package-lock.json")
+MAX_DIFF_LINES = 400
+
+
+def _is_test_file(path: str) -> bool:
+    return "/tests/" in path or path.startswith("tests/") or ".test." in path or ".spec." in path
+
+
+def risk(rows: Iterable[Tuple[int, int, str]]) -> str:
+    """Classify a list of (added, removed, path) diff entries."""
+    items = [row for row in rows if not row[2].endswith(GENERATED)]
+    if not items:
+        return "low: no changes"
+    if sum(added + removed for added, removed, _ in items) > MAX_DIFF_LINES:
+        return "high: too big to check"
+    for _, removed, path in items:
+        if any(word in path for word in HIGH):
+            return f"high: {path}"
+        if _is_test_file(path) and removed > 0:
+            return "high: removed test lines"
+    if all(path.endswith(LOW) for _, _, path in items):
+        return "low: words and looks only"
+    return "medium: normal code"
+
+
+def _parse_numstat(output: str) -> list[Tuple[int, int, str]]:
+    rows: list[Tuple[int, int, str]] = []
+    for line in output.splitlines():
+        if not line.strip():
+            continue
+        added, removed, path = line.split("\t", 2)
+        rows.append((999 if added == "-" else int(added), 999 if removed == "-" else int(removed), path))
+    return rows
+
+
+if __name__ == "__main__":
+    out = subprocess.check_output(["git", "diff", "--numstat", f"{BASE}...HEAD"], text=True)
+    print(risk(_parse_numstat(out)))
