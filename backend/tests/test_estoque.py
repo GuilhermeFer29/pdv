@@ -46,7 +46,7 @@ async def test_saldo_e_a_soma_do_livro_e_a_contagem_lanca_a_diferenca_mesmo_quan
     assert movimentos == [resposta.json() for resposta in reversed(lancados)] and sum(movimento["quantidade"] for movimento in movimentos) == 20_000
     # A data vem no formato ISO e com fuso: sem fuso, a comparação nem roda.
     assert all(antes <= datetime.fromisoformat(movimento["criado_em"]) <= datetime.now(UTC) for movimento in movimentos)
-    assert await ver(client, dono, "estoque/saldos") == [{"produto_id": refri["id"], "nome": "Refrigerante lata", "unidade": "un", "saldo": 20_000, "estoque_minimo": 6000, "situacao": "ok"}]
+    assert await ver(client, dono, "estoque/saldos") == [{"produto_id": refri["id"], "nome": "Refrigerante lata", "categoria_id": None, "unidade": "un", "saldo": 20_000, "estoque_minimo": 6000, "situacao": "ok"}]
     # Um movimento nunca é alterado nem apagado: não existe rota para isso, nem na lista nem em cada um.
     rotas = [(metodo, f"/api/estoque/movimentos{sufixo}") for metodo in ("PUT", "PATCH", "DELETE") for sufixo in ("", f"/{movimentos[0]['id']}")]
     tentativas = [await client.request(metodo, rota, json={"quantidade": 1}, headers=dono.cabecalho) for metodo, rota in rotas]

@@ -11,12 +11,14 @@ class CategoriaDados(BaseModel):
     nome: Aparado = Field(min_length=1, max_length=60)
     # Só número inteiro: `true` ou "2" não viram ordem.
     ordem: int = Field(ge=0, le=9999, strict=True)
+    controla_estoque: bool = Field(strict=True)
 
 
 class CategoriaSaida(BaseModel):
     id: int
     nome: str
     ordem: int
+    controla_estoque: bool
 
 
 # Em milésimos da unidade do ingrediente: maior que zero, até 999.999,999.
@@ -82,7 +84,7 @@ class ProdutoSaida(BaseModel):
     tipo: TipoProduto
     controla_estoque: bool
     estoque_minimo: int
-    # Quantas unidades inteiras ainda dá para vender. Nulo: sem limite, porque nada do que ele gasta teve movimento no estoque.
+    # Quantas unidades inteiras ainda dá para vender. Nulo: sem limite, porque a categoria não controla estoque ou porque nada do que ele gasta é controlado e teve movimento.
     disponivel: int | None
     situacao: Literal["ok", "acabando", "esgotado"]
     vendavel: bool

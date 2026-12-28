@@ -21,3 +21,4 @@ id,order,risk,rounds,review,merged,undone
 16,16-clientes,medium,4,5,yes,no
 22,22-migracoes,high,3,5,yes,no
 21,21-tela-de-entrar,high,1,5,yes,no
+25,25-estoque-por-categoria,high,1,5,yes,no

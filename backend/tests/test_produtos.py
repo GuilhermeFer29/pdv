@@ -37,10 +37,10 @@ async def test_dono_cadastra_e_altera_categoria_e_a_lista_segue_a_ordem_e_depois
     criadas = [await gravar(client, dono, "categorias", nome=nome, ordem=ordem) for nome, ordem in limites]
     lanches = criadas[0].json()
 
-    assert [resposta.status_code for resposta in criadas] == [201] * 4 and lanches == {"id": lanches["id"], "nome": "Lanches", "ordem": 9999}
+    assert [resposta.status_code for resposta in criadas] == [201] * 4 and lanches == {"id": lanches["id"], "nome": "Lanches", "ordem": 9999, "controla_estoque": True}
     assert [categoria["nome"] for categoria in await ver(client, dono, "categorias")] == ["B", "Porções", "x" * 60, "Lanches"]
     alterada = await gravar(client, dono, f"categorias/{lanches['id']}", nome="Sanduíches", ordem=0)
-    assert (alterada.status_code, alterada.json()) == (200, {"id": lanches["id"], "nome": "Sanduíches", "ordem": 0})
+    assert (alterada.status_code, alterada.json()) == (200, {"id": lanches["id"], "nome": "Sanduíches", "ordem": 0, "controla_estoque": True})
     assert [categoria["nome"] for categoria in await ver(client, dono, "categorias")] == ["B", "Porções", "Sanduíches", "x" * 60]
 
 

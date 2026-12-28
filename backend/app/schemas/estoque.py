@@ -40,6 +40,7 @@ class MovimentoSaida(BaseModel):
 class SaldoSaida(BaseModel):
     produto_id: int
     nome: str
+    categoria_id: int | None
     unidade: Unidade
     saldo: int
     estoque_minimo: int
