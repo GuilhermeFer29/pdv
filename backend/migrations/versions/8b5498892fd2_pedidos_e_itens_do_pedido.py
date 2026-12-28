@@ -4,7 +4,7 @@ from alembic import op
 from alembic.util import CommandError
 
 revision = "8b5498892fd2"
-down_revision = "f74f59d042f8"
+down_revision = "6809bebb68da"
 
 
 def upgrade() -> None:
