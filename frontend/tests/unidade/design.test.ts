@@ -43,13 +43,13 @@ const coresForaDoTema = (css: string, tema: Set<string>): string[] => {
   return [...codigos, ...funcoes, ...nomes];
 };
 
-// In the code, a color can only come from a theme class: no color code, no color function, no colored SVG, no color in `style`.
+// In the code, a color can only come from a theme class: no color code, no color function, no colored SVG and no `style` at all.
+// A size that changes comes from an element such as <progress>, and a component never has a prop called `color`.
 const CORES_NO_CODIGO = [
   CODIGO_DE_COR,
   FUNCAO_DE_COR,
-  /\b(?:fill|stroke|stopColor|floodColor|lightingColor)=(?!"(?:none|currentColor)")\S+/g,
-  /\bstyle=(?!\{\{)\S+/g,
-  /\bstyle=\{\{[^}]*?\w*(?:color|background|border|outline|fill|stroke|shadow)\w*\s*:/gi,
+  /\b(?:fill|stroke|color|stopColor|floodColor|lightingColor)=(?!"(?:none|currentColor)")\S+/g,
+  /\bstyle=\S+/g,
 ];
 const coresNoCodigo = (codigo: string): string[] => CORES_NO_CODIGO.flatMap((regra) => [...codigo.matchAll(regra)].map(([achado]) => achado));
 
@@ -103,14 +103,15 @@ describe('design preso ao DESIGN.md', () => {
     ['função de cor', "const cor = 'rgb(23 35 28)';"],
     ['desenho com cor fixa', '<path fill="red" />'],
     ['desenho com cor calculada', '<path stroke={cor} />'],
-    ['cor no style', "<p style={{ boxShadow: '0 0 4px black' }}>"],
-    ['style vindo de fora', '<p style={estilo}>'],
+    ['desenho com color', '<svg color="red" stroke="currentColor" />'],
+    ['style com cor depois de uma medida', "<p style={{ width: `${p}%`, backgroundColor: 'red' }}>"],
+    ['style com atalho', '<p style={{ color }}>'],
   ])('acha no código: %s', (_, trecho) => {
     expect(coresNoCodigo(trecho)).not.toEqual([]);
   });
 
-  it('aceita no código desenho na cor do texto e medida no style', () => {
-    const certo = '<svg fill="none" stroke="currentColor"><path /></svg><div className="bg-primary" style={{ width: `${percent}%` }} />';
+  it('aceita no código desenho na cor do texto e medida que muda sem style', () => {
+    const certo = '<svg fill="none" stroke="currentColor"><path /></svg><progress className="bg-primary" value={saldo} max={minimo} />';
 
     expect(coresNoCodigo(certo)).toEqual([]);
   });
@@ -131,10 +132,10 @@ describe('design preso ao DESIGN.md', () => {
     expect(problemas).toEqual([]);
   });
 
-  it('só carrega arquivos do próprio site, e as fontes são as de public/fonts', () => {
+  it('só carrega arquivos do próprio site, sem estilo solto na página, e as fontes são as de public/fonts', () => {
     const enderecos = [...css.matchAll(/url\(["']?([^"')]+)/g)].map(([, endereco]) => `public${endereco}`);
 
-    expect(`${pagina}${css}`).not.toMatch(/(?:https?:)?\/\/\w|@import/);
+    expect(`${pagina}${css}`).not.toMatch(/(?:https?:)?\/\/\w|@import|<style|\bstyle=/);
     expect([...new Set(enderecos)].sort()).toEqual([...fontes].sort());
     expect(fontes).toHaveLength(2);
   });
