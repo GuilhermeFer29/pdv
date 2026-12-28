@@ -2,5 +2,8 @@
 from app.models.acesso import Perfil, Store, User
 from app.models.catalogo import Addon, Category, Product, RecipeItem, TipoProduto, Unidade
 from app.models.clientes import Address, Customer
+from app.models.estoque import StockMovement, TipoMovimento
 
-__all__ = ["Addon", "Address", "Category", "Customer", "Perfil", "Product", "RecipeItem", "Store", "TipoProduto", "Unidade", "User"]
+__all__ = [
+    "Addon", "Address", "Category", "Customer", "Perfil", "Product", "RecipeItem", "StockMovement", "Store", "TipoMovimento", "TipoProduto", "Unidade", "User",
+]

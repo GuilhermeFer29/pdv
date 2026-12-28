@@ -1,4 +1,5 @@
 import { PecasBase } from './PecasBase';
+import { PecasDePagamento } from './PecasDePagamento';
 import { PecasDeVenda } from './PecasDeVenda';
 
 /** Every piece of DESIGN.md in every state. Development only: the screen tests read it. Each group of pieces has its own file. */
@@ -8,6 +9,7 @@ export function Galeria() {
       <h1 className="t-title">Galeria de peças</h1>
       <PecasBase />
       <PecasDeVenda />
+      <PecasDePagamento />
     </main>
   );
 }

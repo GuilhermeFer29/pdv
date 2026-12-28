@@ -7,6 +7,7 @@ from sqlalchemy import event
 
 from app import database as app_database
 from app.models import Perfil, Store, User
+from app.models.estoque import StockMovement, TipoMovimento
 from app.security import create_access_token, hash_password
 
 SENHA = "senha-de-teste"
@@ -93,3 +94,16 @@ async def ao_mesmo_tempo(client, quem: Acesso, *gravacoes: dict) -> list:
     """Faz as gravações (os campos de `gravar`, com a `rota`) ao mesmo tempo. Antes abre uma conexão com o banco para cada uma: sem isso, a segunda ainda estaria abrindo a sua quando a primeira acabasse."""
     await asyncio.gather(*[ver(client, quem, "produtos") for _ in gravacoes])
     return await asyncio.gather(*[gravar(client, quem, **gravacao) for gravacao in gravacoes])
+
+
+async def lancar(client, quem: Acesso, rota: str, produto: dict, quantidade: object = 1000, **campos):
+    """Lança no estoque do produto por `entradas`, `perdas` ou `contagens`. O corpo vai escrito à mão, como em `gravar`, e `FALTA` deixa o campo de fora."""
+    enviado = {campo: valor for campo, valor in ({"produto_id": produto["id"], "quantidade": quantidade} | campos).items() if valor is not FALTA}
+    return await client.post(f"/api/estoque/{rota}", content=json.dumps(enviado), headers={**quem.cabecalho, "Content-Type": "application/json"})
+
+
+async def plantar_movimento(quem: Acesso, produto: dict, tipo: str, quantidade: int) -> None:
+    """Escreve direto no livro, em nome de `quem`, uma linha que a API não grava: de venda, de cancelamento, ou de uma loja com o produto de outra."""
+    async with app_database.async_session_maker() as session:
+        session.add(StockMovement(loja_id=quem.loja_id, produto_id=produto["id"], tipo=TipoMovimento(tipo), quantidade=quantidade, motivo="", usuario_id=quem.usuario_id))
+        await session.commit()
