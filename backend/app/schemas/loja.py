@@ -2,14 +2,10 @@
 from typing import Annotated
 
 from email_validator import EmailNotValidError, validate_email
-from pydantic import AfterValidator, BaseModel, BeforeValidator, Field
+from pydantic import AfterValidator, BaseModel, Field
 
 from app.models import Perfil
-from app.schemas.base import Texto
-
-
-def _aparar(valor: object) -> object:
-    return valor.strip() if isinstance(valor, str) else valor
+from app.schemas.base import Aparado, Texto
 
 
 def _conferir_email(valor: str) -> str:
@@ -24,8 +20,6 @@ def _conferir_email(valor: str) -> str:
     return normalizado
 
 
-# Os espaços das pontas saem antes da conferência de tamanho: um nome só de espaços é um nome vazio.
-Aparado = Annotated[Texto, BeforeValidator(_aparar)]
 Email = Annotated[Aparado, AfterValidator(_conferir_email)]
 
 
