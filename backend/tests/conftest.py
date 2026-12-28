@@ -1,10 +1,21 @@
 """Fixtures: banco de teste isolado no PostgreSQL local e cliente HTTP da API."""
 import os
+import re
+
+
+def conferir_banco_de_teste(nome: str) -> str:
+    """Os testes apagam as tabelas: só rodam num banco que seja de teste pelo nome."""
+    if not re.fullmatch(r"pdv_teste\w*", nome):
+        raise RuntimeError(f"PDV_TEST_DB={nome!r} não é um banco de teste: o nome precisa começar com pdv_teste")
+    return nome
+
 
 # Cada cópia do código pode ter o seu banco de teste: a prova da fábrica roda o código antigo em outro.
-BANCO = os.environ.get("PDV_TEST_DB", "pdv_teste")
-# Sempre o banco de teste local, mesmo que exista um DATABASE_URL exportado: os testes apagam as tabelas.
+BANCO = conferir_banco_de_teste(os.environ.get("PDV_TEST_DB", "pdv_teste"))
+# Sempre o banco de teste local, mesmo que exista um DATABASE_URL exportado.
 os.environ["DATABASE_URL"] = f"postgresql+asyncpg://pdv:pdv-local@127.0.0.1:55433/{BANCO}"
+# Um segredo só dos testes, para nenhum teste depender do segredo de verdade.
+os.environ["JWT_SECRET"] = "segredo-usado-apenas-nos-testes-automaticos"
 
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
