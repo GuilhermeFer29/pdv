@@ -12,7 +12,7 @@ RECUSADOS = {
     "produtos": {
         "nome": ("", "   ", "x" * 121, "Pão\x00", 7, None, FALTA), "categoria_id": ("1", 1.5, True), "preco_centavos": (-1, 100_000_000, 7.5, 700.0, "700", True, None, FALTA),
         "unidade": ("caixa", "KG", "", None, FALTA), "estoque_minimo": (-1, 1_000_000_000, 0.5, "6000", True, None, FALTA), "vendavel": ("sim", 1, None, FALTA),
-        "ativo": ("sim", 1, None, FALTA), "remocoes": (["sem cebola"] * 21, ["  "], ["x" * 41], ["sem\x00"], [7], "sem cebola", None, FALTA),
+        "ativo": ("sim", 1, None, FALTA), "remocoes": (["sem cebola"] * 21, ["  "], ["x" * 41], ["sem\x00"], ["sem\ud800"], [7], "sem cebola", None, FALTA),
         "ncm": ("1234567", "123456789", "1234567a", "１２３４５６７８", " 12345678", 12345678, ""), "cest": ("123456", "12345678"),
         "origem": ("9", "10", "-1", 0), "csosn": ("12", "12345", "1o2"), "cclasstrib": ("12345", "1234567"),
     },
