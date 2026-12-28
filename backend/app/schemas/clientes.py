@@ -8,8 +8,8 @@ from app.schemas.base import Aparado, Texto
 
 # O que pode vir entre os algarismos: espaços, parênteses, ponto, barra, mais, traços e as marcas invisíveis de um número copiado do WhatsApp.
 _PONTUACAO = re.compile(r"[\s().+/\-\u2010-\u2015\u200e\u200f\u202a-\u202e\u2066-\u2069]")
-# DDD, que não tem zero, e número.
-_TELEFONE = "[1-9]{2}[0-9]{8,9}"
+# DDD, que não tem zero, e número: o de nove algarismos é celular e começa com 9.
+_TELEFONE = "[1-9]{2}(?:9[0-9]{8}|[0-9]{8})"
 # 55 também é um DDD: só é código do país quando depois dele vem um telefone inteiro.
 _PAIS = re.compile(f"^55(?={_TELEFONE}$)")
 
@@ -21,7 +21,8 @@ def limpar_telefone(valor: str) -> str:
 
 def _conferir_telefone(valor: str) -> str:
     telefone = limpar_telefone(valor)
-    if not re.fullmatch(_TELEFONE, telefone):
+    # Com "+" vem o código do país: só o do Brasil e o telefone inteiro. Senão, um algarismo esquecido viraria um telefone de outro DDD.
+    if not re.fullmatch(_TELEFONE, telefone) or ("+" in valor and telefone == _PONTUACAO.sub("", valor)):
         raise ValueError("Digite o telefone com DDD: são 10 ou 11 algarismos")
     return telefone
 

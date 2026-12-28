@@ -18,6 +18,8 @@ RECUSADOS = {
     "telefone": (
         "", "()-", "90000-0000", "439000000", "443900000000", "555439000000001", "(03) 3333-4444", "043 3333-4444", "43 90000-0000 ramal", "43%90000_0000",
         "４３９０００００００", "43900000000\x00", 43900000000, None, FALTA,
+        # Com um algarismo a menos, sem DDD ou de outro país: nenhum pode virar um telefone de outro DDD.
+        "+55 43 9000-000", "55 43 9000-000", "+55 4333-4444", "+1 415 555 2671", "+43 90000-0000",
     ),
     "observacao": ("x" * 301, "Oi\x00", 7, None),
     # O PUT troca os endereços inteiros: esquecer a lista não pode apagar todos.
