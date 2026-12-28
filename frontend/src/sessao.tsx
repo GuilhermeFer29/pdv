@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
-import { abrirSessao, type Sessao } from './api/acesso';
-import { guardarSessao, lerSessao, SESSAO_TERMINOU } from './api/cliente';
+import { abrirSessao, verQuemEntrou, type Sessao } from './api/acesso';
+import { CHAVE_DA_SESSAO, guardarSessao, lerSessao, SESSAO_TERMINOU } from './api/cliente';
 
 interface Valor {
   sessao: Sessao | null;
@@ -12,7 +12,10 @@ interface Valor {
 
 const Contexto = createContext<Valor | null>(null);
 
-/** Who is using the system. The stored session opens the screen at once: the API checks every call, and a 401 ends it. */
+/**
+ * Who is using the system. The stored session opens the screen at once and is checked behind it: nobody waits for the check, and the API checks every call anyway.
+ * Only a 401 ends it. Without a connection, or with the API down, it stays as it was.
+ */
 export function ProvedorDeSessao({ children }: { children: ReactNode }) {
   const [estado, setEstado] = useState(() => ({ sessao: lerSessao(), terminou: false }));
   const trocar = (sessao: Sessao | null) => {
@@ -21,9 +24,17 @@ export function ProvedorDeSessao({ children }: { children: ReactNode }) {
   };
 
   useEffect(() => {
-    const terminar = () => setEstado({ sessao: null, terminou: true });
-    window.addEventListener(SESSAO_TERMINOU, terminar);
-    return () => window.removeEventListener(SESSAO_TERMINOU, terminar);
+    const ouvintes = new AbortController();
+    const { signal } = ouvintes;
+    window.addEventListener(SESSAO_TERMINOU, () => setEstado({ sessao: null, terminou: true }), { signal });
+    // Another tab entered or left. Without a key, everything was erased.
+    window.addEventListener('storage', ({ key }) => (key ?? CHAVE_DA_SESSAO) === CHAVE_DA_SESSAO && setEstado({ sessao: lerSessao(), terminou: false }), { signal });
+    const guardada = lerSessao();
+    if (guardada) {
+      // The person may leave while the answer is on its way. A failure needs nothing: a 401 has already ended the session, and anything else keeps it.
+      verQuemEntrou().then((eu) => lerSessao()?.token === guardada.token && trocar({ ...guardada, ...eu }), () => undefined);
+    }
+    return () => ouvintes.abort();
   }, []);
 
   return <Contexto value={{ ...estado, entrar: async (email, senha) => trocar(await abrirSessao(email, senha)), sair: () => trocar(null) }}>{children}</Contexto>;
