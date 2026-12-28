@@ -20,13 +20,15 @@ const FILA = [
   { number: 45, label: 'Balcão', minutes: 11, status: 'ready' },
   { number: 42, label: 'Retirada', minutes: 19, status: 'late' },
   { number: 46, label: 'Ana Souza', minutes: 8, status: 'preparing' },
+  { number: 47, label: 'Maria Aparecida dos Santos Oliveira', minutes: 3, status: 'preparing' },
 ] as const;
 
-/** SegmentedControl, CategoryTab, ProductTile, OrderLine and QueueCard in every state. The last touch is written down, so a test sees which touches act. */
+/** SegmentedControl, CategoryTab, ProductTile, OrderLine and QueueCard in every state. Every touch is written down, so a test sees what each touch does. */
 export function PecasDeVenda() {
   const [tipo, setTipo] = useState<(typeof TIPOS)[number]['value']>('balcao');
   const [categoria, setCategoria] = useState<string>(CATEGORIAS[0]);
-  const [toque, setToque] = useState('nenhum');
+  const [toques, setToques] = useState<string[]>([]);
+  const anotar = (toque: string) => setToques((antes) => [...antes, toque]);
   return (
     <>
       <Card title="Tipo de pedido e categorias">
@@ -39,20 +41,20 @@ export function PecasDeVenda() {
       </Card>
       <Card title="Blocos de produto">
         <div className="grid grid-cols-5 gap-md">
-          {PRODUTOS.map((produto) => <ProductTile key={produto.name} {...produto} onAdd={() => setToque(`${produto.name} adicionado`)} />)}
+          {PRODUTOS.map((produto) => <ProductTile key={produto.name} {...produto} onAdd={() => anotar(`${produto.name} adicionado`)} onSoldOutTouch={() => anotar(`${produto.name} esgotado`)} />)}
         </div>
       </Card>
       <Card title="Linhas do pedido">
         <div className="w-order-panel">
-          {LINHAS.map((linha) => <OrderLine key={linha.name} {...linha} onOpen={() => setToque(`linha de ${linha.name} aberta`)} />)}
+          {LINHAS.map((linha) => <OrderLine key={linha.name} {...linha} onOpen={() => anotar(`linha de ${linha.name} aberta`)} />)}
         </div>
       </Card>
       <Card title="Cartões da fila">
         <div className="flex flex-wrap gap-md">
-          {FILA.map((pedido) => <QueueCard key={pedido.number} {...pedido} onOpen={() => setToque(`pedido ${pedido.number} aberto`)} />)}
+          {FILA.map((pedido) => <QueueCard key={pedido.number} {...pedido} onOpen={() => anotar(`pedido ${pedido.number} aberto`)} />)}
         </div>
       </Card>
-      <p className="t-label text-text-muted">Último toque nas peças de venda: {toque}</p>
+      <p className="t-label text-text-muted">Toques nas peças de venda: {toques.join(', ') || 'nenhum'}</p>
     </>
   );
 }

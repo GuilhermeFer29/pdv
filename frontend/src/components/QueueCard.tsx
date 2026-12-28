@@ -12,11 +12,11 @@ type Props = { number: number; label: string; minutes: number; status: keyof typ
 export function QueueCard({ number, label, minutes, status, onOpen }: Props) {
   const [tone, word] = STATUSES[status];
   return (
-    // 72 px is the height of `queue-card` in DESIGN.md. The theme has no class for it.
-    <button type="button" onClick={onOpen} className="flex h-[72px] shrink-0 items-center gap-md rounded-md border border-border bg-surface p-md text-left t-number text-text active:bg-highlight">
+    // 72 px is the height of `queue-card` in DESIGN.md, with no class in the theme. DESIGN.md gives the card no width: it follows the content up to the width of the order panel in the theme, and past it the label is cut on the screen, while a screen reader still says it whole.
+    <button type="button" onClick={onOpen} className="flex h-[72px] max-w-order-panel shrink-0 items-center gap-md rounded-md border border-border bg-surface p-md text-left t-number text-text active:bg-highlight">
       <span><span className="sr-only">Pedido </span>{number}</span>
       <span className="grid">
-        <span className="t-label text-text-muted">{label}</span>
+        <span className="truncate t-label text-text-muted">{label}</span>
         <span>{minutes} min</span>
       </span>
       <Badge tone={tone}>{word}</Badge>

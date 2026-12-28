@@ -40,7 +40,7 @@ const opcao = (doGrupo: Locator, nome: string) => doGrupo.getByRole('radio', { n
 // The radio covers its label and draws the border; the label has the colors, the letter and the size.
 const rotulo = (doGrupo: Locator, nome: string) => doGrupo.locator('label', { hasText: nome });
 const botao = (page: Page, nome: RegExp) => page.getByRole('button', { name: nome });
-const ultimoToque = (page: Page) => page.getByText(/^Último toque nas peças de venda/);
+const toques = (page: Page) => page.getByText(/^Toques nas peças de venda/);
 const caixaDe = async (peca: Locator) => (await peca.boundingBox())!;
 
 test.beforeEach(({ page }) => abrirTela(page, '/galeria'));
@@ -83,6 +83,8 @@ test('cada peça de venda tem as cores e as medidas do seu componente no DESIGN.
     ['badge-ok', botao(page, /^Pedido 46/).getByText('Preparando'), POR_INTEIRO],
   ];
   for (const [nome, peca, comparar] of pecas) await conferir(nome, peca, comparar);
+  const [doNome, daNota] = [await caixaDe(linha.getByText('X-bacon')), await caixaDe(linha.getByText('sem cebola'))];
+  expect([daNota.x, daNota.y >= doNome.y + doNome.height], 'a observação fica embaixo do nome, na coluna do nome').toEqual([doNome.x, true]);
 
   // Without a component in DESIGN.md: the border of a chosen option has the color of its fill or of its text,
   // and every piece that answers a touch takes the soft highlight while the touch lasts, like the secondary button.
@@ -138,12 +140,12 @@ test('o bloco esgotado diz o motivo e o toque nele não adiciona', async ({ page
   await expect(esgotado.getByText('R$')).toHaveCSS('opacity', '0.5');
   await expect(esgotado.getByText('Esgotado')).toHaveCSS('opacity', '1');
 
+  // Every touch of the gallery is written down. With the finger or the keyboard, the sold-out tile never adds and tells the screen each time.
   await botao(page, /^X-bacon/).click();
-  await expect(ultimoToque(page)).toHaveText(/: X-bacon adicionado$/);
   await esgotado.click({ force: true });
   await esgotado.press('Enter');
   await esgotado.press('Space');
-  await expect(ultimoToque(page)).toHaveText(/: X-bacon adicionado$/);
+  await expect(toques(page)).toHaveText('Toques nas peças de venda: X-bacon adicionado, Suco de laranja 400 ml esgotado, Suco de laranja 400 ml esgotado, Suco de laranja 400 ml esgotado');
 });
 
 test('todo preço sai de formatarDinheiro e um nome longo não empurra o preço para fora do bloco', async ({ page }) => {
@@ -162,9 +164,9 @@ test('todo preço sai de formatarDinheiro e um nome longo não empurra o preço 
   for (const exemplo of ['', 'batata frita '.repeat(100), 'X'.repeat(300)]) {
     if (exemplo) await nome.evaluate((el, texto) => { el.textContent = texto; }, exemplo);
     const [doBloco, doNome, doPreco, doSelo] = [await caixaDe(longo), await caixaDe(nome), await caixaDe(longo.getByText('R$')), await caixaDe(longo.getByText('Acabando'))];
-    // The name needs more than two lines, shows only two and does not spill to the sides.
+    // The name needs more than two lines, shows exactly two and does not spill to the sides.
     expect(await nome.evaluate((el) => [el.scrollHeight > el.clientHeight, el.scrollWidth <= el.clientWidth])).toEqual([true, true]);
-    expect(doNome.height).toBeLessThanOrEqual(duasLinhas + 0.5);
+    expect(doNome.height).toBeCloseTo(duasLinhas, 0);
     // The price stays below the name and inside the padding of the tile, and the badge inside the tile.
     expect(doPreco.y).toBeGreaterThanOrEqual(doNome.y + doNome.height);
     expect(doPreco.y + doPreco.height).toBeLessThanOrEqual(doBloco.y + doBloco.height - respiro);
@@ -183,7 +185,22 @@ test('um leitor de tela ouve o cartão da fila e a linha do pedido na ordem em q
   await expect(botao(page, /^1 un/)).toHaveAccessibleName('1 un Refrigerante lata R$ 7,00');
 
   await cartao.click();
-  await expect(ultimoToque(page)).toHaveText(/: pedido 45 aberto$/);
   await linha.click();
-  await expect(ultimoToque(page)).toHaveText(/: linha de X-bacon aberta$/);
+  await expect(toques(page)).toHaveText('Toques nas peças de venda: pedido 45 aberto, linha de X-bacon aberta');
+});
+
+test('um nome sem fim não empurra o valor para fora da linha do pedido nem estica o cartão da fila', async ({ page }) => {
+  const painel = parseFloat(bloco('spacing')['order-panel'] ?? '');
+  const linha = botao(page, /^2 un/);
+  // In the 380 px of the order panel, a name that is one endless word breaks inside its column and the value stays whole, inside the line.
+  const quebrou = await linha.getByText('X-bacon').evaluate((el) => { el.textContent = 'X'.repeat(300); return el.scrollWidth <= el.clientWidth; });
+  const [daLinha, doValor] = [await caixaDe(linha), await caixaDe(linha.getByText('R$'))];
+  expect(quebrou, 'o nome quebra dentro da sua coluna').toBe(true);
+  expect(daLinha.width).toBe(painel);
+  expect(doValor.x + doValor.width).toBeLessThanOrEqual(daLinha.x + daLinha.width);
+  // A long name does not stretch the queue card past that same width, which comes from the theme: it is cut on the screen and whole for a screen reader.
+  const comprido = botao(page, /^Pedido 47/);
+  await expect(comprido).toHaveAccessibleName('Pedido 47 Maria Aparecida dos Santos Oliveira 3 min Preparando');
+  expect((await caixaDe(comprido)).width).toBe(painel);
+  expect(await comprido.getByText(/^Maria/).evaluate((el) => [getComputedStyle(el).textOverflow, el.scrollWidth > el.clientWidth])).toEqual(['ellipsis', true]);
 });
