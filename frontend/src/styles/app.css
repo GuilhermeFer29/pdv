@@ -1,4 +1,5 @@
-@import "tailwindcss";
+/* Classes are read only from src/, so a class name written in a test never reaches the site. */
+@import "tailwindcss" source("..");
 @import "./theme.css";
 
 /* The fonts ship without the "liga" feature, which turned "(6)" into a circled digit. See DESIGN.md. */
