@@ -21,7 +21,7 @@ export function Table<Row>({ label, columns, rows, rowKey, onOpen, empty }: Prop
   if (rows.length === 0) return <p className="t-body text-text-muted">{empty}</p>;
   const [first, ...others] = columns;
   return (
-    // An endless name breaks inside its cell, so the numbers stay on the screen. If even so the columns do not fit, as in a phone, the table scrolls in its own space: `contain-inline-size` keeps it from stretching the screen around it. The room at the bottom is for the focus outline of the last row.
+    // An endless name breaks inside its cell, so the numbers stay on the screen, and a name always has room for some twenty characters, so a common name stays in one line. If the columns do not fit, as in a phone, the table scrolls in its own space: `contain-inline-size` keeps it from stretching the screen around it. The room at the bottom is for the focus outline of the last row.
     <div className="overflow-x-auto pb-xs contain-inline-size">
       <table aria-label={label} className="w-full border-separate border-spacing-0">
         <thead>
@@ -34,7 +34,7 @@ export function Table<Row>({ label, columns, rows, rowKey, onOpen, empty }: Prop
             // 56 px is the height of `table-row` in DESIGN.md. The theme has no class for it. A name of many lines makes the row grow. The line below it belongs to the cells: Firefox does not draw the one of a row that is `relative`.
             <tr key={rowKey(row)} className="relative h-[56px] bg-surface t-body text-text active:bg-highlight *:border-b *:border-border">
               <th scope="row" className="px-md text-left t-body">
-                <button type="button" onClick={() => onOpen(row)} className="min-h-touch min-w-touch text-left wrap-anywhere after:absolute after:inset-0">{first.cell(row)}</button>
+                <button type="button" onClick={() => onOpen(row)} className="min-h-touch min-w-[20ch] text-left wrap-anywhere after:absolute after:inset-0">{first.cell(row)}</button>
               </th>
               {others.map(({ header, cell, numeric }) => <td key={header} className={`px-md ${numeric ? 'text-right t-number' : ''}`}>{cell(row)}</td>)}
             </tr>

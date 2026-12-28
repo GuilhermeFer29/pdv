@@ -12,13 +12,15 @@ const FULL_IN_MINIMUMS = 3;
 // The least the bar shows. Without it a sold-out product would have an empty bar, with no color at all.
 const LEAST_SHARE = 1 / 12;
 
-type Props = { balanceThousandths: number; minimumThousandths: number; unit: string; status: keyof typeof STATUSES };
+type Props = { balanceThousandths: number; minimumThousandths: number; unit: string; status: keyof typeof STATUSES | 'sem_contagem' };
 
 /**
  * How much there is of a product: a bar, the quantity and, when it is running low or sold out, the word. The state comes ready from the API: nothing here compares the balance with the minimum.
  * A screen reader hears the quantity and the word, and skips the bar, which says the same.
+ * A product that never had a stock movement is not controlled (`sem_contagem`): it has no amount to show, so only the words say it.
  */
 export function StockMeter({ balanceThousandths, minimumThousandths, unit, status }: Props) {
+  if (status === 'sem_contagem') return <Badge tone="neutral">Sem contagem</Badge>;
   const { bar, badge } = STATUSES[status];
   const full = Math.max(minimumThousandths * FULL_IN_MINIMUMS, 1);
   return (

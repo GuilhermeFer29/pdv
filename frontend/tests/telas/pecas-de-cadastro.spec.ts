@@ -104,8 +104,7 @@ test('o menu se percorre só com o teclado, marca o item da tela atual e cada it
     await expect(item(page, nome)).toBeFocused();
     await expect(item(page, nome), 'contorno do foco').toHaveCSS('outline-width', '3px');
     // Only the item of the address of the page is marked for a screen reader.
-    if (nome === 'Estoque') await expect(item(page, nome)).toHaveAttribute('aria-current', 'page');
-    else await expect(item(page, nome)).not.toHaveAttribute('aria-current');
+    await (nome === 'Estoque' ? expect(item(page, nome)).toHaveAttribute('aria-current', 'page') : expect(item(page, nome)).not.toHaveAttribute('aria-current'));
     await page.keyboard.press('Tab');
   }
   await expect(sair(page)).toBeFocused();
@@ -154,16 +153,21 @@ test('o medidor pinta a barra na cor do estado, até onde o saldo vai, e escreve
     ['Queijo', '2,000 kg', 'Acabando', 'warning', 1 / 3],
     ['Guardanapo', '0 un', 'Esgotado', 'danger', 1 / 12],
     ['Bacon', '-1,250 kg', 'Esgotado', 'danger', 1 / 12],
+    ['Leite', '6 un', '', 'primary', 1 / 6], // below the minimum, and still green: the state comes from the API, not from the numbers
   ] as const;
   for (const [produto, quantidade, palavra, cor, parte] of casos) {
     const barra = linha(page, produto).locator('progress');
     await expect(linha(page, produto).getByRole('cell').last(), produto).toHaveText(`${quantidade}${palavra}`);
-    const { width } = await caixaDe(barra);
-    const pixels = await pintado(page, barra);
+    const [{ width }, pixels] = [await caixaDe(barra), await pintado(page, barra)];
     // The two ends are round, so up to two pixels there are a mix of colors.
-    expect(Math.abs((pixels[noNavegador(`{colors.${cor}}`)] ?? 0) - width * parte), `${produto}: ${JSON.stringify(pixels)}`).toBeLessThanOrEqual(2);
-    expect(Math.abs((pixels[noNavegador('{colors.border}')] ?? 0) - width * (1 - parte)), `${produto}: ${JSON.stringify(pixels)}`).toBeLessThanOrEqual(2);
+    for (const [nome, share] of [[cor, parte], ['border', 1 - parte]] as const) expect(Math.abs((pixels[noNavegador(`{colors.${nome}}`)] ?? 0) - width * share), `${produto}, ${nome}: ${JSON.stringify(pixels)}`).toBeLessThanOrEqual(2);
   }
+  // A product that was never counted has no bar and no amount, only the words, in the badge without a state of its own.
+  await expect(linha(page, 'Canudo').getByRole('cell').last()).toHaveText('Sem contagem');
+  await expect(linha(page, 'Canudo').locator('progress')).toHaveCount(0);
+  await conferir('page-muted', linha(page, 'Canudo').getByText('Sem contagem'));
+  // A screen reader hears the quantity and the word once: no bar is there for it.
+  await expect(tabela(page).getByRole('progressbar')).toHaveCount(0);
 });
 
 test('um nome comprido quebra na sua coluna e não empurra os números para fora da tabela', async ({ page }) => {
@@ -180,10 +184,12 @@ test('um nome comprido quebra na sua coluna e não empurra os números para fora
       expect(x + width).toBeLessThanOrEqual(antes.x + antes.width);
     }
   }
-  // In a column too narrow for the numbers, as in a phone, the table scrolls and its card does not get wider than the column.
-  expect(await espaco.evaluate((el) => {
-    const cartao = el.closest('section')!;
-    cartao.parentElement!.style.flex = '0 0 400px';
-    return [el.scrollWidth > el.clientWidth, cartao.offsetWidth];
-  })).toEqual([true, 400]);
+  // On a narrow screen the table scrolls and its card does not get wider than the column. The names stay readable: a common one takes one line, so its row keeps its height, and the long one, up to eight.
+  await abrirTela(page, '/galeria');
+  for (const width of [768, 360]) {
+    await page.setViewportSize({ width, height: 768 });
+    expect(await espaco.evaluate((el) => [el.scrollWidth > el.clientWidth, el.closest('section')!.offsetWidth - el.closest('section')!.parentElement!.clientWidth])).toEqual([true, 0]);
+    for (const nome of ['Pão de hambúrguer', 'Bacon em fatias']) await conferir('table-row', linha(page, nome), { height: 'height' });
+    expect((await caixaDe(comprida)).height, `altura da linha comprida em ${width} px`).toBeLessThanOrEqual(8 * 24 + 8);
+  }
 });
