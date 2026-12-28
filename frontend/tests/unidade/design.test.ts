@@ -131,6 +131,14 @@ describe('design preso ao DESIGN.md', () => {
     expect(problemas).toEqual([]);
   });
 
+  it('não guarda arquivo de imagem em src/', () => {
+    expect(listar('src').filter((arquivo) => /\.(?:svg|png|jpe?g|gif|webp|avif|ico|bmp)$/i.test(arquivo))).toEqual([]);
+  });
+
+  it('não tem desenho nem imagem escritos na página montada', () => {
+    expect(pagina).not.toMatch(/<(?:svg|img)\b/i);
+  });
+
   it('só carrega arquivos do próprio site, sem estilo solto na página, e as fontes são as de public/fonts', () => {
     const enderecos = [...css.matchAll(/url\(["']?([^"')]+)/g)].map(([, endereco]) => `public${endereco}`);
 
