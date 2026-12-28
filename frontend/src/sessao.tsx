@@ -1,12 +1,12 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
-import { abrirSessao, verQuemEntrou, type Sessao } from './api/acesso';
+import { verQuemEntrou, type Sessao } from './api/acesso';
 import { CHAVE_DA_SESSAO, guardarSessao, lerSessao, SESSAO_TERMINOU } from './api/cliente';
 
 interface Valor {
   sessao: Sessao | null;
   /** The API refused the session: the person did not leave, so the screen says why it is asking again. */
   terminou: boolean;
-  entrar: (email: string, senha: string) => Promise<void>;
+  entrar: (sessao: Sessao) => void;
   sair: () => void;
 }
 
@@ -37,7 +37,7 @@ export function ProvedorDeSessao({ children }: { children: ReactNode }) {
     return () => ouvintes.abort();
   }, []);
 
-  return <Contexto value={{ ...estado, entrar: async (email, senha) => trocar(await abrirSessao(email, senha)), sair: () => trocar(null) }}>{children}</Contexto>;
+  return <Contexto value={{ ...estado, entrar: trocar, sair: () => trocar(null) }}>{children}</Contexto>;
 }
 
 export function useSessao(): Valor {

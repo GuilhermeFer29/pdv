@@ -1,5 +1,6 @@
 import { useState, type SubmitEvent } from 'react';
 import { Navigate, useSearchParams, type Location } from 'react-router-dom';
+import { abrirSessao } from '../api/acesso';
 import { ErroDaApi } from '../api/cliente';
 import { Button } from '../components/Button';
 import { Card } from '../components/Card';
@@ -33,7 +34,8 @@ export function Entrar() {
     evento.preventDefault();
     if (enviando) return;
     // The password is read from its field only now: it is never kept in the state of the page.
-    const { email, senha } = evento.currentTarget.elements as unknown as Record<'email' | 'senha', HTMLInputElement>;
+    const formulario = evento.currentTarget;
+    const { email, senha } = formulario.elements as unknown as Record<'email' | 'senha', HTMLInputElement>;
     const recusar = (campo: HTMLInputElement, frase: string) => {
       setErro({ [campo.name]: frase });
       campo.focus();
@@ -43,7 +45,9 @@ export function Entrar() {
     setErro(null);
     setEnviando(true);
     try {
-      await entrar(email.value, senha.value);
+      const nova = await abrirSessao(email.value, senha.value);
+      // The form leaves the page when someone enters in another tab. If that person has left since, an answer to the old form would bring in who no longer asks.
+      if (formulario.isConnected) entrar(nova);
     } catch (falha) {
       if (!(falha instanceof ErroDaApi)) throw falha;
       if (falha.status !== 401) return setErro({ geral: falha.message });

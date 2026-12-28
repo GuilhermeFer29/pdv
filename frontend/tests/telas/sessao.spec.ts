@@ -1,6 +1,10 @@
-import { expect } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import { abrirTela } from './regras';
 import { abrirComSessao, aviso, chamar, email, entrar, EU, FORA_DO_AR, guardada, guardar, INCORRETOS, recusa, sair, SESSAO, TERMINOU, test, VENCIDA } from './simulacao';
+
+const BIA = { ...SESSAO, nome: 'Bia Lima', token: 'outra.sessao.assinatura' };
+/** Waits until the page has dealt with every answer already given: this call goes out after them and comes back after them. */
+const assentar = (page: Page) => page.evaluate(async () => { await fetch('/api/eu'); });
 
 test.beforeEach(({ api }) => { api.respostas['/api/eu'] = { json: EU }; });
 
@@ -72,12 +76,61 @@ test('sair numa aba tira a outra do sistema, e entrar numa põe a outra de volta
   await guardar(outra, JSON.stringify(SESSAO));
   await expect(sair(page)).toBeVisible();
   responder(INCORRETOS);
-  await page.waitForLoadState('networkidle');
+  await assentar(page);
   await expect(sair(page)).toBeVisible();
   expect(await guardada(page)).toEqual(SESSAO);
   // Erasing the data of the site in one tab is leaving in all of them.
   await outra.evaluate(() => localStorage.clear());
   await expect(email(page)).toBeVisible();
+});
+
+test('a resposta de um formulário que já saiu da tela não põe de volta quem saiu', async ({ page, context, api }) => {
+  await abrirTela(page, '/entrar');
+  const outra = await context.newPage();
+  await abrirTela(outra, '/entrar');
+  const responder = api.segurar('/api/entrar');
+  await entrar(page);
+  await expect.poll(() => api.pedidos.length).toBe(1);
+  api.respostas['/api/entrar'] = { json: BIA };
+  await entrar(outra);
+  await expect(page.getByText(BIA.nome)).toBeVisible();
+  await sair(page).click();
+  await expect(email(page)).toBeVisible();
+  responder({ json: SESSAO });
+  await assentar(page);
+  expect(await guardada(page)).toBeNull();
+  await expect(email(page)).toBeVisible();
+});
+
+test('outra aba que sai enquanto esta envia não faz perder a entrada', async ({ page, context, api }) => {
+  // A tab that is in would bring this one in too, so the other only erases what is stored, as "Sair" does. An old value makes it a change that this tab hears.
+  await abrirTela(page, '/entrar');
+  await guardar(page, 'versão antiga');
+  const outra = await context.newPage();
+  await abrirTela(outra, '/entrar');
+  const responder = api.segurar('/api/entrar');
+  await entrar(page);
+  await page.evaluate(() => { Object.assign(window, { soube: new Promise<void>((resolve) => window.addEventListener('storage', () => resolve(), { once: true })) }); });
+  await outra.evaluate(() => localStorage.removeItem('pdv-sessao'));
+  await page.evaluate('soube');
+  responder({ json: SESSAO });
+  await expect(sair(page)).toBeVisible();
+  expect(await guardada(page)).toEqual(SESSAO);
+});
+
+test('um 401 atrasado, da sessão de quem já saiu, não tira quem entrou depois', async ({ page, api }) => {
+  await abrirComSessao(page);
+  const responder = api.segurar('/api/produtos');
+  const chamada = chamar(page, '/produtos');
+  await expect.poll(() => api.pedidos.at(-1)?.url()).toMatch(/produtos$/);
+  await sair(page).click();
+  api.respostas['/api/entrar'] = { json: BIA };
+  await entrar(page);
+  await expect(page.getByText(BIA.nome)).toBeVisible();
+  responder(VENCIDA);
+  await chamada;
+  expect(await guardada(page)).toEqual(BIA);
+  await expect(page.getByText(BIA.nome)).toBeVisible();
 });
 
 test('o que está guardado e não é uma sessão conta como nenhuma, sem derrubar a página', async ({ page, api }) => {
