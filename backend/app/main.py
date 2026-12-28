@@ -1,8 +1,16 @@
-from fastapi import FastAPI
+from fastapi import FastAPI, Request, status
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from app.config import get_settings
-from app.routers import saude
+from app.routers import auth, saude
+
+
+async def recusar_entrada_invalida(_: Request, erro: RequestValidationError) -> JSONResponse:
+    # Diz o campo e o motivo, sem repetir o que foi enviado: pode ser uma senha, ou um texto que nem cabe na resposta.
+    detalhes = [{"loc": list(item["loc"]), "msg": item["msg"], "type": item["type"]} for item in erro.errors()]
+    return JSONResponse(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, content={"detail": detalhes})
 
 
 def create_app() -> FastAPI:
@@ -13,7 +21,9 @@ def create_app() -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
-    app.include_router(saude.router, prefix="/api")
+    app.add_exception_handler(RequestValidationError, recusar_entrada_invalida)
+    for modulo in (saude, auth):
+        app.include_router(modulo.router, prefix="/api")
     return app
 
 
