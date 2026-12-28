@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { abrirTela, conferirRegrasDoDesign, emRgb } from './regras';
+import { guardar, SESSAO } from './simulacao';
 
 // DESIGN.md is read here the same way as in pecas-de-venda.spec.ts: a test file cannot import another one.
 const DESIGN = readFileSync('../DESIGN.md', 'utf8');
@@ -111,6 +112,9 @@ test('o menu se percorre só com o teclado, marca o item da tela atual e cada it
   await page.keyboard.press('Enter');
   await expect(toques(page)).toHaveText('Toques nas peças de cadastro: sair');
 
+  // The menu is for who is in: without a session every address leads to /entrar.
+  await guardar(page, JSON.stringify(SESSAO));
+  await page.reload();
   const [aba] = await Promise.all([context.waitForEvent('page'), item(page, 'Clientes').click({ modifiers: ['ControlOrMeta'] })]);
   await expect(aba).toHaveURL(/\/clientes$/);
   await expect(page).toHaveURL(/\/galeria$/);

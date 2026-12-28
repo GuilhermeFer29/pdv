@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from uuid import uuid4
 
 from sqlalchemy import event, text
-from sqlmodel import select
+from sqlmodel import SQLModel, select
 
 from app import database as app_database
 from app.models import Perfil, Product, Store, User
@@ -47,12 +47,12 @@ async def desativar(usuario_id: int) -> None:
         await session.commit()
 
 
-CATEGORIA = {"nome": "Bebidas", "ordem": 1}
+CATEGORIA = {"nome": "Bebidas", "ordem": 1, "controla_estoque": True}
 # Um cadastro completo de produto: cada teste troca só o campo que quer conferir.
 PRODUTO = {
     "nome": "Refrigerante lata", "categoria_id": None, "preco_centavos": 700, "unidade": "un", "estoque_minimo": 6000, "vendavel": True, "ativo": True,
     "remocoes": [], "ncm": None, "cest": None, "origem": None, "csosn": None, "cclasstrib": None,
-    # Os três últimos só existem na resposta: enviados junto, não valem. Quem decide são o tipo e o livro do estoque, aqui ainda sem movimento.
+    # Os três últimos só existem na resposta: enviados junto, não valem. Quem decide são o tipo, a categoria e o livro do estoque, aqui ainda sem movimento.
     "tipo": "unidade", "receita": [], "adicionais": [], "controla_estoque": True, "disponivel": None, "situacao": "ok",
 }
 ENDERECO = {"logradouro": "Rua das Flores", "numero": "120-A", "bairro": "Centro", "complemento": "", "referencia": ""}
@@ -126,10 +126,10 @@ async def _quantos_esperam() -> int:
         return (await session.exec(text("SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'"))).scalar_one()
 
 
-async def em_fila(produto: dict, *chamadas) -> list:
-    """Segura o produto no banco, põe as chamadas na fila dele, nesta ordem, e só então solta: elas disputam ao mesmo tempo, e quem chega primeiro é sempre a mesma."""
+async def em_fila(alvo: dict, *chamadas, tabela: type[SQLModel] = Product) -> list:
+    """Segura no banco o produto, ou a linha de outra tabela, põe as chamadas na fila dele, nesta ordem, e só então solta: elas disputam ao mesmo tempo, e quem chega primeiro é sempre a mesma."""
     async with app_database.async_session_maker() as session, asyncio.timeout(10):
-        await session.exec(select(Product).where(Product.id == produto["id"]).with_for_update())
+        await session.exec(select(tabela).where(tabela.id == alvo["id"]).with_for_update())
         na_fila = []
         for chamada in chamadas:
             na_fila.append(asyncio.create_task(chamada))
