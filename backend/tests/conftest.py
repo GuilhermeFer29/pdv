@@ -1,0 +1,47 @@
+"""Fixtures: banco de teste isolado no PostgreSQL local e cliente HTTP da API."""
+import os
+
+# Cada cópia do código pode ter o seu banco de teste: a prova da fábrica roda o código antigo em outro.
+BANCO = os.environ.get("PDV_TEST_DB", "pdv_teste")
+# Sempre o banco de teste local, mesmo que exista um DATABASE_URL exportado: os testes apagam as tabelas.
+os.environ["DATABASE_URL"] = f"postgresql+asyncpg://pdv:pdv-local@127.0.0.1:55433/{BANCO}"
+
+import pytest_asyncio
+from httpx import ASGITransport, AsyncClient
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import create_async_engine
+from sqlmodel import SQLModel
+
+from app import database as app_database
+from app.config import get_settings
+from app.main import app
+
+URL = get_settings().database_url
+
+
+@pytest_asyncio.fixture(scope="session", autouse=True)
+async def criar_banco():
+    admin = create_async_engine(URL.rsplit("/", 1)[0] + "/pdv", isolation_level="AUTOCOMMIT")
+    async with admin.connect() as conn:
+        exists = await conn.scalar(text("SELECT 1 FROM pg_database WHERE datname = :nome"), {"nome": BANCO})
+        if not exists:
+            await conn.execute(text(f'CREATE DATABASE "{BANCO}"'))
+    await admin.dispose()
+
+
+@pytest_asyncio.fixture
+async def engine(criar_banco):
+    test_engine = create_async_engine(URL)
+    async with test_engine.begin() as conn:
+        await conn.run_sync(SQLModel.metadata.drop_all)
+        await conn.run_sync(SQLModel.metadata.create_all)
+    # A fábrica de sessão real do sistema passa a usar o banco de teste.
+    app_database.async_session_maker.configure(bind=test_engine)
+    yield test_engine
+    await test_engine.dispose()
+
+
+@pytest_asyncio.fixture
+async def client(engine):
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://teste") as http:
+        yield http
