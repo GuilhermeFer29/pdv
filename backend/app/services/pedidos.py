@@ -1,10 +1,18 @@
 """Regras do pedido. O valor é sempre calculado aqui, com o preço do cadastro no instante do registro."""
+import hashlib
+from zoneinfo import ZoneInfo
+
 from fastapi import HTTPException, status
+from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.deps import MAIOR_ID, Contexto, buscar_da_loja, da_loja
-from app.models import Order, OrderItem, Product, TipoPedido, User
+from app.models import Order, OrderItem, Product, Store, TipoPedido, User
+from app.models.base import agora
 from app.schemas.pedidos import PedidoDados, PedidoSaida
+
+# O dia do pedido é o de Brasília, esteja o servidor onde estiver.
+BRASILIA = ZoneInfo("America/Sao_Paulo")
 
 
 class TotalDiferente(Exception):
@@ -17,6 +25,11 @@ class TotalDiferente(Exception):
 
 def _recusar(motivo: str) -> HTTPException:
     return HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=motivo)
+
+
+def _resumir(dados: PedidoDados) -> str:
+    """O resumo do que foi enviado, já conferido. O campo que ficou no valor padrão não entra: um campo opcional criado depois não muda o resumo dos pedidos antigos."""
+    return hashlib.sha256(dados.model_dump_json(exclude={"identificador"}, exclude_defaults=True).encode()).hexdigest()
 
 
 def _valor(item: OrderItem) -> int:
@@ -55,16 +68,22 @@ async def _conferir_itens(session: AsyncSession, loja_id: int, dados: PedidoDado
     return itens
 
 
-async def registrar_pedido(session: AsyncSession, contexto: Contexto, dados: PedidoDados) -> PedidoSaida:
-    if dados.tipo is TipoPedido.ENTREGA:
-        raise _recusar("Entrega precisa de cliente e endereço")
+async def _criar(session: AsyncSession, contexto: Contexto, dados: PedidoDados, resumo: str) -> Order:
+    """Só com a loja travada: é a trava que faz o número do dia não se repetir nem pular."""
     itens = await _conferir_itens(session, contexto.loja_id, dados)
     total = sum(_valor(item) for item in itens)
     if total != dados.total_centavos:
         # Solta as travas antes de responder.
         await session.rollback()
         raise TotalDiferente(total)
-    pedido = Order(loja_id=contexto.loja_id, usuario_id=contexto.usuario.id, **dados.model_dump(exclude={"itens"}))
+    # A hora é lida depois das travas: quem esperou na virada da meia-noite entra no dia em que foi registrado.
+    instante = agora()
+    dia = instante.astimezone(BRASILIA).date()
+    ultimo = (await session.exec(da_loja(Order, contexto.loja_id).where(Order.dia == dia).order_by(Order.numero.desc()).limit(1))).first()
+    pedido = Order(
+        loja_id=contexto.loja_id, usuario_id=contexto.usuario.id, resumo=resumo, dia=dia, numero=ultimo.numero + 1 if ultimo else 1, criado_em=instante,
+        **dados.model_dump(exclude={"itens"}),
+    )
     session.add(pedido)
     # O pedido ganha o seu número de registro, que os itens guardam.
     await session.flush()
@@ -72,6 +91,25 @@ async def registrar_pedido(session: AsyncSession, contexto: Contexto, dados: Ped
         item.pedido_id = pedido.id
     session.add_all(itens)
     await session.flush()
+    return pedido
+
+
+async def registrar_pedido(session: AsyncSession, contexto: Contexto, dados: PedidoDados) -> tuple[PedidoSaida, bool]:
+    """Devolve o pedido e se ele é novo. O mesmo pedido enviado de novo devolve o que já foi registrado, mesmo que o cadastro tenha mudado depois."""
+    if dados.tipo is TipoPedido.ENTREGA:
+        raise _recusar("Entrega precisa de cliente e endereço")
+    if dados.mesa is not None and dados.tipo is not TipoPedido.BALCAO:
+        raise _recusar("Mesa é só para pedido de balcão")
+    # Um pedido por vez em cada loja, da busca do identificador até a gravação: o mesmo pedido enviado duas vezes ao mesmo tempo espera aqui e encontra o primeiro.
+    # A trava é a que deixa passar quem só aponta para a loja: com a mais forte, a gravação de um produto e a de um pedido ficariam presas uma à espera da outra.
+    await session.exec(select(Store.id).where(Store.id == contexto.loja_id).with_for_update(key_share=True))
+    resumo = _resumir(dados)
+    pedido = (await session.exec(da_loja(Order, contexto.loja_id).where(Order.identificador == dados.identificador))).first()
+    if novo := pedido is None:
+        pedido = await _criar(session, contexto, dados, resumo)
+    elif pedido.resumo != resumo:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Esse identificador já é de outro pedido")
     saida = await _montar(session, pedido)
+    # Grava o pedido novo; no repetido, só solta a trava antes de responder.
     await session.commit()
-    return saida
+    return saida, novo

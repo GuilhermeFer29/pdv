@@ -2,6 +2,7 @@
 import asyncio
 import json
 from dataclasses import dataclass
+from uuid import uuid4
 
 from sqlalchemy import event, text
 from sqlmodel import select
@@ -78,18 +79,9 @@ async def gravar(client, quem: Acesso, rota: str, **campos):
 
 
 def pedir(total_centavos: object, *itens: tuple, **campos) -> dict:
-    """Os campos de um pedido de balcão, para o `gravar`. Cada item é o produto, quantas unidades e, se houver, os outros campos dele."""
+    """Os campos de um pedido de balcão, com identificador novo, para o `gravar`. Cada item é o produto, quantas unidades e, se houver, os outros campos dele."""
     linhas = [{"produto_id": produto["id"], "unidades": unidades, **dict(*resto)} for produto, unidades, *resto in itens]
-    return {
-        "rota": "pedidos", "tipo": "balcao", "itens": linhas, "total_centavos": total_centavos,
-        **campos,
-    }
-
-
-async def conferir_que_o_proximo_e(client, quem: Acesso, produto: dict, registro: int) -> None:
-    """O que foi recusado antes não criou pedido: o próximo ganha este número de registro."""
-    proximo = await gravar(client, quem, **pedir(produto["preco_centavos"], (produto, 1)))
-    assert (proximo.status_code, proximo.json()["id"]) == (201, registro)
+    return {"rota": "pedidos", "identificador": str(uuid4()), "tipo": "balcao", "itens": linhas, "total_centavos": total_centavos, **campos}
 
 
 async def montar_lanchonete(client, quem: Acesso) -> dict[str, dict]:
