@@ -26,6 +26,15 @@ Três metas guiam as decisões:
 | Emissão de nota por serviço pronto no começo (Focus NFe) | O formato da nota muda várias vezes por ano |
 | A IA nunca calcula preço nem imposto | Um modelo de linguagem pode errar conta |
 
+### Decisões do dono durante a construção (28/12/2026)
+
+- Cada **categoria** diz se controla estoque: bebidas sim, lanches e porções não. O que não controla não mostra quantos dá para vender.
+- Produto que controla estoque e nunca foi contado vende sem limite, até a primeira contagem.
+- Produto que já teve movimento não troca de unidade nem vira composto: cadastra-se outro.
+- Produtos e estoque se dividem e se filtram por categoria.
+- No balcão, o atendente pode digitar o nome da pessoa e a mesa.
+- Do projeto [Sis-Pdv-Controle-Estoque](https://github.com/HEITORHOG1/Sis-Pdv-Controle-Estoque) (licença MIT) vêm ideias, sem código copiado: código de barras no produto, volta da venda interrompida, valores rápidos no dinheiro com aviso de valor estranho e preço de custo visível só para o dono.
+
 ## 3. Fora do escopo
 
 Farmácia, posto de combustível e loja só de serviço, que têm regras fiscais próprias. Também ficam fora, por enquanto, lojas em outros estados que não o Paraná, SPED, balança, etiquetas e fiado.
@@ -122,7 +131,7 @@ O projeto novo copia a forma do Gestor Financeiro IA, do mesmo autor, que fica n
 
 | Estação | O que acontece | Onde |
 |---|---|---|
-| Pedido | Uma mudança só, com "Agora", "Quero", "Prova" e "Não faça" | `orders/NN-nome.md` |
+| Pedido | Uma função inteira, com "Agora", "Quero", "Prova" e "Não faça" | `orders/NN-nome.md` |
 | 1. Isolar | Cada pedido ganha uma cópia própria do código | `./factory/new.sh` |
 | 2. Construir | Só o que o pedido diz, no lugar certo | guia `where-code-goes` |
 | 3. Provar | O teste falha no código antigo e passa no novo | `./factory/prove.sh` |
@@ -132,8 +141,26 @@ O projeto novo copia a forma do Gestor Financeiro IA, do mesmo autor, que fica n
 Três adaptações ao PDV:
 
 - **Linha de construção.** Não há envio ao GitHub, então não há pull request. Os pedidos provados e revisados são juntados na branch `construcao`. A `main` só recebe código quando o dono do projeto aprovar, de uma vez ou aos poucos.
-- **Risco.** Logins, pagamento, caixa, configurações, pacotes, a própria fábrica e o `DESIGN.md` são sempre risco alto. Um pedido de risco alto só entra se a ordem dele disser que isso era esperado.
-- **Tamanho.** Cada pedido fica abaixo de 400 linhas, que é o limite do classificador. O alvo é 100.
+- **Risco.** Logins, dinheiro, venda, pedido, cozinha, pagamento, estoque, caixa, relatórios, configurações, pacotes, migrações, a própria fábrica, o `DESIGN.md` e linha trocada em teste são sempre risco alto. Um pedido de risco alto só entra se a ordem dele disser que isso era esperado.
+- **Tamanho.** Por decisão do dono em 28/12/2026, para entregar mais rápido, cada pedido traz uma função inteira, regra e tela juntas, em até 1.000 linhas. Antes o limite era 400.
+- **Revisão conforme o risco.** O que o classificador chama de risco alto só entra com nota 5 de 5. O resto passa por uma leitura, e repete só se ela achar um defeito de verdade. As notas opcionais vão para [docs/ajustes-finais.md](docs/ajustes-finais.md) e são resolvidas juntas, no fim.
+
+### O que falta até o fim da fase 2
+
+Os pedidos 21, 23, 24, 25 e 27 já estavam em construção quando a regra mudou. Depois deles:
+
+1. Dados de exemplo e menu do sistema
+2. Produtos e categorias: telas de lista e cadastro, código de barras e preço de custo
+3. Clientes: tela
+4. Estoque: tela
+5. Loja e usuários: tela
+6. Venda: adicionais, cliente e entrega no pedido, com a tela de venda, a leitura do código de barras e a volta de uma venda interrompida
+7. Fila e cozinha, com a baixa do estoque
+8. Pagamento
+9. Cancelamento, com a volta do estoque
+10. Caixa
+11. Relatórios do dia e cupom de 80 mm
+12. Dia simulado de 100 pedidos e ajustes finais
 
 ## 7. Fases
 

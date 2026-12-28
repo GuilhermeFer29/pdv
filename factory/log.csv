@@ -22,3 +22,4 @@ id,order,risk,rounds,review,merged,undone
 22,22-migracoes,high,3,5,yes,no
 21,21-tela-de-entrar,high,1,5,yes,no
 25,25-estoque-por-categoria,high,1,5,yes,no
+28,28-fabrica-agil,high,3,5,yes,no
