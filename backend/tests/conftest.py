@@ -45,7 +45,9 @@ async def criar_banco():
 async def engine(criar_banco):
     test_engine = create_async_engine(URL)
     async with test_engine.begin() as conn:
-        await conn.run_sync(SQLModel.metadata.drop_all)
+        # Começa do zero, mesmo que outra cópia do código tenha deixado tabelas diferentes neste banco de teste.
+        await conn.execute(text("DROP SCHEMA public CASCADE"))
+        await conn.execute(text("CREATE SCHEMA public"))
         await conn.run_sync(SQLModel.metadata.create_all)
     # A fábrica de sessão real do sistema passa a usar o banco de teste.
     app_database.async_session_maker.configure(bind=test_engine)

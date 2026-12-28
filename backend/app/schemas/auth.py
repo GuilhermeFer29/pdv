@@ -2,11 +2,12 @@
 from pydantic import BaseModel, Field
 
 from app.models import Perfil
+from app.schemas.base import Texto
 
 
 class Entrar(BaseModel):
-    email: str = Field(max_length=254)
-    senha: str = Field(max_length=128)
+    email: Texto = Field(max_length=254)
+    senha: Texto = Field(max_length=128)
 
 
 class Eu(BaseModel):
