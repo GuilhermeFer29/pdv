@@ -91,7 +91,7 @@ async def test_dono_cadastra_produto_com_todos_os_campos_nos_limites_e_depois_tr
     fiscais = {"ncm": "22021000", "cest": "0300700", "origem": "8", "csosn": "0102", "cclasstrib": "000001"}
     cheio = {"nome": "x" * 120, "categoria_id": bebidas["id"], "preco_centavos": 99_999_999, "unidade": "ml", "estoque_minimo": 999_999_999}
     cheio |= {"vendavel": False, "ativo": False, "remocoes": ["x" * 40] + [f"sem item {numero}" for numero in range(19)], **fiscais}
-    cheio |= {"tipo": "unidade", "receita": [], "adicionais": [], "controla_estoque": True}
+    cheio |= {"tipo": "unidade", "receita": [], "adicionais": [], "controla_estoque": True, "disponivel": None, "situacao": "ok"}
 
     criado = await gravar(client, dono, "produtos", **cheio | {"nome": f" {cheio['nome']}  ", "remocoes": [f"  {texto} " for texto in cheio["remocoes"]]})
 

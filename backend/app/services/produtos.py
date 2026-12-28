@@ -8,6 +8,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from app.deps import MAIOR_ID, buscar_da_loja, da_loja
 from app.models import Addon, Category, Product, RecipeItem, TipoProduto
 from app.schemas.produtos import CategoriaDados, ProdutoDados, ProdutoSaida
+from app.services.estoque import UMA_UNIDADE, calcular_disponivel, listar_com_saldo, somar_livro
 
 
 async def listar_categorias(session: AsyncSession, loja_id: int) -> list[Category]:
@@ -27,28 +28,33 @@ async def salvar_categoria(session: AsyncSession, loja_id: int, dados: Categoria
     return categoria
 
 
-def _montar(produto: Product, receita: list[RecipeItem], adicionais: list[Addon]) -> ProdutoSaida:
-    # O composto não tem prateleira própria: ele gasta os ingredientes.
-    return ProdutoSaida.model_validate(produto.model_dump() | {"controla_estoque": produto.tipo is TipoProduto.UNIDADE, "receita": receita, "adicionais": adicionais}, from_attributes=True)
+def _montar(produto: Product, receita: list[RecipeItem], adicionais: list[Addon], saldos: dict[int, int], produtos: dict[int, Product]) -> ProdutoSaida:
+    # O composto não tem prateleira própria: ele gasta os ingredientes. O adicional é escolha de quem compra, e não entra na conta.
+    na_prateleira = produto.tipo is TipoProduto.UNIDADE
+    gasto = {produto.id: UMA_UNIDADE} if na_prateleira else {item.ingrediente_id: item.quantidade for item in receita}
+    disponivel, situacao = calcular_disponivel(gasto, saldos, produtos)
+    calculados = {"controla_estoque": na_prateleira, "disponivel": disponivel, "situacao": situacao, "receita": receita, "adicionais": adicionais}
+    return ProdutoSaida.model_validate(produto.model_dump() | calculados, from_attributes=True)
 
 
 async def listar_produtos(session: AsyncSession, loja_id: int) -> list[ProdutoSaida]:
-    """Três consultas, tenha a loja um produto ou mil: os produtos, as receitas e os adicionais."""
-    produtos = (await session.exec(da_loja(Product, loja_id).order_by(Product.nome, Product.id))).all()
+    """Três consultas, tenha a loja um produto ou mil: os produtos com os saldos, as receitas e os adicionais."""
+    produtos, saldos = await listar_com_saldo(session, loja_id)
+    por_numero = {produto.id: produto for produto in produtos}
     # As linhas da loja inteira, separadas por produto e na ordem em que foram gravadas.
     receitas, adicionais = defaultdict(list), defaultdict(list)
     for tabela, do_produto in ((RecipeItem, receitas), (Addon, adicionais)):
         for linha in (await session.exec(da_loja(tabela, loja_id).order_by(tabela.id))).all():
             do_produto[linha.produto_id].append(linha)
-    return [_montar(produto, receitas[produto.id], adicionais[produto.id]) for produto in produtos]
+    return [_montar(produto, receitas[produto.id], adicionais[produto.id], saldos, por_numero) for produto in produtos]
 
 
 def _recusar(motivo: str) -> HTTPException:
     return HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=motivo)
 
 
-async def _conferir_ingredientes(session: AsyncSession, loja_id: int, dados: ProdutoDados, produto_id: int | None) -> None:
-    """Recusa a receita e os adicionais que quebram uma regra do cadastro, e segura o que conferiu até o fim da gravação."""
+async def _conferir_ingredientes(session: AsyncSession, loja_id: int, dados: ProdutoDados, produto_id: int | None) -> dict[int, Product]:
+    """Recusa a receita e os adicionais que quebram uma regra do cadastro, e segura até o fim da gravação o que conferiu: devolve o produto e os ingredientes, por número."""
     composto, na_receita = dados.tipo is TipoProduto.COMPOSTO, [item.ingrediente_id for item in dados.receita]
     if na_receita and not composto:
         raise _recusar("Produto vendido por unidade não tem receita")
@@ -74,6 +80,7 @@ async def _conferir_ingredientes(session: AsyncSession, loja_id: int, dados: Pro
     for tabela in (RecipeItem, Addon) if composto and produto_id is not None else ():
         if (await session.exec(da_loja(tabela, loja_id).where(tabela.ingrediente_id == produto_id).limit(1))).first() is not None:
             raise _recusar("Produto que já é ingrediente de outro não pode virar composto")
+    return travados
 
 
 async def salvar_produto(session: AsyncSession, loja_id: int, dados: ProdutoDados, produto_id: int | None = None) -> ProdutoSaida:
@@ -82,7 +89,12 @@ async def salvar_produto(session: AsyncSession, loja_id: int, dados: ProdutoDado
     if dados.categoria_id is not None:
         # A categoria de outra loja recebe o mesmo 404 de uma que não existe.
         await buscar_da_loja(session, Category, dados.categoria_id, loja_id, "Categoria não encontrada")
-    await _conferir_ingredientes(session, loja_id, dados, produto_id)
+    travados = await _conferir_ingredientes(session, loja_id, dados, produto_id)
+    # Só depois da trava, que é a mesma de quem lança no estoque: um lançamento feito ao mesmo tempo ou já está nesta soma, ou espera a gravação acabar.
+    saldos = await somar_livro(session, loja_id, travados.keys())
+    vira_composto = dados.tipo is TipoProduto.COMPOSTO and produto.tipo is not TipoProduto.COMPOSTO
+    if produto_id in saldos and (vira_composto or dados.unidade != produto.unidade):
+        raise _recusar("Produto que já teve movimento no estoque não troca de unidade nem vira composto: cadastre um produto novo e desative este")
     for tabela in (RecipeItem, Addon) if produto_id is not None else ():
         for antiga in (await session.exec(da_loja(tabela, loja_id).where(tabela.produto_id == produto_id))).all():
             await session.delete(antiga)
@@ -93,4 +105,4 @@ async def salvar_produto(session: AsyncSession, loja_id: int, dados: ProdutoDado
     adicionais = [Addon(loja_id=loja_id, produto_id=produto.id, **adicional.model_dump()) for adicional in dados.adicionais]
     session.add_all(receita + adicionais)
     await session.commit()
-    return _montar(produto, receita, adicionais)
+    return _montar(produto, receita, adicionais, saldos, travados)

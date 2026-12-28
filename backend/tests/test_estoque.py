@@ -80,7 +80,7 @@ async def test_recusa_lancamento_fora_do_formato_ou_sem_campo_obrigatorio_e_nada
 
     recusa = await lancar(client, dono, rota, refri, **{"motivo": "Venceu", campo: valor})
 
-    assert (recusa.status_code, await livro(client, dono), await saldos(client, dono)) == (422, [], {"Refrigerante lata": (0, "esgotado")})
+    assert (recusa.status_code, await livro(client, dono), await saldos(client, dono)) == (422, [], {"Refrigerante lata": (0, "sem_contagem")})
 
 
 @pytest.mark.parametrize(("minimo", "contado", "situacao"), [(6000, 6001, "ok"), (6000, 6000, "acabando"), (6000, 1, "acabando"), (6000, 0, "esgotado"), (0, 1, "ok"), (0, 0, "esgotado")])
@@ -103,10 +103,10 @@ async def test_quantidades_nos_limites_somam_sem_estourar_e_os_saldos_fazem_as_m
     assert [resposta.status_code for resposta in lancados] == [201] * 7 and lancados[0].json()["motivo"] == "x" * 200
     comandos.clear()
     # Três vezes o maior lançamento não cabe em 32 bits, e a soma não estoura. A perda maior que o saldo é aceita: o saldo fica negativo até a contagem acertar. Três consultas, como sem produto.
-    assert await saldos(client, dono) == {"Cheio": (3 * MAIOR + 1, "ok"), "Vazio": (-3 * MAIOR, "esgotado"), "Parado": (0, "esgotado")} and len(comandos) == 3
+    assert await saldos(client, dono) == {"Cheio": (3 * MAIOR + 1, "ok"), "Vazio": (-3 * MAIOR, "esgotado"), "Parado": (0, "sem_contagem")} and len(comandos) == 3
     contagens = [await lancar(client, dono, "contagens", produto, contado) for produto, contado in ((cheio, 0), (vazio, MAIOR))]
     assert [resposta.json()["quantidade"] for resposta in contagens] == [-3 * MAIOR - 1, 4 * MAIOR]
-    assert await saldos(client, dono) == {"Cheio": (0, "esgotado"), "Vazio": (MAIOR, "acabando"), "Parado": (0, "esgotado")}
+    assert await saldos(client, dono) == {"Cheio": (0, "esgotado"), "Vazio": (MAIOR, "acabando"), "Parado": (0, "sem_contagem")}
 
 
 async def test_composto_nao_tem_prateleira_lancar_nele_e_recusado_e_os_saldos_sao_dos_ingredientes(client, dono):
@@ -119,7 +119,7 @@ async def test_composto_nao_tem_prateleira_lancar_nele_e_recusado_e_os_saldos_sa
     assert [(resposta.status_code, resposta.json()) for resposta in recusas] == [(422, {"detail": "Produto composto não tem estoque próprio: lance nos ingredientes"})] * 3
     # Um por produto com prateleira, pelo nome e cada um na sua unidade: o x-bacon não aparece, nem com saldo zero.
     linhas = [(linha["nome"], linha["unidade"], linha["saldo"], linha["situacao"]) for linha in await ver(client, dono, "estoque/saldos")]
-    assert linhas == [("Bacon", "kg", 1500, "acabando"), ("Hambúrguer", "un", 0, "esgotado"), ("Pão", "un", 10_000, "ok")]
+    assert linhas == [("Bacon", "kg", 1500, "acabando"), ("Hambúrguer", "un", 0, "sem_contagem"), ("Pão", "un", 10_000, "ok")]
     assert await livro(client, dono) == [("entrada", 1500), ("entrada", 10_000)] and await livro(client, dono, f"?produto_id={itens['xbacon']['id']}") == []
 
 

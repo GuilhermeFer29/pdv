@@ -14,3 +14,7 @@ id,order,risk,rounds,review,merged,undone
 13,13-receita-e-adicionais,medium,1,5,yes,no
 14,14-pecas-de-pagamento,high,2,5,yes,no
 15,15-estoque,medium,1,5,yes,no
+18,18-tentativas-de-entrada,high,2,5,yes,no
+19,19-testes-rapidos,high,2,5,yes,no
+17,17-pecas-de-cadastro,high,2,5,yes,no
+20,20-quantos-da-para-vender,high,2,5,yes,no

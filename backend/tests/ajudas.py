@@ -3,10 +3,11 @@ import asyncio
 import json
 from dataclasses import dataclass
 
-from sqlalchemy import event
+from sqlalchemy import event, text
+from sqlmodel import select
 
 from app import database as app_database
-from app.models import Perfil, Store, User
+from app.models import Perfil, Product, Store, User
 from app.models.estoque import StockMovement, TipoMovimento
 from app.security import create_access_token, hash_password
 
@@ -50,8 +51,8 @@ CATEGORIA = {"nome": "Bebidas", "ordem": 1}
 PRODUTO = {
     "nome": "Refrigerante lata", "categoria_id": None, "preco_centavos": 700, "unidade": "un", "estoque_minimo": 6000, "vendavel": True, "ativo": True,
     "remocoes": [], "ncm": None, "cest": None, "origem": None, "csosn": None, "cclasstrib": None,
-    # `controla_estoque` só existe na resposta: enviado junto, não vale, porque quem decide é o tipo.
-    "tipo": "unidade", "receita": [], "adicionais": [], "controla_estoque": True,
+    # Os três últimos só existem na resposta: enviados junto, não valem. Quem decide são o tipo e o livro do estoque, aqui ainda sem movimento.
+    "tipo": "unidade", "receita": [], "adicionais": [], "controla_estoque": True, "disponivel": None, "situacao": "ok",
 }
 ENDERECO = {"logradouro": "Rua das Flores", "numero": "120-A", "bairro": "Centro", "complemento": "", "referencia": ""}
 CLIENTE = {"nome": "José Conceição", "telefone": "43900001234", "observacao": "", "enderecos": [ENDERECO]}
@@ -107,3 +108,21 @@ async def plantar_movimento(quem: Acesso, produto: dict, tipo: str, quantidade: 
     async with app_database.async_session_maker() as session:
         session.add(StockMovement(loja_id=quem.loja_id, produto_id=produto["id"], tipo=TipoMovimento(tipo), quantidade=quantidade, motivo="", usuario_id=quem.usuario_id))
         await session.commit()
+
+
+async def _quantos_esperam() -> int:
+    """Quantas conexões deste banco de teste estão paradas à espera de uma trava."""
+    async with app_database.async_session_maker() as session:
+        return (await session.exec(text("SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'"))).scalar_one()
+
+
+async def em_fila(produto: dict, *chamadas) -> list:
+    """Segura o produto no banco, põe as chamadas na fila dele, nesta ordem, e só então solta: elas disputam ao mesmo tempo, e quem chega primeiro é sempre a mesma."""
+    async with app_database.async_session_maker() as session, asyncio.timeout(10):
+        await session.exec(select(Product).where(Product.id == produto["id"]).with_for_update())
+        na_fila = []
+        for chamada in chamadas:
+            na_fila.append(asyncio.create_task(chamada))
+            while await _quantos_esperam() < len(na_fila):
+                await asyncio.sleep(0.01)
+    return await asyncio.gather(*na_fila)
