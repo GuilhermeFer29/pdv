@@ -43,8 +43,7 @@ const coresForaDoTema = (css: string, tema: Set<string>): string[] => {
   return [...codigos, ...funcoes, ...nomes];
 };
 
-// In the code, a color can only come from a theme class: no color code, no color function, no colored SVG and no `style` at all.
-// A size that changes comes from an element such as <progress>, and a component never has a prop called `color`.
+// In the code a color only comes from a theme class: no color code or function, no colored SVG, no prop called `color`, no `style` (use <progress>).
 const CORES_NO_CODIGO = [
   CODIGO_DE_COR,
   FUNCAO_DE_COR,
