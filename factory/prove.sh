@@ -19,8 +19,10 @@ mkdir -p "$OUT"
 : > "$OUT/proof"
 
 cleanup() {
-  # Interrupted: the suites still running would keep the test database locked.
-  for job in $(jobs -p); do kill -- "-$job" 2>/dev/null; done
+  # Interrupted: the suites still running would keep the test database locked and the site's port busy.
+  # INT and not TERM: it is the one that makes Playwright turn its server off.
+  for job in $(jobs -p); do kill -INT -- "-$job" 2>/dev/null; done
+  wait
   git worktree remove --force "$old" >/dev/null 2>&1 || echo "note: temporary copy left at $old" >&2
 }
 trap cleanup EXIT
