@@ -40,6 +40,13 @@ export async function conferirRegrasDoDesign(page: Page) {
     const COM_COR = ['color', 'background-color', 'border-top-color', 'border-right-color', 'border-bottom-color', 'border-left-color', 'outline-color', 'box-shadow', 'text-shadow'];
     const miudos = new Set<string>();
     const coresDeFora = new Set<string>();
+    // A theme color with transparency, as in `shadow-text/18`, is mixed by Tailwind in Oklab and the browser reports it as "oklab(L a b / alpha)".
+    // This is the way back to red, green and blue (bottosson.github.io/posts/oklab), exact to the whole number, so it is compared with the theme like any other color.
+    const deOklab = ([L = NaN, a = NaN, b = NaN, alfa = 1]: number[]): number[] => {
+      const [l = 0, m = 0, s = 0] = [L + 0.3963377774 * a + 0.2158037573 * b, L - 0.1055613458 * a - 0.0638541728 * b, L - 0.0894841775 * a - 1.291485548 * b].map((eixo) => eixo ** 3);
+      const luzes = [4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s, -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s, -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s];
+      return [...luzes.map((luz) => Math.round(255 * (luz <= 0.0031308 ? 12.92 * luz : 1.055 * luz ** (1 / 2.4) - 0.055))), alfa];
+    };
     for (const el of [document.body, ...document.body.querySelectorAll('*')]) {
       // An element with `display: contents` has no box of its own, but its text is on the screen.
       if (!el.checkVisibility() && getComputedStyle(el).display !== 'contents') continue;
@@ -55,10 +62,10 @@ export async function conferirRegrasDoDesign(page: Page) {
         if ((parte ? estilo.content !== '""' : escreve) && tamanho < 14) miudos.add(`<${el.localName}>${parte} ${el.textContent?.trim().slice(0, 30)}: ${tamanho.toFixed(1)}px`);
         for (const propriedade of el instanceof SVGElement ? [...COM_COR, 'fill', 'stroke'] : COM_COR) {
           const valor = estilo.getPropertyValue(propriedade);
-          const cores = [...valor.matchAll(/rgba?\(([^)]*)\)/g)].map(([, canais = '']) => canais.split(/[\s,/]+/));
-          // Besides colors, a value may only hold the sizes and the words of a shadow. Anything else is a color this check cannot read, such as oklab().
+          const cores = [...valor.matchAll(/(rgba?|oklab)\(([^)]*)\)/g)].map(([, forma, canais = '']) => (forma === 'oklab' ? deOklab(canais.split(/[\s,/]+/).map(Number)) : canais.split(/[\s,/]+/)));
+          // Besides colors, a value may only hold the sizes and the words of a shadow. Anything else is a color this check cannot read, such as color().
           // A theme color may be partly transparent, as in the shadow of a window; any other color only if it is fully transparent.
-          const resto = valor.replace(/rgba?\([^)]*\)/g, '').replace(/-?[\d.]+px|none|inset|[\s,]/g, '');
+          const resto = valor.replace(/(?:rgba?|oklab)\([^)]*\)/g, '').replace(/-?[\d.]+px|none|inset|[\s,]/g, '');
           const doTema = cores.every(([r, g, b, alfa = '1']) => Number(alfa) === 0 || tema.includes(`rgb(${r}, ${g}, ${b})`));
           if (resto || !doTema) coresDeFora.add(`<${el.localName}>${parte} ${propriedade}: ${valor}`);
         }
