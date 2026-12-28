@@ -15,6 +15,7 @@ RECUSADOS = {
         "ativo": ("sim", 1, None, FALTA), "remocoes": (["sem cebola"] * 21, ["  "], ["x" * 41], ["sem\x00"], ["sem\ud800"], [7], "sem cebola", None, FALTA),
         "ncm": ("1234567", "123456789", "1234567a", "１２３４５６７８", " 12345678", 12345678, ""), "cest": ("123456", "12345678"),
         "origem": ("9", "10", "-1", 0), "csosn": ("12", "12345", "1o2"), "cclasstrib": ("12345", "1234567"),
+        "tipo": ("caixa", "COMPOSTO", "", 7, None, FALTA), "receita": ("pão", [7], {}, None, FALTA), "adicionais": ("extra", [7], {}, None, FALTA),
     },
 }
 
@@ -77,6 +78,8 @@ async def test_recusa_cadastro_fora_do_formato_ou_sem_campo_obrigatorio_ao_criar
 @pytest.mark.parametrize("unidade", ["un", "kg", "g", "l", "ml"])
 async def test_produto_so_com_os_campos_obrigatorios_fica_sem_categoria_e_sem_dados_fiscais(client, dono, unidade):
     minimo = {"nome": "P", "preco_centavos": 0, "unidade": unidade, "estoque_minimo": 0, "vendavel": True, "ativo": True, "remocoes": []}
+    # O tipo, a receita e os adicionais também vêm sempre.
+    minimo |= {"tipo": "unidade", "receita": [], "adicionais": []}
 
     criado = await client.post("/api/produtos", json=minimo, headers=dono.cabecalho)
 
@@ -88,6 +91,7 @@ async def test_dono_cadastra_produto_com_todos_os_campos_nos_limites_e_depois_tr
     fiscais = {"ncm": "22021000", "cest": "0300700", "origem": "8", "csosn": "0102", "cclasstrib": "000001"}
     cheio = {"nome": "x" * 120, "categoria_id": bebidas["id"], "preco_centavos": 99_999_999, "unidade": "ml", "estoque_minimo": 999_999_999}
     cheio |= {"vendavel": False, "ativo": False, "remocoes": ["x" * 40] + [f"sem item {numero}" for numero in range(19)], **fiscais}
+    cheio |= {"tipo": "unidade", "receita": [], "adicionais": [], "controla_estoque": True}
 
     criado = await gravar(client, dono, "produtos", **cheio | {"nome": f" {cheio['nome']}  ", "remocoes": [f"  {texto} " for texto in cheio["remocoes"]]})
 
