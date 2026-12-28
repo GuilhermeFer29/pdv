@@ -35,9 +35,13 @@ URL = get_settings().database_url
 async def criar_banco():
     admin = create_async_engine(URL.rsplit("/", 1)[0] + "/pdv", isolation_level="AUTOCOMMIT")
     async with admin.connect() as conn:
+        # Uma rodada por vez em cada banco de teste: duas ao mesmo tempo apagariam as tabelas uma da outra.
+        # A trava vive nesta conexão: a segunda rodada espera aqui, e se a primeira cair a trava solta sozinha.
+        await conn.execute(text("SELECT pg_advisory_lock(hashtext(:nome))"), {"nome": BANCO})
         exists = await conn.scalar(text("SELECT 1 FROM pg_database WHERE datname = :nome"), {"nome": BANCO})
         if not exists:
             await conn.execute(text(f'CREATE DATABASE "{BANCO}"'))
+        yield
     await admin.dispose()
 
 
