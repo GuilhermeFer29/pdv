@@ -13,10 +13,10 @@ export function TextField({ label, error, ...rest }: Props) {
         id={id}
         aria-invalid={Boolean(error)}
         aria-describedby={error ? errorId : undefined}
-        className={`h-touch w-full rounded-sm border bg-surface px-md t-body text-text ${error ? 'border-danger-pressed' : 'border-field-border'}`}
+        className={`h-touch w-full rounded-sm border bg-surface px-md t-body text-text placeholder:text-text-muted ${error ? 'border-danger-pressed' : 'border-field-border'}`}
         {...rest}
       />
-      {error && <p id={errorId} className="t-label text-danger-pressed">{error}</p>}
+      {error && <p id={errorId} role="alert" className="t-label text-danger-pressed">{error}</p>}
     </div>
   );
 }

@@ -30,7 +30,7 @@ export function PecasBase() {
       </Card>
       <Card title="Campos">
         <div className="grid grid-cols-3 items-start gap-lg">
-          <TextField label="Nome do cliente" />
+          <TextField label="Nome do cliente" placeholder="Nome e sobrenome" />
           <TextField label="Nome do produto" defaultValue="X-bacon" />
           <TextField label="Telefone" defaultValue="43" error="Digite o número com DDD." />
         </div>

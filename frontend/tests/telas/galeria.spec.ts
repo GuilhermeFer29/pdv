@@ -3,16 +3,13 @@ import { expect, test, type Locator } from '@playwright/test';
 import { abrirTela, conferirRegrasDoDesign, emRgb } from './regras';
 
 const DESIGN = readFileSync('../DESIGN.md', 'utf8');
-// The name in CSS of each measure of a component of DESIGN.md. The padding is read on one side only.
-const NO_CSS: Record<string, string> = {
-  backgroundColor: 'background-color',
-  textColor: 'color',
-  rounded: 'border-radius',
-  height: 'height',
-  padding: 'padding-left',
-  fontSize: 'font-size',
-  fontWeight: 'font-weight',
-};
+// The name in CSS of each measure of a component of DESIGN.md.
+const DE_LETRA = { textColor: 'color', fontSize: 'font-size', fontWeight: 'font-weight' };
+// A piece with a fixed height has the padding read on one side; where the padding makes the height, it is read on the four sides.
+const NO_CSS: Record<string, string> = { ...DE_LETRA, backgroundColor: 'background-color', rounded: 'border-radius', height: 'height', padding: 'padding-left' };
+const POR_INTEIRO = { ...NO_CSS, padding: 'padding' };
+// DESIGN.md writes a border as a line: the color is the background of the line and the width is its height.
+const DE_BORDA = { backgroundColor: 'border-color', height: 'border-width' };
 
 /** One block of the front matter of DESIGN.md, such as "colors" or "button-receive", as names and values. */
 function bloco(nome: string): Record<string, string> {
@@ -35,28 +32,65 @@ test('a galeria cumpre as regras do design', async ({ page }) => {
 });
 
 test('cada peça tem as cores e as medidas do seu componente no DESIGN.md', async ({ page }) => {
-  const pecas = {
-    'button-primary': page.getByRole('button', { name: 'Salvar produto' }),
-    'button-receive': page.getByRole('button', { name: 'Receber R$ 51,00' }),
-    'button-secondary': page.getByRole('button', { name: 'Ver fila (6)' }),
-    'button-danger': page.getByRole('button', { name: 'Cancelar pedido 48' }),
-    'badge-ok': page.getByText('Preparando'),
-    'badge-ready': page.getByText('Pronto'),
-    'badge-late': page.getByText('Atrasado'),
-    'badge-low': page.getByText('Acabando'),
-    'badge-out': page.getByText('Esgotado'),
-    'text-field': page.getByLabel('Nome do produto'),
-    card: page.locator('section').first(),
+  const botao = (nome: string) => page.getByRole('button', { name: nome });
+  const salvar = botao('Salvar produto');
+  const receber = botao('Receber R$ 51,00');
+  const verFila = botao('Ver fila (6)');
+  const cancelar = botao('Cancelar pedido 48');
+  const neutro = page.getByText('Balcão');
+  const campo = page.getByLabel('Nome do produto');
+  const cartao = page.locator('section').first();
+  const segurar = async (peca: Locator) => {
+    await peca.hover();
+    await page.mouse.down();
   };
+  // [component of DESIGN.md, piece of the gallery, the measures to compare]. A component called "-pressed" is read with the mouse held down.
+  const pecas: [string, Locator, Record<string, string>?][] = [
+    ['button-primary', salvar],
+    ['button-primary-pressed', salvar],
+    ['button-receive', receber],
+    ['button-primary-pressed', receber],
+    ['button-secondary', verFila],
+    ['field-outline', verFila, DE_BORDA],
+    ['button-danger', cancelar],
+    ['button-danger-pressed', cancelar],
+    ['badge-ok', page.getByText('Preparando'), POR_INTEIRO],
+    ['badge-ready', page.getByText('Pronto'), POR_INTEIRO],
+    ['badge-late', page.getByText('Atrasado'), POR_INTEIRO],
+    ['badge-low', page.getByText('Acabando'), POR_INTEIRO],
+    ['badge-out', page.getByText('Esgotado'), POR_INTEIRO],
+    // DESIGN.md has no neutral badge: it is a badge with the colors of the muted text of the page and the line that divides blocks.
+    ['page-muted', neutro],
+    ['divider', neutro, DE_BORDA],
+    ['badge-ok', neutro, { rounded: 'border-radius', padding: 'padding' }],
+    ['text-field', campo],
+    ['field-outline', campo, DE_BORDA],
+    ['field-error', page.getByRole('alert'), DE_LETRA],
+    ['field-error', page.getByLabel('Telefone'), { textColor: 'border-color' }], // the field in error has the border in the color of its error
+    ['card', cartao, POR_INTEIRO],
+    ['divider', cartao, DE_BORDA],
+  ];
 
-  for (const [nome, peca] of Object.entries(pecas)) {
+  for (const [nome, peca, comparar = NO_CSS] of pecas) {
     const componente = bloco(nome);
-    const letra = bloco(componente.typography?.replace(/^\{typography\.|\}$/g, '') ?? '');
+    const letra = componente.typography ? bloco(componente.typography.replace(/^\{typography\.|\}$/g, '')) : {};
+    const apertado = nome.endsWith('-pressed');
+    if (apertado) await segurar(peca);
     for (const [medida, valor] of Object.entries({ ...componente, ...letra })) {
-      const propriedade = NO_CSS[medida];
+      const propriedade = comparar[medida];
       if (propriedade) await expect(peca, `${nome}: ${medida}`).toHaveCSS(propriedade, noNavegador(valor));
     }
+    if (apertado) await page.mouse.up();
   }
+
+  // Without a component in DESIGN.md: the secondary button pressed takes the soft highlight, the hint of an empty field
+  // is written in the muted text color, and a button that is off fades to half.
+  await segurar(verFila);
+  await expect(verFila, 'botão secundário apertado').toHaveCSS('background-color', noNavegador('{colors.highlight}'));
+  await page.mouse.up();
+  expect(await page.getByPlaceholder('Nome e sobrenome').evaluate((el) => getComputedStyle(el, '::placeholder').color), 'dica do campo').toBe(noNavegador('{colors.text-muted}'));
+  await expect(botao('Fechar caixa')).toBeDisabled();
+  await expect(botao('Fechar caixa'), 'botão desligado').toHaveCSS('opacity', '0.5');
 });
 
 test('o campo tem o rótulo em cima, ligado a ele, e o erro escrito embaixo', async ({ page }) => {
@@ -66,7 +100,7 @@ test('o campo tem o rótulo em cima, ligado a ele, e o erro escrito embaixo', as
   await expect(campo).toHaveAttribute('aria-invalid', 'true');
   await expect(campo).toHaveAccessibleDescription('Digite o número com DDD.');
   expect(await topo(page.getByText('Telefone'))).toBeLessThan(await topo(campo));
-  expect(await topo(page.getByText('Digite o número com DDD.'))).toBeGreaterThan(await topo(campo));
+  expect(await topo(page.getByRole('alert'))).toBeGreaterThan(await topo(campo));
 });
 
 test('um dígito entre parênteses continua escrito como foi digitado', async ({ page }) => {
