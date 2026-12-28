@@ -3,7 +3,7 @@ from typing import Annotated
 
 from pydantic import BaseModel, Field
 
-from app.models import Unidade
+from app.models import TipoProduto, Unidade
 from app.schemas.base import Aparado, Texto
 
 
@@ -19,6 +19,34 @@ class CategoriaSaida(BaseModel):
     ordem: int
 
 
+# Em milésimos da unidade do ingrediente: maior que zero, até 999.999,999.
+Quantidade = Annotated[int, Field(gt=0, le=999_999_999, strict=True)]
+
+
+class ItemDeReceitaDados(BaseModel):
+    ingrediente_id: int = Field(strict=True)
+    quantidade: Quantidade
+
+
+class ItemDeReceitaSaida(BaseModel):
+    ingrediente_id: int
+    quantidade: int
+
+
+class AdicionalDados(BaseModel):
+    nome: Aparado = Field(min_length=1, max_length=60)
+    preco_centavos: int = Field(ge=0, le=99_999_999, strict=True)
+    ingrediente_id: int | None = Field(default=None, strict=True)
+    quantidade: Quantidade | None = None
+
+
+class AdicionalSaida(BaseModel):
+    nome: str
+    preco_centavos: int
+    ingrediente_id: int | None
+    quantidade: int | None
+
+
 class ProdutoDados(BaseModel):
     """Só a categoria e os campos fiscais podem faltar. O resto vem sempre: alterar troca o cadastro inteiro, e um campo esquecido não vira zero."""
 
@@ -27,11 +55,15 @@ class ProdutoDados(BaseModel):
     # De 0 a R$ 999.999,99.
     preco_centavos: int = Field(ge=0, le=99_999_999, strict=True)
     unidade: Unidade
+    tipo: TipoProduto
     # Em milésimos da unidade, até 999.999,999.
     estoque_minimo: int = Field(ge=0, le=999_999_999, strict=True)
     vendavel: bool = Field(strict=True)
     ativo: bool = Field(strict=True)
     remocoes: list[Annotated[Aparado, Field(min_length=1, max_length=40)]] = Field(max_length=20)
+    # Só o composto tem receita; qualquer produto pode ter adicionais.
+    receita: list[ItemDeReceitaDados] = Field(max_length=40)
+    adicionais: list[AdicionalDados] = Field(max_length=40)
     # Só algarismos, na quantidade exata de cada código.
     ncm: Texto | None = Field(default=None, pattern="^[0-9]{8}$")
     cest: Texto | None = Field(default=None, pattern="^[0-9]{7}$")
@@ -47,10 +79,14 @@ class ProdutoSaida(BaseModel):
     categoria_id: int | None
     preco_centavos: int
     unidade: Unidade
+    tipo: TipoProduto
+    controla_estoque: bool
     estoque_minimo: int
     vendavel: bool
     ativo: bool
     remocoes: list[str]
+    receita: list[ItemDeReceitaSaida]
+    adicionais: list[AdicionalSaida]
     ncm: str | None
     cest: str | None
     origem: str | None
