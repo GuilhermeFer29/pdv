@@ -1,0 +1,9 @@
+# Order: peças da tela de venda
+
+Who hurts: o atendente, que vai montar o pedido tocando em blocos de produto; e a tela de venda da fase 2, que precisa dessas peças prontas e iguais ao `DESIGN.md`
+Now: a galeria tem só botão, selo, campo e cartão
+Want: cinco peças em `frontend/src/components/`, com o mesmo nome e as mesmas medidas do `DESIGN.md`: `SegmentedControl` (tipo de pedido: Balcão, Retirada, Entrega; `segmented-option-active`), `CategoryTab` (`category-tab` e `category-tab-active`), `ProductTile` (`product-tile` e `product-tile-price`: nome em até duas linhas, preço embaixo, selo "Acabando" com estoque baixo; esgotado fica apagado, com selo "Esgotado", e o toque não adiciona), `OrderLine` (`order-line` e `order-line-note`: quantidade, nome, observação como "sem cebola" e valor) e `QueueCard` (`queue-card`: número do pedido, nome ou tipo, situação com selo e tempo de espera). Todo preço passa por `formatarDinheiro`. As medidas vêm das classes do tema. A galeria ganha a seção dessas peças em `src/pages/galeria/PecasDeVenda.tsx`, com cada peça em cada estado
+Proof: `frontend/tests/telas/pecas-de-venda.spec.ts` roda as regras do design na galeria, confere cor, letra, altura, canto e borda de cada peça contra o `DESIGN.md`, o estado escolhido do tipo de pedido e da categoria (pelo teclado também), que o bloco esgotado não adiciona, e que um nome longo não empurra o preço para fora do bloco. A foto `docs/telas/galeria.png` é atualizada
+Don't: a tela de venda de verdade, o painel do pedido com o total (`order-panel`, `order-total`), a barra da fila, peças de pagamento, menu, estoque ou cozinha; chamadas à API; mudar o `DESIGN.md`, o `theme.css` ou as regras de `tests/telas/regras.ts`
+Expected risk: `high` é previsto: a foto `docs/telas/galeria.png` muda, e o classificador conta a foto como arquivo grande
+Size: under 380 lines, sem contar a foto

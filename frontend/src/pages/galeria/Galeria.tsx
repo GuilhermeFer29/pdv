@@ -1,4 +1,5 @@
 import { PecasBase } from './PecasBase';
+import { PecasDeVenda } from './PecasDeVenda';
 
 /** Every piece of DESIGN.md in every state. Development only: the screen tests read it. Each group of pieces has its own file. */
 export function Galeria() {
@@ -6,6 +7,7 @@ export function Galeria() {
     <main className="grid gap-xl p-xl">
       <h1 className="t-title">Galeria de peças</h1>
       <PecasBase />
+      <PecasDeVenda />
     </main>
   );
 }
