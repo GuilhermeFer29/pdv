@@ -103,8 +103,8 @@ MUDANCAS = {
     "índice": (lambda t: Index("produtos_por_nome", t["produtos"].c.nome), ("índice", "produtos", "produtos_por_nome")),
     "unicidade": (lambda t: t["lojas"].append_constraint(UniqueConstraint("nome")), ("regra", "lojas", "lojas_nome_key")),
     "chave": (lambda t: t["categorias"].append_constraint(ForeignKeyConstraint(["ordem"], ["lojas.id"])), ("regra", "categorias", "categorias_ordem_fkey")),
-    # Muda o tipo da cópia por dentro: um Enum novo na coluna não troca o tipo que a tabela manda criar.
-    "rótulo": (lambda t: vars(t["usuarios"].c.perfil.type).update(enum_class=None, enums=["DONO", "ATENDENTE", "COZINHA", "INVENTADO"]), ("rótulo", "perfil", "INVENTADO")),
+    # Muda por dentro o tipo de todas as colunas que usam a lista: um Enum novo na coluna não troca o tipo que a tabela manda criar.
+    "rótulo": (lambda t: [vars(c.type).update(enum_class=None, enums=[*c.type.enums, "INVENTADO"]) for tabela in t.values() for c in tabela.c if getattr(c.type, "name", None) == "perfil"], ("rótulo", "perfil", "INVENTADO")),
 }
 
 

@@ -7,7 +7,7 @@ Ponto de venda que roda no navegador, para comércio de bairro. API em FastAPI, 
 Precisa de Docker, de [uv](https://docs.astral.sh/uv/), que cuida do Python, e de Node.js com npm. Rode tudo a partir da pasta do projeto:
 
 ```bash
-docker compose up -d postgres
+docker compose up -d --wait postgres
 cp -n backend/.env.example backend/.env    # só na primeira vez: preencha o JWT_SECRET, o arquivo diz como
 (cd backend && uv run alembic upgrade head)
 (cd backend && uv run uvicorn app.main:app --reload)
@@ -18,14 +18,13 @@ O site abre em http://localhost:5173 e a API responde em http://127.0.0.1:8000/a
 
 ## Mudar uma tabela
 
-As tabelas só mudam por migração. Rode `uv run alembic upgrade head`, em `backend/`, sempre que baixar código novo. Depois de mudar um modelo, gere a migração com `uv run alembic revision --autogenerate -m "o que mudou"`, leia o arquivo criado em `migrations/versions/` e só então aplique. O gerador erra ou não vê estes casos, que se corrigem à mão:
+As tabelas só mudam por migração. Rode `uv run alembic upgrade head`, em `backend/`, sempre que baixar código novo. Depois de mudar um modelo, gere a migração com `uv run alembic revision --autogenerate -m "o que mudou"`, leia o arquivo criado em `migrations/versions/` e só então aplique. O `tests/test_migracoes.py` falha enquanto modelos e migrações não baterem. Não há comando para voltar uma versão, porque apagaria dados: a correção é uma migração nova. O gerador erra ou não vê estes casos, que se corrigem à mão:
 
-- **Coluna obrigatória**: falha se a tabela já tiver linhas, e o teste não percebe, porque o banco dele é vazio. Crie com `server_default="1"` e, na linha seguinte, tire com `op.alter_column("lojas", "andares", server_default=None)`.
+- **Coluna que muda de nome**: ele cria uma nova e apaga a antiga **com os dados dentro**, e nada avisa. Troque as duas linhas por `op.alter_column("lojas", "nome", new_column_name="apelido")`.
+- **Coluna obrigatória**: falha se a tabela já tiver linhas, e o teste não percebe, porque o banco dele é vazio. Crie com um valor que sirva às linhas antigas, como `server_default="1"`, e, na linha seguinte, tire com `op.alter_column("lojas", "andares", server_default=None)`.
 - **Valor novo numa lista fixa**, como o perfil: `op.execute("ALTER TYPE perfil ADD VALUE 'CAIXA'")`. O banco guarda o nome em maiúsculas.
 - **Coluna com uma lista fixa nova**: antes dela, `sa.Enum("PEQUENO", "GRANDE", name="porte").create(op.get_bind())`.
 - **Tabela nova com uma lista que já existe**: `postgresql.ENUM(name="perfil", create_type=False)`, de `sqlalchemy.dialects`.
-
-`tests/test_migracoes.py` falha enquanto modelos e migrações não baterem. Não há comando para voltar uma versão, porque apagaria dados: a correção é uma migração nova.
 
 ## Testes
 
