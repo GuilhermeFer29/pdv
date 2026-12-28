@@ -30,11 +30,12 @@ describe('dinheiro em centavos', () => {
     ['R$ 1.234.567,89', 123456789],
     ['  R$12,00 ', 1200],
     ['999999999,99', 99999999999],
+    ['0.50', 50],
   ])('lê "%s" como %i', (texto, centavos) => {
     expect(lerDinheiro(texto)).toBe(centavos);
   });
 
-  it.each(['', ' ', 'abc', '1,234', '-5', '1,2,3', '1.2.3', '12,', ',50', '1.23,4.5', '1234567890', '1e3', '12 50'])('recusa "%s"', (texto) => {
+  it.each(['', ' ', 'abc', '1,234', '-5', '1,2,3', '1.2.3', '12,', ',50', '1.23,4.5', '1234567890', '1e3', '12 50', '0.500', '012.345', '1.234,567'])('recusa "%s"', (texto) => {
     expect(lerDinheiro(texto)).toBeNull();
   });
 
@@ -53,6 +54,8 @@ describe('quantidade em milésimos', () => {
     [1250, 'kg', '1,250 kg'],
     [500, 'un', '0,500 un'],
     [3000, 'kg', '3,000 kg'],
+    [5, 'kg', '0,005 kg'],
+    [1050, 'kg', '1,050 kg'],
     [0, 'un', '0 un'],
     [-500, 'kg', '-0,500 kg'],
     [-2000, 'un', '-2 un'],
@@ -60,11 +63,11 @@ describe('quantidade em milésimos', () => {
     expect(formatarQuantidade(milesimos, unidade)).toBe(texto);
   });
 
-  it.each([['2', 2000], ['1,25', 1250], ['0.005', 5], ['1.250', 1250], [' 3 ', 3000]])('lê "%s" como %i', (texto, milesimos) => {
+  it.each([['2', 2000], ['1,25', 1250], ['1,250', 1250], ['0.005', 5], ['0.500', 500], ['12.5', 12500], ['1000', 1000000], ['1.000,5', 1000500], [' 3 ', 3000]])('lê "%s" como %i', (texto, milesimos) => {
     expect(lerQuantidade(texto)).toBe(milesimos);
   });
 
-  it.each(['', 'abc', '-1', '1,2345', '1,2,3', '1234567890'])('recusa "%s"', (texto) => {
+  it.each(['', 'abc', '-1', '1,2345', '1,2,3', '1234567890', '1.000', '1.250', '12.345.678'])('recusa "%s"', (texto) => {
     expect(lerQuantidade(texto)).toBeNull();
   });
 
