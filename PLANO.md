@@ -141,7 +141,7 @@ O projeto novo copia a forma do Gestor Financeiro IA, do mesmo autor, que fica n
 Três adaptações ao PDV:
 
 - **Linha de construção.** Não há envio ao GitHub, então não há pull request. Os pedidos provados e revisados são juntados na branch `construcao`. A `main` só recebe código quando o dono do projeto aprovar, de uma vez ou aos poucos.
-- **Risco.** Logins, pedido, pagamento, estoque, caixa, configurações, pacotes, migrações, a própria fábrica, o `DESIGN.md` e linha trocada em teste são sempre risco alto. Um pedido de risco alto só entra se a ordem dele disser que isso era esperado.
+- **Risco.** Logins, dinheiro, venda, pedido, cozinha, pagamento, estoque, caixa, relatórios, configurações, pacotes, migrações, a própria fábrica, o `DESIGN.md` e linha trocada em teste são sempre risco alto. Um pedido de risco alto só entra se a ordem dele disser que isso era esperado.
 - **Tamanho.** Por decisão do dono em 28/12/2026, para entregar mais rápido, cada pedido traz uma função inteira, regra e tela juntas, em até 1.000 linhas. Antes o limite era 400.
 - **Revisão conforme o risco.** O que o classificador chama de risco alto só entra com nota 5 de 5. O resto passa por uma leitura, e repete só se ela achar um defeito de verdade. As notas opcionais vão para [docs/ajustes-finais.md](docs/ajustes-finais.md) e são resolvidas juntas, no fim.
 

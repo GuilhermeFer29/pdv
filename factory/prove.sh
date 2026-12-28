@@ -22,7 +22,8 @@ cleanup() {
   # Interrupted: the suites still running would keep the test database locked and the site's port busy.
   # INT and not TERM: it is the one that makes Playwright turn its server off.
   for job in $(jobs -p); do kill -INT -- "-$job" 2>/dev/null; done
-  wait
+  for _ in $(seq 50); do [ -z "$(jobs -pr)" ] && break; sleep 0.2; done
+  for job in $(jobs -pr); do kill -KILL -- "-$job" 2>/dev/null; done
   git worktree remove --force "$old" >/dev/null 2>&1 || echo "note: temporary copy left at $old" >&2
 }
 trap cleanup EXIT
@@ -91,7 +92,7 @@ after=$?
 set -m
 declare -A suites
 for suite in api unidade telas; do
-  run "$ROOT" "$suite" > "$OUT/all-$suite.txt" 2>&1 &
+  run "$ROOT" "$suite" < /dev/null > "$OUT/all-$suite.txt" 2>&1 &
   suites[$suite]=$!
 done
 broken=""

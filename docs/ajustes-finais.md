@@ -16,10 +16,11 @@ Notas opcionais das revisões, para resolver juntas no último pedido da fase 2.
 - Produto composto numa categoria que controla estoque, com ingredientes que não controlam: a mensagem manda lançar nos ingredientes, que também recusam.
 - Nenhum teste percebe se a resposta de um produto alterado durante a troca do controle da categoria vier desatualizada (`services/estoque.py`, `populate_existing`).
 
+- Com muitas estações abertas, duas podem cair na mesma porta de teste; a segunda falha dizendo que a porta está em uso.
+
 ## Telas
 
 - Um `aria-describedby` passado de fora para o `TextField` desliga o texto do erro.
-- A letra do título do cartão e do rótulo do campo não é conferida.
 - A fileira de categorias numa linha só, com rolagem, ainda não é conferida na venda.
 - A conferência do design não pega um `.svg` colorido importado, um desenho colorido direto no `index.html` nem uma fonte chamada pelo nome.
 - Uma janela precisa ficar montada na tela, mudando só o `open`, para devolver o foco.

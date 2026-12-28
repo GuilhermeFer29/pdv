@@ -8,16 +8,29 @@ import subprocess
 from typing import Iterable, Tuple
 
 BASE = "construcao"
-# Logins, money at the till, settings, packages, the factory itself and the approved design.
+# Logins, money, orders from the counter to the kitchen, stock, settings, packages, the factory itself and the approved design.
+# The screen that registers products is not here: what it sends is checked by services/produtos.py, which is.
 HIGH = (
     "auth",
+    "entrar",
+    "sessao",
     "security",
     "deps.py",
     "config.py",
+    "dinheiro",
+    "formato",
     "pagament",
     "caixa",
-    "estoque",
+    "relatorio",
+    "venda",
     "pedido",
+    "fila",
+    "cozinha",
+    "cancela",
+    "estoque",
+    "catalogo",
+    "schemas/produtos",
+    "services/produtos",
     "migrations",
     "secret",
     ".github/",
