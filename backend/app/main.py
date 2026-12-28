@@ -4,7 +4,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.config import get_settings
-from app.routers import auth, loja, produtos, saude
+from app.routers import auth, estoque, loja, produtos, saude
 
 
 async def recusar_entrada_invalida(_: Request, erro: RequestValidationError) -> JSONResponse:
@@ -22,7 +22,7 @@ def create_app() -> FastAPI:
         allow_headers=["*"],
     )
     app.add_exception_handler(RequestValidationError, recusar_entrada_invalida)
-    for modulo in (saude, auth, loja, produtos):
+    for modulo in (saude, auth, loja, produtos, estoque):
         app.include_router(modulo.router, prefix="/api")
     return app
 
