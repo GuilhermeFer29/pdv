@@ -6,4 +6,4 @@ Want: projeto Vite + React + TypeScript + Tailwind em `frontend/`. O tema `src/s
 Proof: `frontend/tests/unidade/design.test.ts` confere que o tema é igual ao que o `DESIGN.md` gera, que o `DESIGN.md` passa no verificador oficial, que não há cor escrita à mão (código, função de cor, nome ou classe da paleta do Tailwind) nem outro `@theme` em `src/`, que o CSS só usa as fontes de `public/fonts/` e que nenhuma delas tem a função `liga`
 Don't: criar telas, componentes ou rotas; mudar o `DESIGN.md`
 Expected risk: `high` é previsto: o pedido cria `package.json` e `theme.css`, que o classificador sempre marca
-Size: under 300 lines, sem contar `package-lock.json`, as fontes e as licenças
+Size: under 350 lines (eram 300; o teste cresceu na revisão), sem contar `package-lock.json`, as fontes e as licenças
