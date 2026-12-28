@@ -146,6 +146,9 @@ test('a linha de categorias rola para o lado e a escolhida sempre aparece inteir
     await page.setViewportSize({ width, height: 768 });
     await conferirInteira(page, daVenda, 'Descartáveis');
   }
+  // The font that loads after the first drawing changes the width of the tab.
+  await rotulo(daVenda, 'Descartáveis').evaluate((el) => { el.style.fontSize = '24px'; });
+  await conferirInteira(page, daVenda, 'Descartáveis');
 
   const nomes = await filtro.locator('label').allTextContents();
   expect([nomes[0], nomes.length]).toEqual(['Todas', 1 + 15]);
@@ -166,11 +169,17 @@ test('a linha de categorias rola para o lado e a escolhida sempre aparece inteir
   await expect(opcao(filtro, cortada.nome)).toBeChecked();
   await conferirInteira(page, filtro, cortada.nome);
 
-  // Whoever is looking at the other categories is not pulled back when something else changes on the screen.
+  // Whoever is looking at the other categories is not pulled back when something else changes on the screen, not even when a category arrives.
   await linha.evaluate((el) => { el.scrollLeft = 0; });
-  await botao(page, 'Mostrar falha').click();
+  for (const nome of ['Mostrar falha', 'Chegou uma categoria nova']) await botao(page, nome).click();
   await expect(mensagem(page, 'alert', 'O produto')).toBeVisible();
-  expect(await linha.evaluate((el) => el.scrollLeft)).toBe(0);
+  await expect(filtro.locator('label')).toHaveCount(1 + 16);
+  expect(await linha.evaluate((el) => new Promise((pronto) => { requestAnimationFrame(() => requestAnimationFrame(() => pronto(el.scrollLeft))); })), 'dois quadros depois').toBe(0);
+  // When the whole list arrives after the choice, the chosen one is brought into view.
+  await botao(page, 'As categorias não vieram').click();
+  await expect(daVenda.locator('label')).toHaveText(['Mais vendidos']);
+  await botao(page, 'Chegou uma categoria nova').click();
+  await conferirInteira(page, daVenda, 'Descartáveis');
 });
 
 test('o aviso diz o tom em palavra, chega ao leitor de tela quando aparece, com urgência só na falha, e pode ser fechado', async ({ page }) => {
@@ -209,6 +218,52 @@ test('a página diz que está carregando, oferece tentar de novo quando os dados
   for (const [onde, nome, estado] of [[page, 'Os dados não vieram', 'falha'], [produtos, 'Tentar de novo', 'carregando'], [page, 'Os dados chegaram', 'pronta']] as const) {
     await botao(onde, nome).click();
     await conferirEstado(estado);
+  }
+});
+
+test('ao lado do menu, a página ocupa toda a largura que sobra, com ou sem os dados', async ({ page }) => {
+  const produtos = pagina(page, 'Produtos');
+  await page.setViewportSize({ width: 1024, height: 768 });
+  // The frame of a real screen, with the menu of the gallery itself: two menus there would confuse the tests of the menu.
+  await produtos.evaluate((el) => {
+    el.parentElement!.style.cssText = 'position: fixed; inset: 0; display: flex; border: 0';
+    el.parentElement!.prepend(document.querySelector('nav')!);
+  });
+  const menu = parseFloat(bloco('spacing').sidebar ?? '');
+  const { left } = await ladosDe(produtos.locator('header'));
+  for (const nome of ['Os dados não vieram', 'Cadastrar e buscar de novo', 'Os dados chegaram']) {
+    const [daPagina, doAlto] = [await ladosDe(produtos), await ladosDe(produtos.locator('header'))];
+    expect([daPagina.left, daPagina.right, daPagina.height, doAlto.left], `antes de ${nome}`).toEqual([menu, 1024, 768, left]);
+    await botao(page, nome).press('Enter'); // the frame covers the button
+  }
+  // With the data, a row of categories wider than the screen does not stretch the page.
+  const doRodape = await ladosDe(produtos.locator('footer'));
+  expect([doRodape.left, doRodape.right, doRodape.bottom, (await ladosDe(produtos.locator('header'))).left]).toEqual([menu, 1024, 768, left]);
+});
+
+test('o aviso da página é o mesmo elemento antes, durante e depois de buscar os dados de novo', async ({ page }) => {
+  const produtos = pagina(page, 'Produtos');
+  const [carregando, cadastrada] = [produtos.getByRole('status').filter({ hasText: 'Carregando…' }), produtos.getByRole('status').filter({ hasText: 'Esfirra' })];
+  await botao(page, 'Os dados chegaram').click();
+  await expect(produtos.getByText('Nenhum produto cadastrado')).toBeVisible();
+  // The empty regions of the page are marked before any word: a screen reader only follows one that was already there.
+  await produtos.getByRole('status').evaluateAll((regioes) => regioes.forEach((el) => el.setAttribute('data-de-antes', '')));
+  const conferirAviso = async (quando: string) => {
+    await expect(cadastrada, quando).toHaveText('Deu certo. Esfirra de carne cadastrada.');
+    await expect(cadastrada, quando).toHaveAttribute('data-de-antes', '');
+  };
+  await botao(page, 'Cadastrar e buscar de novo').click();
+  await expect(carregando).toBeVisible();
+  await conferirAviso('durante a busca');
+  // Closed and set again while the data does not come, it is there when the data comes, and also when it does not.
+  await botao(produtos, 'Fechar aviso').click();
+  await expect(cadastrada).toHaveCount(0);
+  await botao(page, 'Cadastrar e buscar de novo').click();
+  await conferirAviso('escrito durante a busca');
+  for (const nome of ['Os dados chegaram', 'Os dados não vieram']) {
+    await botao(page, nome).click();
+    await expect(carregando).toHaveCount(0);
+    await conferirAviso(nome);
   }
 });
 

@@ -18,6 +18,7 @@ const AVISOS = [
 export function PecasDeFormulario() {
   const [perfil, setPerfil] = useState<string | null>(null);
   const [salvou, setSalvou] = useState(false);
+  const [categorias, setCategorias] = useState(CATEGORIAS);
   const [produto, setProduto] = useState<number | null>(1);
   const [controla, setControla] = useState<string | null>('sim');
   const [filtro, setFiltro] = useState<number | null>(null);
@@ -25,6 +26,7 @@ export function PecasDeFormulario() {
   const [avisos, setAvisos] = useState<string[]>(['sucesso', 'atenção']);
   const [tentativas, setTentativas] = useState(0);
   const [dados, setDados] = useState<'carregando' | 'falha' | 'prontos'>('carregando');
+  const [cadastrado, setCadastrado] = useState<string | null>(null);
   const semDados = { message: 'Os produtos não vieram. Veja se a internet está funcionando.', onRetry: () => setDados('carregando') };
   return (
     <>
@@ -37,8 +39,9 @@ export function PecasDeFormulario() {
       </Card>
       <Card title="Linha de categorias">
         <div className="grid gap-xl">
-          <CategoryTabs label="Filtrar por categoria" first="Todas" categories={CATEGORIAS} value={filtro} onChange={setFiltro} />
-          <CategoryTabs label="Filtrar a venda por categoria" first="Mais vendidos" categories={CATEGORIAS} value={daVenda} onChange={setDaVenda} />
+          <CategoryTabs label="Filtrar por categoria" first="Todas" categories={categorias} value={filtro} onChange={setFiltro} />
+          <CategoryTabs label="Filtrar a venda por categoria" first="Mais vendidos" categories={categorias} value={daVenda} onChange={setDaVenda} />
+          <div className="flex gap-sm"><Button onClick={() => setCategorias([])}>As categorias não vieram</Button><Button onClick={() => setCategorias([...CATEGORIAS, { id: 16, nome: 'Novidades' }])}>Chegou uma categoria nova</Button></div>
         </div>
       </Card>
       <Card title="Avisos">
@@ -58,11 +61,16 @@ export function PecasDeFormulario() {
             </Page>
           </div>
           <div className="border border-border bg-background">
-            <Page title="Produtos" actions={<Button>Novo produto</Button>} footer={<Button variant="primary">Imprimir lista</Button>} loading={dados === 'carregando'} failure={dados === 'falha' ? semDados : undefined}>
+            <Page title="Produtos" actions={<Button>Novo produto</Button>} footer={<Button variant="primary">Imprimir lista</Button>} notice={cadastrado ? { tone: 'success', message: cadastrado, onClose: () => setCadastrado(null) } : null} loading={dados === 'carregando'} failure={dados === 'falha' ? semDados : undefined}>
+              <CategoryTabs label="Filtrar os produtos" first="Todas" categories={categorias} value={filtro} onChange={setFiltro} />
               <p>Nenhum produto cadastrado. Toque em Novo produto.</p>
             </Page>
           </div>
-          <div className="flex gap-sm"><Button onClick={() => setDados('falha')}>Os dados não vieram</Button><Button onClick={() => setDados('prontos')}>Os dados chegaram</Button></div>
+          <div className="flex gap-sm">
+            <Button onClick={() => setDados('falha')}>Os dados não vieram</Button>
+            <Button onClick={() => setDados('prontos')}>Os dados chegaram</Button>
+            <Button onClick={() => { setCadastrado('Esfirra de carne cadastrada.'); setDados('carregando'); }}>Cadastrar e buscar de novo</Button>
+          </div>
         </div>
       </Card>
     </>
