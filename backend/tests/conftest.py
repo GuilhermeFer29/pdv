@@ -20,7 +20,7 @@ os.environ["JWT_SECRET"] = "segredo-usado-apenas-nos-testes-automaticos"
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import text
-from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, create_async_engine
+from sqlalchemy.ext.asyncio import AsyncConnection, create_async_engine
 from sqlmodel import SQLModel
 
 from app import database as app_database
@@ -41,7 +41,7 @@ async def criar_banco():
         exists = await conn.scalar(text("SELECT 1 FROM pg_database WHERE datname = :nome"), {"nome": BANCO})
         if not exists:
             await conn.execute(text(f'CREATE DATABASE "{BANCO}"'))
-        tabelas = _abrir_banco()
+        tabelas = create_async_engine(URL)
         async with tabelas.begin() as preparo:
             # A rodada começa do zero, mesmo que outra cópia do código tenha deixado tabelas diferentes neste banco de teste.
             await preparo.execute(text("DROP SCHEMA public CASCADE"))
@@ -50,11 +50,6 @@ async def criar_banco():
         await tabelas.dispose()
         yield
     await admin.dispose()
-
-
-def _abrir_banco() -> AsyncEngine:
-    # Sem esperar o disco a cada gravação: só mudaria algo se o banco de teste precisasse sobreviver a uma queda de energia.
-    return create_async_engine(URL, connect_args={"server_settings": {"synchronous_commit": "off"}})
 
 
 async def _esvaziar(conn: AsyncConnection) -> None:
@@ -66,7 +61,7 @@ async def _esvaziar(conn: AsyncConnection) -> None:
 
 @pytest_asyncio.fixture
 async def engine(criar_banco):
-    test_engine = _abrir_banco()
+    test_engine = create_async_engine(URL)
     async with test_engine.begin() as conn:
         await _esvaziar(conn)
     # A fábrica de sessão real do sistema passa a usar o banco de teste.
