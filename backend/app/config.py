@@ -4,9 +4,8 @@ from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
+# Só o endereço do banco: as migrações precisam dele, e não do segredo das sessões.
 class DatabaseSettings(BaseSettings):
-    """Só o endereço do banco: as migrações precisam dele, e não do segredo das sessões."""
-
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     database_url: str = "postgresql+asyncpg://pdv:pdv-local@127.0.0.1:55433/pdv"

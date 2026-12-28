@@ -88,9 +88,7 @@ async def test_as_migracoes_criam_o_mesmo_banco_que_os_modelos(migrado):
 
 async def test_repetir_o_comando_nao_muda_nada(migrado):
     antes = await _numeros_das_tabelas(migrado)
-
     repeticao = _alembic("upgrade", "head")
-
     assert repeticao.returncode == 0, repeticao.stderr
     assert "Running upgrade" not in repeticao.stderr
     assert await _numeros_das_tabelas(migrado) == antes
@@ -106,7 +104,7 @@ MUDANCAS = {
     "unicidade": (lambda t: t["lojas"].append_constraint(UniqueConstraint("nome")), ("regra", "lojas", "lojas_nome_key")),
     "chave": (lambda t: t["categorias"].append_constraint(ForeignKeyConstraint(["ordem"], ["lojas.id"])), ("regra", "categorias", "categorias_ordem_fkey")),
     # Muda o tipo da cópia por dentro: um Enum novo na coluna não troca o tipo que a tabela manda criar.
-    "rótulo": (lambda t: vars(t["usuarios"].c.perfil.type).update(enum_class=None, enums=["DONO", "ATENDENTE", "COZINHA", "CAIXA"]), ("rótulo", "perfil", "CAIXA")),
+    "rótulo": (lambda t: vars(t["usuarios"].c.perfil.type).update(enum_class=None, enums=["DONO", "ATENDENTE", "COZINHA", "INVENTADO"]), ("rótulo", "perfil", "INVENTADO")),
 }
 
 
@@ -116,17 +114,13 @@ async def test_mudanca_no_modelo_sem_migracao_e_percebida(migrado, mudanca):
     modelos = MetaData()
     for tabela in SQLModel.metadata.sorted_tables:
         tabela.to_metadata(modelos)
-
     mudar(modelos.tables)
-
     assert esperado in {diferenca[:3] for diferenca in await _diferencas(migrado, modelos)}
 
 
 async def test_voltar_uma_versao_e_recusado_e_nada_se_perde(migrado):
     antes = await _numeros_das_tabelas(migrado)
-
     volta = _alembic("downgrade", "-1")
-
     assert volta.returncode != 0
     assert RECUSA in volta.stderr + volta.stdout
     assert await _numeros_das_tabelas(migrado) == antes

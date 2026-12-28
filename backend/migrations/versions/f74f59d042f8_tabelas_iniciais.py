@@ -5,8 +5,6 @@ from alembic.util import CommandError
 
 revision = "f74f59d042f8"
 down_revision = None
-branch_labels = None
-depends_on = None
 
 
 def upgrade() -> None:
