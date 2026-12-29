@@ -1,4 +1,4 @@
-"""Os pedidos e o que foi vendido em cada um. O item guarda o nome e o preço como estavam: mudar o cadastro depois não altera pedido antigo."""
+"""Os pedidos e o que foi vendido em cada um. O item guarda o nome, o preço e o custo como estavam: mudar o cadastro depois não altera pedido antigo."""
 from datetime import date, datetime
 from enum import StrEnum
 from uuid import UUID
@@ -73,6 +73,8 @@ class OrderItem(SQLModel, table=True):
     produto_id: int = Field(foreign_key="produtos.id")
     nome: str = Field(max_length=120)
     preco_centavos: int = Field(ge=0)
+    # De uma unidade. Só o relatório o usa: nenhuma resposta de pedido o mostra, nem ao dono. Nulo quando o cadastro não dizia, e nos itens de antes de ele existir.
+    custo_centavos: int | None = Field(default=None, ge=0)
     # Unidades inteiras vendidas, e não os milésimos do estoque.
     unidades: int = Field(ge=1)
     # As observações prontas escolhidas, como "sem cebola", e a que foi escrita à mão.
