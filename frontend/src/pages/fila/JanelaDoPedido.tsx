@@ -1,4 +1,3 @@
-import { useEffect } from 'react';
 import type { Parte } from '../../api/caixa';
 import { corrigirPagamento, marcarPedido, receberPedido, type PedidoInteiro } from '../../api/fila';
 import { lerFalha } from '../../cadastro';
@@ -15,32 +14,31 @@ import { usePedidoAberto, type Passo } from './aberto';
 import { Cancelar } from './Cancelar';
 import { Detalhes } from './Detalhes';
 
-type Props = { id: number | null; onChange: () => Promise<unknown>; onClose: (aviso?: string) => void };
+type Props = { id: number; onChange: () => Promise<unknown>; onClose: (aviso?: string) => void };
 
 /** One order, whole, and what can be done with it now. Each step takes the place of the one before in this window. The payment, which has its own, opens when this one closes and gives its place back with the result.
  * A finger that goes on touching the same point never pays, cancels or delivers: what does it stands beside the button that led there, whatever the height of the window. The window of the payment does it at the left, so the order is delivered at the right, and its correction is asked there too. */
 export function JanelaDoPedido({ id, onChange, onClose }: Props) {
   const dono = useSessao().sessao?.perfil === 'dono';
   const envio = useEnvio();
-  const { pedido, caixa, falha, aviso, cabe, passo, juntar, abrir, reler, mudar, aindaCabe } = usePedidoAberto(id);
+  const { pedido, caixa, falha, aviso, cabe, passo, juntar, abrir, esperar, reler, mudar, aindaCabe } = usePedidoAberto(id);
   const [corrigindo, qual] = [passo === 'corrigir', `pedido ${pedido?.numero}`];
   const pagando = passo === 'receber' || corrigindo;
-  useEffect(() => envio.limpar(), [id]);
 
   const marcar = (como: 'pronto' | 'entregue') => envio.enviar(async () => {
     await mudar(() => marcarPedido(pedido!.id, como), ({ preparo }) => preparo === como);
-    await onChange();
+    await esperar(onChange());
     onClose(`Pedido ${pedido!.numero} ${como}.`);
   }, `Não sabemos se o ${qual} ficou ${como}.`);
   const cancelar = (enviar: () => Promise<PedidoInteiro>) => envio.enviar(async () => {
     const agora = await mudar(enviar, ({ preparo }) => preparo === 'cancelado');
-    await onChange();
+    await esperar(onChange());
     juntar({ aviso: contarCancelamento(agora) });
   }, `Não sabemos se o ${qual} foi cancelado.`);
   const pagar = async (partes: Parte[]) => {
     try {
       const pago = await mudar(() => (corrigindo ? corrigirPagamento : receberPedido)(pedido!.id, partes), (agora) => foiPagoAssim(agora, partes));
-      await Promise.all([onChange(), reler()]);
+      await esperar(Promise.all([onChange(), reler()]));
       juntar({ passo: 'ver', aviso: corrigindo ? `Pagamento do ${qual} corrigido.` : contarPagamento(pago) });
     } catch (causa) {
       if (aindaCabe(passo)) throw causa;
@@ -53,7 +51,7 @@ export function JanelaDoPedido({ id, onChange, onClose }: Props) {
   const receber = <Button variant="receive" onClick={() => irPara('receber')}>Receber {total}</Button>;
   return (
     <>
-      <MoneyDialog title={pedido ? `Pedido ${pedido.numero}` : 'Pedido'} open={id !== null && !pagando} step={`${passo} ${pedido !== undefined}`} sent={envio} onClose={() => onClose()}>
+      <MoneyDialog title={pedido ? `Pedido ${pedido.numero}` : 'Pedido'} open={!pagando} step={`${passo} ${pedido !== undefined}`} sent={envio} onClose={() => onClose()}>
         <Notice tone="success" message={aviso} />
         <Notice tone="failure" message={falha ?? null} action={{ label: 'Ler o pedido de novo', onClick: abrir }} />
         {!pedido && !falha && <p>Carregando…</p>}

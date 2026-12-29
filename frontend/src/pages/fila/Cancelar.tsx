@@ -13,7 +13,7 @@ type Props = { pedido: PedidoInteiro; dono: boolean; cancelar: (enviar: () => Pr
 
 /**
  * Why an order is cancelled and what happens with the stock and the money. Only the button cancels, because there is no way back and a code that is read ends with Enter.
- * An order that was paid takes the password of the owner when who is in is not one. It lives here only, so it is gone with this step. Its field is not of the type `password`, because the browser would offer to keep it for who comes next: it is a text whose letters nobody sees.
+ * An order that was paid takes the password of the owner when who is in is not one. It lives here only, so it is gone with this step, and at each send. Its field is not of the type `password`, because the browser would offer to keep it for who comes next: it is a text whose letters nobody sees.
  * How many owners the store has only the API knows. So the e-mail is asked after a password is refused, with the sentence of the API that says why.
  */
 export function Cancelar({ pedido, dono, cancelar, voltar }: Props) {
@@ -24,11 +24,11 @@ export function Cancelar({ pedido, dono, cancelar, voltar }: Props) {
   const erros = tentativas > 0 && { motivo: motivo.trim() ? undefined : 'Escreva o motivo, como “cliente desistiu”.', feito: feito ? undefined : 'Diga se o lanche já foi feito.', senha: senha ? undefined : 'Peça ao dono para digitar a senha dele.' };
   useEffect(() => { lugar.current?.querySelector<HTMLElement>('input[aria-invalid="true"], [aria-invalid="true"] input')?.focus(); }, [tentativas]);
   const enviar = () => {
-    mudar({ tentativas: tentativas + 1 });
-    if (!motivo.trim() || !feito || (pedeSenha && !senha)) return;
+    if (!motivo.trim() || !feito || (pedeSenha && !senha)) return mudar({ tentativas: tentativas + 1 });
+    mudar({ tentativas: 0, senha: '' }); // whatever comes of it, the password does not stay there for who comes next
     const dados = { motivo: motivo.trim(), lanche_feito: feito === 'sim', ...(pedeSenha && { senha_do_dono: senha, ...(email.trim() && { email_do_dono: email.trim() }) }) };
     cancelar(() => cancelarPedido(pedido.id, dados).catch((causa) => {
-      if (lerFalha(causa).status === 403) mudar({ tentativas: 0, pedeEmail: pedeSenha }); // paid meanwhile, it now asks for the password, which nobody forgot yet
+      if (lerFalha(causa).status === 403) mudar({ pedeEmail: pedeSenha });
       throw causa;
     }));
   };

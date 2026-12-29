@@ -427,16 +427,21 @@ test('sem conexão, a tela diz há quanto tempo está parada, em letras grandes 
 test('uma resposta atrasada não troca a mais nova, e uma API lenta ainda atualiza a tela', async ({ page, cozinha }) => {
   await abrir(page);
   const pedir = async () => { const soltar = segurar(cozinha.desvios, 'fila'); await passar(page, 3000); return () => { soltar(); return assentar(page); }; };
-  // Each answer takes longer than the 3 seconds, and even so each one counts. While one does not come no other is asked: with the API stuck they would pile up.
-  for (const chegam of [[43, 46, 47, 48], [43, 46, 47, 48, 49]]) {
-    const lenta = await pedir();
-    const { leituras } = cozinha;
-    if (!cozinha.fila[4]) cozinha.fila.push(pedido(49, 0, [item('X-tudo')])); // after the first one was asked
-    await passar(page, 6000);
-    expect(cozinha.leituras).toBe(leituras);
-    await lenta();
-    await numeros(page, ...chegam);
-  }
+  const velha = await pedir();
+  cozinha.desvios = {};
+  cozinha.fila[0]!.preparo = 'pronto';
+  const { leituras } = cozinha;
+  await passar(page, 3000);
+  expect(cozinha.leituras).toBe(leituras); // no other is asked while one does not come: with the API stuck they would pile up
+  await velha();
+  await passar(page, 3000);
+  await numeros(page, 46, 47, 48);
+  // Each answer takes longer than the 3 seconds, and even so each one counts.
+  cozinha.fila.push(pedido(49, 0, [item('X-tudo')]));
+  const [lenta, maisLenta] = [await pedir(), await pedir()];
+  await lenta();
+  await numeros(page, 46, 47, 48, 49);
+  await maisLenta();
   // A reading asked before the touch does not undo it.
   const deAntes = await pedir();
   segurar(cozinha.desvios, 'fila'); // the one asked after it takes long

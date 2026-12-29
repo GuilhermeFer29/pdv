@@ -1,7 +1,7 @@
 import { expect, type Page } from '@playwright/test';
 import { botao, campo, conferirTela, janela, linhas, segurar, SEM_CONEXAO, teclar, titulo } from './cadastro';
-import { abrir, CANCELADO, DIVIDIDO, ENTREGA, firmar, FRASES, PAGO, pedido, SENHA_DO_DONO, test, tocar } from './fila';
-import { FORA_DO_AR, recusa } from './simulacao';
+import { abrir, assentar, CANCELADO, DIVIDIDO, ENTREGA, firmar, FRASES, irPara, type Loja, PAGO, pedido, SENHA_DO_DONO, test, tocar } from './fila';
+import { FORA_DO_AR, guardar, recusa } from './simulacao';
 
 const POR_ORDEM = ['Pedido 45Sem nomeBalcão11 minPronto', 'Pedido 42Maria LimaEntrega19 minAtrasadoA receber', 'Pedido 48João · Mesa 4Balcão8 minPreparandoA receber', 'Pedido 47CaioRetirada3 minPreparando'];
 const linha = (page: Page, numero: number) => botao(page, new RegExp(`^Pedido ${numero} `));
@@ -36,12 +36,12 @@ for (const width of [1366, 1024]) {
       await expect(botao(janela(page), nome)).toBeInViewport({ ratio: 1 });
       await expect(botao(janela(page), nome)).toHaveCSS('height', altura);
     }
+    if (width === 1366) await page.screenshot({ path: '../docs/telas/fila-pedido.png', animations: 'disabled' }); // before the list scrolls: what is drawn again then is not always equal
     await conferir('Pronto', 'Receber R$ 51,00');
     await tocar(page, 'Entregue');
     await conferir('Pronto', 'Receber R$ 51,00');
     await tocar(page, 'Fechar');
     await abrirPedido(page, 47);
-    if (width === 1366) await page.screenshot({ path: '../docs/telas/fila-pedido.png', animations: 'disabled' });
     await conferir('Pronto', 'Pronto');
     await tocar(page, ['Cancelar pedido 47', 'Cancelar pedido 47']);
     await preencher(page, 'Cliente desistiu', 'Não foi feito', 'outra');
@@ -70,7 +70,7 @@ test('os pedidos abertos aparecem na ordem da API, e a cada 3 segundos a fila an
   await expect(linhas(page)).toHaveText(POR_ORDEM);
   await linha(page, 47).focus();
   Object.assign(loja.pedidos[3]!, { preparo: 'pronto', minutos: 30 });
-  await page.waitForLoadState('networkidle');
+  await assentar(page);
   const antes = loja.lidos.length;
   await passar(page, 2.9);
   await expect(linhas(page)).toHaveText(POR_ORDEM);
@@ -111,7 +111,7 @@ test('uma resposta atrasada não troca a mais nova, e enquanto uma não chega a 
   expect(loja.lidos).toEqual(['fila', 'fila']);
   expect(loja.enviados).toEqual([['POST pedidos/450/entregue', null]]); // the order that the window says, whatever the list does behind it
   soltar({ json: [{ ...loja.pedidos[1], preparo: 'pronto' }] });
-  await page.waitForLoadState('networkidle');
+  await assentar(page);
   await expect(linhas(page)).toHaveText(POR_ORDEM.slice(1));
 });
 
@@ -180,8 +180,7 @@ test('a janela só oferece o que cabe naquele pedido agora', async ({ page, loja
     await expect(janela(page).getByText('Total')).toBeVisible();
     await expect(acoes(page), JSON.stringify(como)).toHaveText([...botoes]);
   }
-  // With the register closed nothing can be corrected.
-  Object.assign(loja, { caixa: null, pedidos: [pedido(48, 8, PAGO)] });
+  Object.assign(loja, { caixa: null, pedidos: [pedido(48, 8, PAGO)] }); // with the register closed nothing can be corrected
   await abrir(page, '/fila?pedido=480');
   await expect(acoes(page)).toHaveText([CANCELAR, 'Pronto', 'Entregue']);
 });
@@ -303,47 +302,37 @@ test('cancelar um pago diz quanto volta e em que forma, e pede ao atendente a se
   await expect(senha).toHaveCSS('-webkit-text-security', 'disc');
   await expect(senha).not.toHaveAttribute('type', 'password');
   for (const [atributo, valor] of [['autocomplete', 'off'], ['spellcheck', 'false'], ['autocapitalize', 'none'], ['autocorrect', 'off']] as const) await expect(senha).toHaveAttribute(atributo, valor);
-  await senha.fill(SENHA_DO_DONO);
-  const guardado = () => page.evaluate(() => JSON.stringify([location.href, history.state, { ...localStorage }, { ...sessionStorage }, document.cookie, document.body.innerText]));
+  const guardado = () => page.evaluate(() => JSON.stringify([location.href, history.state, { ...localStorage }, { ...sessionStorage }, document.cookie, document.documentElement.outerHTML]));
   for (const [status, frase] of [[403, FRASES.senhaErrada], [429, FRASES.espera], [409, FRASES.semCaixa], [422, FRASES.semDinheiro]] as const) {
+    await senha.fill(SENHA_DO_DONO);
     loja.desvios['POST pedidos/470/cancelar'] = recusa(status, frase);
     await tocar(page, 'Cancelar pedido 47', { errado: frase });
+    await expect(senha).toHaveValue(''); // not even for a second try: someone else may be there by then
     await expect(campo(page, 'Motivo do cancelamento')).toHaveValue('Veio errado');
     expect(await guardado()).not.toContain(SENHA_DO_DONO);
   }
   for (const sair of ['Voltar ao pedido', 'Fechar']) {
+    await senha.fill(SENHA_DO_DONO);
     await tocar(page, sair);
     if (sair === 'Fechar') await abrirPedido(page, 47);
     await tocar(page, 'Cancelar pedido 47');
     await expect(senha).toHaveValue('');
-    await senha.fill(SENHA_DO_DONO);
   }
   loja.desvios = {};
-  await preencher(page, ' Veio errado ', 'Já foi feito');
+  await preencher(page, ' Veio errado ', 'Já foi feito', SENHA_DO_DONO);
   await tocar(page, 'Cancelar pedido 47', { certo: 'Pedido 47 cancelado. O que ele tirou do estoque ficou como perda. Devolva ao cliente R$ 51,00: R$ 31,00 em Pix e R$ 20,00 em dinheiro.' });
   await expect(janela(page)).toContainText('Por Ana Souza, com a senha de Davi Reis, em 28/12/2026 19:30Pagamento devolvidoPixR$ 31,00');
-  expect((await guardado()) + (await page.content())).not.toContain(SENHA_DO_DONO);
+  expect(await guardado()).not.toContain(SENHA_DO_DONO);
   expect(loja.enviados.at(-1)).toEqual(['POST pedidos/470/cancelar', { motivo: 'Veio errado', lanche_feito: true, senha_do_dono: SENHA_DO_DONO }]);
 });
 
-test('outro pedido no endereço começa do zero: nem o motivo, nem a senha, nem a resposta atrasada passam de um para o outro', async ({ page, loja }) => {
-  const trocar = (id: number) => page.evaluate((novo) => { history.pushState({}, '', `/fila?pedido=${novo}`); dispatchEvent(new PopStateEvent('popstate', { state: {} })); }, id);
+test('outro pedido no endereço começa do zero: nem o motivo nem a senha passam de um para o outro', async ({ page, loja: _ }) => {
   await abrir(page, '/fila?pedido=470');
   await tocar(page, 'Cancelar pedido 47');
   await preencher(page, 'Veio errado', 'Já foi feito', SENHA_DO_DONO);
-  await trocar(450);
-  await abriu(page, 45);
+  await irPara(page, '/fila?pedido=450');
   await tocar(page, 'Cancelar pedido 45');
   for (const nome of ['Motivo do cancelamento', 'Senha do dono']) await expect(campo(page, nome)).toHaveValue('');
-  const soltar = segurar(loja.desvios, 'GET pedidos/470');
-  loja.lidos = [];
-  await trocar(470);
-  await expect.poll(() => loja.lidos).toContain('pedidos/470');
-  await trocar(450);
-  await abriu(page, 45);
-  soltar();
-  await page.waitForLoadState('networkidle');
-  await abriu(page, 45);
 });
 
 test('a loja com mais de um dono pede também o e-mail, e o próprio dono cancela um pago sem senha', async ({ page, loja }) => {
@@ -355,6 +344,7 @@ test('a loja com mais de um dono pede também o e-mail, e o próprio dono cancel
   await preencher(page, 'Veio errado', 'Não foi feito', SENHA_DO_DONO);
   await tocar(page, 'Cancelar pedido 47', { errado: FRASES.doisDonos });
   await campo(page, 'E-mail do dono, se a loja tem mais de um').fill(' davi@lanchonete.com.br ');
+  await campo(page, 'Senha do dono').fill(SENHA_DO_DONO);
   await tocar(page, 'Cancelar pedido 47', { certo: 'Pedido 47 cancelado. O que ele tirou do estoque voltou. Devolva ao cliente R$ 51,00: R$ 31,00 em Pix e R$ 20,00 em dinheiro.' });
   expect(loja.enviados.at(-1)![1]).toMatchObject({ senha_do_dono: SENHA_DO_DONO, email_do_dono: 'davi@lanchonete.com.br' });
   await abrir(page, '/fila?pedido=450', 'dono');
@@ -402,32 +392,50 @@ for (const [caminho, metodo, toques, certo, duvida, situacao] of [
   ['pagamento', 'PUT', ['Corrigir forma de pagamento', 'Débito'], 'Pagamento do pedido 48 corrigido.', 'Não sabemos se o pagamento entrou.', 'em preparo e pago'],
   ['cancelar', 'POST', ['Cancelar pedido 48'], 'Pedido 48 cancelado. O que ele tirou do estoque voltou. Não há dinheiro a devolver.', 'Não sabemos se o pedido 48 foi cancelado.', 'em preparo e a receber'],
 ] as const) {
+  const chamada = `${metodo} pedidos/480/${caminho}`;
+  const agir = async (page: Page, loja: Loja, desvios: Loja['desvios'], fim?: Parameters<typeof tocar>[2]) => {
+    await tocar(page, caminho === 'cancelar' ? toques : toques.slice(0, -1));
+    if (caminho === 'cancelar') await preencher(page, 'Veio errado', 'Não foi feito');
+    loja.desvios = desvios;
+    await tocar(page, toques.at(-1)!, fim);
+  };
+  const comecar = async (page: Page, loja: Loja, ...daAcao: [Loja['desvios'], Parameters<typeof tocar>[2]?]) => {
+    Object.assign(loja, { enviados: [], desvios: {}, pedidos: [pedido(48, 8, metodo === 'PUT' ? PAGO : {}), pedido(42, 19)] });
+    await abrir(page, '/fila?pedido=480');
+    await agir(page, loja, ...daAcao);
+    await expect.poll(() => loja.enviados).toHaveLength(1);
+    loja.desvios = {};
+  };
   test(`quando a resposta de ${metodo} ${caminho} se perde, a tela lê o pedido de novo e diz como ele ficou, sem mandar outra vez`, async ({ page, loja }) => {
-    const chamada = `${metodo} pedidos/480/${caminho}`;
-    const agir = async (desvios: typeof loja.desvios, fim: Parameters<typeof tocar>[2]) => {
-      await tocar(page, caminho === 'cancelar' ? toques : toques.slice(0, -1));
-      if (caminho === 'cancelar') await preencher(page, 'Veio errado', 'Não foi feito');
-      loja.desvios = desvios;
-      await tocar(page, toques.at(-1)!, fim);
-    };
-    const comecar = async (...daAcao: Parameters<typeof agir>) => {
-      Object.assign(loja, { enviados: [], desvios: {}, pedidos: [pedido(48, 8, metodo === 'PUT' ? PAGO : {})] });
-      await abrir(page, '/fila?pedido=480');
-      await agir(...daAcao);
-      expect(loja.enviados).toHaveLength(1);
-      loja.desvios = {};
-    };
-    await comecar({ [chamada]: 'gravou e caiu' }, { certo });
-    await comecar({ [chamada]: FORA_DO_AR }, { errado: `A resposta se perdeu. O pedido 48 está ${situacao}. Confira antes de tentar de novo.` }); // it did not enter, and the person may send it
+    await comecar(page, loja, { [chamada]: 'gravou e caiu' }, { certo });
+    await comecar(page, loja, { [chamada]: FORA_DO_AR }, { errado: `A resposta se perdeu. O pedido 48 está ${situacao}. Confira antes de tentar de novo.` }); // it did not enter, and the person may send it
     await tocar(page, toques.at(-1)!, { certo });
     expect(loja.enviados).toHaveLength(2);
-    await comecar({ [chamada]: 'gravou e caiu', 'GET pedidos/480': null }, { duvida }); // with no connection at all nobody knows, and trying again only reads
+    await comecar(page, loja, { [chamada]: 'gravou e caiu', 'GET pedidos/480': null }, { duvida }); // with no connection at all nobody knows, and trying again only reads
     await tocar(page, 'Tentar de novo', { certo });
     expect(loja.enviados).toHaveLength(1);
-    await comecar({ [chamada]: null, 'GET pedidos/480': null }, { duvida }); // whoever closes the window without knowing finds the order as it is, and what comes next is sent
+    await comecar(page, loja, { [chamada]: null, 'GET pedidos/480': null }, { duvida }); // whoever closes the window without knowing finds the order as it is, and what comes next is sent
     await tocar(page, 'Fechar');
     if (caminho !== 'pagamento') await abrirPedido(page, 48);
-    await agir({}, { certo });
+    await agir(page, loja, {}, { certo });
     expect(loja.enviados).toHaveLength(2);
   });
+  for (const [lugar, resposta] of [['/fila?pedido=420', undefined], ['/fila?pedido=420', recusa(409, FRASES.cancelado)], ['/estoque', undefined], ['/entrar', null]] as const) {
+    test(`quem sai para ${lugar} no meio de ${metodo} ${caminho} fica onde está quando a resposta ${resposta === undefined ? 'chega' : resposta ? 'é uma recusa' : 'se perde'}`, async ({ page, context, loja }) => {
+      const desvios: Loja['desvios'] = {};
+      const soltar = segurar(desvios, chamada);
+      await comecar(page, loja, desvios);
+      if (lugar === '/entrar') await context.newPage().then((outra) => outra.goto(lugar).then(() => guardar(outra, 'null'))); // the person leaves in another tab
+      else await irPara(page, lugar);
+      await expect(page).toHaveURL(lugar);
+      if (lugar === '/fila?pedido=420') await abriu(page, 42);
+      loja.lidos = [];
+      soltar(resposta);
+      await assentar(page);
+      await expect(page).toHaveURL(lugar);
+      if (lugar !== '/fila?pedido=420') return expect(loja.lidos).toEqual([]);
+      await expect(janela(page)).not.toContainText('Não deu certo.');
+      await tocar(page, 'Pronto', { certo: 'Pedido 42 pronto.' });
+    });
+  }
 }

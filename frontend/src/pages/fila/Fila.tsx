@@ -67,7 +67,7 @@ export function Fila() {
             columns={[PEDIDO, TIPO, { ...TEMPO, header: abertos ? 'Espera' : 'Hora' }, SITUACAO, ...(abertos ? [] : [TOTAL])]} />
         </Card>
       </Page>
-      <JanelaDoPedido id={aberto} onChange={atualizar} onClose={(depois) => abrir(null, depois)} />
+      {aberto !== null && <JanelaDoPedido key={aberto} id={aberto} onChange={atualizar} onClose={(depois) => abrir(null, depois)} />}
     </>
   );
 }
