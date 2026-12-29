@@ -10,6 +10,7 @@ for (const width of [1366, 360]) {
     const conferir = async (verdes: string[]) => {
       await conferirRegrasDoDesign(page);
       await expect(page.locator('.bg-primary')).toHaveText(verdes);
+      await expect(page.getByText('Esqueceu a senha? Peça uma nova ao dono da loja.')).toHaveCount(verdes.length); // in every state of the screen of entering, and in no other
       expect(await page.evaluate(() => document.documentElement.scrollWidth), 'nada passa da largura da tela').toBe(width);
     };
     await page.setViewportSize({ width, height: 768 });

@@ -6,4 +6,7 @@ export interface Sessao extends Eu { token: string }
 
 export const abrirSessao = (email: string, senha: string) => api<Sessao>('/entrar', { corpo: { email, senha }, semSessao: true });
 
+/** The owner changes the password of whoever is in. The session that comes back is the only one of theirs that is still valid. */
+export const trocarMinhaSenha = (atual: string, nova: string) => api<Sessao>('/eu/senha', { metodo: 'PUT', corpo: { senha_atual: atual, senha_nova: nova } });
+
 export const verQuemEntrou = () => api<Eu>('/eu');

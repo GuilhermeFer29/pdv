@@ -7,7 +7,8 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # Só o endereço do banco: as migrações precisam dele, e não do segredo das sessões.
 class DatabaseSettings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+    # Sem repetir os valores no erro: quando falta uma configuração, ele mostraria o `.env` inteiro, com a SENHA_INICIAL que é só do `scripts.semear`.
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore", hide_input_in_errors=True)
 
     database_url: str = "postgresql+asyncpg://pdv:pdv-local@127.0.0.1:55433/pdv"
 

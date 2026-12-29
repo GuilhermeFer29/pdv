@@ -188,6 +188,11 @@ async def test_a_migracao_do_cancelamento_nao_mexe_no_que_ja_estava_gravado(migr
     assert await _linhas_gravadas(migrado, ("caixas", "movimentos_de_caixa")) == [linha | campos for linha, campos in zip(antes_da_devolucao, novos, strict=True)]
 
 
+async def test_a_migracao_das_senhas_nao_tira_ninguem_do_sistema(migrado, antes_da_venda):
+    # Zero é o que vale para a sessão que não diz a versão: a de quem entrou antes da migração.
+    assert [pessoa["versao_da_sessao"] for pessoa in await _linhas_gravadas(migrado, ("usuarios",))] == [0]
+
+
 def test_toda_migracao_recusa_voltar_ate_a_proxima_a_ser_criada(tmp_path):
     copia = shutil.copytree(BACKEND / "migrations", tmp_path / "migrations")
     config = Config()

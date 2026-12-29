@@ -23,8 +23,9 @@ def test_a_mesma_senha_nunca_fica_igual_duas_vezes():
     assert hash_password("senha-de-teste") != hash_password("senha-de-teste")
 
 
-def test_sessao_devolve_o_usuario_que_entrou():
-    assert decode_access_token(create_access_token(42)) == 42
+def test_sessao_devolve_o_usuario_que_entrou_e_a_versao_da_sessao_dele():
+    assert decode_access_token(create_access_token(42)) == (42, 0)
+    assert decode_access_token(create_access_token(42, 7)) == (42, 7)
 
 
 def test_sessao_vale_doze_horas_e_depois_vence():
@@ -32,7 +33,7 @@ def test_sessao_vale_doze_horas_e_depois_vence():
     vencida = datetime.now(UTC) - VALIDADE - timedelta(minutes=1)
 
     assert VALIDADE == timedelta(hours=12)
-    assert decode_access_token(create_access_token(42, agora=quase_no_fim)) == 42
+    assert decode_access_token(create_access_token(42, agora=quase_no_fim)) == (42, 0)
     with pytest.raises(TokenError):
         decode_access_token(create_access_token(42, agora=vencida))
 

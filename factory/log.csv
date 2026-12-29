@@ -44,3 +44,4 @@ id,order,risk,rounds,review,merged,undone
 43,43-venda-com-entrega,high,3,5,yes,no
 46,46-ajustes-das-telas,high,2,5,yes,no
 45,45-dia-simulado-e-ajustes-da-api,high,2,5,yes,no
+42,42-senhas,high,2,5,yes,no

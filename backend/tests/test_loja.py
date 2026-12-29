@@ -155,15 +155,19 @@ async def test_donos_que_se_desativam_ao_mesmo_tempo_nunca_deixam_a_loja_sem_don
         token = (await client.post("/api/entrar", json={"email": email, "senha": BIA["senha"]})).json()["token"]
         outros.append(SimpleNamespace(usuario_id=numero_dela, cabecalho={"Authorization": f"Bearer {token}"}))
 
-    # Em roda: cada um desativa o seguinte, e o último, o primeiro.
+    # Em roda: cada um desativa o seguinte, e o último, o primeiro. Quem já foi desativado quando chega a vez dele não muda mais nada.
     roda = [dono, *outros]
     respostas = await em_fila({"id": dono.usuario_id}, *[desativar(client, quem, alvo.usuario_id) for quem, alvo in zip(roda, roda[1:] + roda[:1])], tabela=User)
 
-    assert [resposta.status_code for resposta in respostas] == [200] * (donos - 1) + [409]
-    assert respostas[-1].json() == {"detail": "Este é o único dono ativo da loja, e continua com o acesso. Cadastre outro dono antes de desativar este"}
-    # Sobra o primeiro, que ainda entra e desativa quem não é dono.
-    assert [usuario["id"] for usuario in await ver(client, dono, "usuarios") if usuario["ativo"]] == [dono.usuario_id]
-    assert (await desativar(client, dono, (await cadastrar(client, dono)).json()["id"])).status_code == 200
+    ativos, esperadas = roda[:], []
+    for quem, alvo in zip(roda, roda[1:] + roda[:1]):
+        esperadas.append(200 if quem in ativos else 401)
+        if quem in ativos:
+            ativos.remove(alvo)
+    assert [resposta.status_code for resposta in respostas] == esperadas and 401 in esperadas
+    # Quem sobra ainda entra e desativa quem não é dono.
+    assert [usuario["id"] for usuario in await ver(client, ativos[0], "usuarios") if usuario["ativo"]] == [quem.usuario_id for quem in ativos]
+    assert (await desativar(client, ativos[0], (await cadastrar(client, ativos[0])).json()["id"])).status_code == 200
 
 
 async def test_ninguem_desativa_o_proprio_acesso(client, dono):
