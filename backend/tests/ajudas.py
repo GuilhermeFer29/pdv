@@ -22,6 +22,7 @@ class Acesso:
     usuario_id: int
     email: str
     cabecalho: dict[str, str]
+    nome: str = ""
 
 
 async def criar_acesso(nome_da_loja: str, perfil: Perfil = Perfil.DONO, loja_id: int | None = None, ativo: bool = True) -> Acesso:
@@ -37,7 +38,7 @@ async def criar_acesso(nome_da_loja: str, perfil: Perfil = Perfil.DONO, loja_id:
         session.add(usuario)
         await session.commit()
         cabecalho = {"Authorization": f"Bearer {create_access_token(usuario.id)}"}
-        return Acesso(loja_id=loja_id, usuario_id=usuario.id, email=email, cabecalho=cabecalho)
+        return Acesso(loja_id=loja_id, usuario_id=usuario.id, email=email, cabecalho=cabecalho, nome=usuario.nome)
 
 
 async def desativar(usuario_id: int) -> None:

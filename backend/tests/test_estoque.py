@@ -4,8 +4,8 @@ from datetime import UTC, datetime
 
 import pytest
 
-from app.models import Perfil
-from tests.ajudas import FALTA, anotar_consultas, criar_acesso, gravar, lancar, montar_lanchonete, plantar_movimento, ver
+from app.models import Perfil, StockMovement
+from tests.ajudas import FALTA, anotar_consultas, criar_acesso, desativar, gravar, guardado, lancar, montar_lanchonete, plantar_movimento, ver
 
 LANCAR = ("entradas", "perdas", "contagens")
 # Cada perfil: o que recebe ao lançar entrada, perda e contagem e ao ver os saldos e os movimentos, e quantas linhas ficam no livro.
@@ -41,7 +41,7 @@ async def test_saldo_e_a_soma_do_livro_e_a_contagem_lanca_a_diferenca_mesmo_quan
     # Do mais recente para o mais antigo. A perda entra negativa, a contagem entra como a diferença, e a segunda contagem, igual ao saldo, fica registrada com zero.
     esperado = [("contagem", 0, ""), ("contagem", -2000, "Balanço"), ("perda", -2000, "amassou"), ("entrada", 24_000, "")]
     # Igualdade exata: a resposta não traz nenhum campo a mais, como a loja.
-    fixos = {"produto_id": refri["id"], "usuario_id": dono.usuario_id, "pedido_id": None}
+    fixos = {"produto_id": refri["id"], "registrado_por": "dono Lanchonete A", "pedido_id": None}
     assert movimentos == [{**fixos, "id": feito["id"], "criado_em": feito["criado_em"], "tipo": tipo, "quantidade": quantidade, "motivo": motivo} for feito, (tipo, quantidade, motivo) in zip(movimentos, esperado, strict=True)]
     assert movimentos == [resposta.json() for resposta in reversed(lancados)] and sum(movimento["quantidade"] for movimento in movimentos) == 20_000
     # A data vem no formato ISO e com fuso: sem fuso, a comparação nem roda.
@@ -63,8 +63,9 @@ async def test_dono_lanca_e_conta_atendente_lanca_mas_nao_conta_e_cozinha_nao_ve
     respostas += [await client.get(f"/api/estoque/{rota}", headers=quem.cabecalho) for rota in ("saldos", "movimentos")]
 
     assert [resposta.status_code for resposta in respostas] == esperadas
-    feitos = [(movimento["tipo"], movimento["quantidade"], movimento["usuario_id"]) for movimento in await ver(client, dono, "estoque/movimentos")]
-    assert feitos == [(tipo, quantidade, quem.usuario_id) for tipo, quantidade in (("contagem", 5000), ("perda", -5000), ("entrada", 5000))][3 - linhas:]
+    feitos = [(movimento["tipo"], movimento["quantidade"], movimento["registrado_por"]) for movimento in await ver(client, dono, "estoque/movimentos")]
+    assert [linha["usuario_id"] for linha in await guardado(StockMovement)] == [quem.usuario_id] * linhas
+    assert feitos == [(tipo, quantidade, f"{perfil.value} Lanchonete A") for tipo, quantidade in (("contagem", 5000), ("perda", -5000), ("entrada", 5000))][3 - linhas:]
 
 
 @pytest.mark.parametrize("rota", [f"POST /api/estoque/{rota}" for rota in LANCAR] + ["GET /api/estoque/saldos", "GET /api/estoque/movimentos"])
@@ -190,3 +191,21 @@ async def test_lista_traz_os_cem_movimentos_mais_recentes_e_filtra_por_produto(c
     assert todos == do_refri == [("entrada", quantidade) for quantidade in range(101, 1, -1)] and da_agua == [("entrada", 500)]
     # O saldo soma o livro inteiro, não só o que a lista mostra.
     assert await saldos(client, dono) == {"Refrigerante": (5151, "acabando"), "Água": (500, "acabando")}
+
+
+async def test_cada_movimento_traz_o_nome_de_quem_lancou_mesmo_desativado_com_as_mesmas_consultas_para_um_ou_varios(client, dono, engine):
+    refri, atendente = (await gravar(client, dono, "produtos")).json(), await criar_acesso("Lanchonete A", Perfil.ATENDENTE, dono.loja_id)
+    comandos = anotar_consultas(engine)
+    # Quem lança recebe o seu nome, e não o de outra pessoa da loja.
+    assert (await lancar(client, atendente, "entradas", refri)).json()["registrado_por"] == "atendente Lanchonete A"
+    comandos.clear()
+    await ver(client, dono, f"estoque/movimentos?produto_id={refri['id']}")
+    com_um = len(comandos)
+    for quem in (dono, atendente, dono):
+        await lancar(client, quem, "entradas", refri)
+    await desativar(atendente.usuario_id)
+    comandos.clear()
+
+    movimentos = await ver(client, dono, f"estoque/movimentos?produto_id={refri['id']}")
+
+    assert ([movimento["registrado_por"] for movimento in movimentos], len(comandos)) == ([dono.nome, atendente.nome, dono.nome, atendente.nome], com_um)

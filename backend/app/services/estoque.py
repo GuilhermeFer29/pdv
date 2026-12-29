@@ -11,8 +11,8 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from sqlmodel.sql.expression import Select
 
 from app.deps import MAIOR_ID, Contexto, buscar_da_loja, da_loja
-from app.models import Addon, Category, Product, RecipeItem, StockMovement, TipoMovimento, TipoProduto, Unidade
-from app.schemas.estoque import EntradaDados, SaldoSaida
+from app.models import Addon, Category, Product, RecipeItem, StockMovement, TipoMovimento, TipoProduto, Unidade, User
+from app.schemas.estoque import EntradaDados, MovimentoSaida, SaldoSaida
 from app.schemas.pedidos import ItemDoPedidoDados
 
 # Quantos movimentos a lista devolve, dos mais recentes para os mais antigos.
@@ -105,16 +105,24 @@ async def listar_saldos(session: AsyncSession, loja_id: int) -> list[SaldoSaida]
     return [_montar_saldo(achado, saldos.get(achado.id)) for achado, desligada in linhas if controla_estoque(achado, {desligada})]
 
 
-async def listar_movimentos(session: AsyncSession, loja_id: int, produto_id: int | None = None) -> list[StockMovement]:
+def _montar_movimento(movimento: StockMovement, registrado_por: str) -> MovimentoSaida:
+    return MovimentoSaida.model_validate(movimento.model_dump() | {"registrado_por": registrado_por})
+
+
+async def listar_movimentos(session: AsyncSession, loja_id: int, produto_id: int | None = None) -> list[MovimentoSaida]:
+    """Uma consulta a mais que a dos movimentos, seja um ou cem: a dos nomes de quem lançou."""
     consulta = da_loja(StockMovement, loja_id)
     if produto_id is not None:
         # O produto de outra loja recebe o mesmo 404 de um que não existe.
         produto = await buscar_da_loja(session, Product, produto_id, loja_id, "Produto não encontrado")
         consulta = consulta.where(StockMovement.produto_id == produto.id)
-    return list((await session.exec(consulta.order_by(StockMovement.id.desc()).limit(MOVIMENTOS_NA_LISTA))).all())
+    movimentos = (await session.exec(consulta.order_by(StockMovement.id.desc()).limit(MOVIMENTOS_NA_LISTA))).all()
+    pessoas = da_loja(User, loja_id).where(User.id.in_({movimento.usuario_id for movimento in movimentos}))
+    quem = {usuario.id: usuario.nome for usuario in (await session.exec(pessoas)).all()}
+    return [_montar_movimento(movimento, quem[movimento.usuario_id]) for movimento in movimentos]
 
 
-async def lancar(session: AsyncSession, contexto: Contexto, tipo: TipoMovimento, dados: EntradaDados) -> StockMovement:
+async def lancar(session: AsyncSession, contexto: Contexto, tipo: TipoMovimento, dados: EntradaDados) -> MovimentoSaida:
     """Escreve uma linha no livro. A perda entra negativa; a contagem informa o total contado e entra como a diferença para o saldo."""
     produto = await buscar_da_loja(session, Product, dados.produto_id, contexto.loja_id, "Produto não encontrado")
     # Segura o produto até o fim da gravação: dois lançamentos nele ao mesmo tempo entram um depois do outro, e a segunda
@@ -136,7 +144,7 @@ async def lancar(session: AsyncSession, contexto: Contexto, tipo: TipoMovimento,
     movimento = StockMovement(loja_id=contexto.loja_id, produto_id=produto.id, tipo=tipo, quantidade=quantidade, motivo=dados.motivo, usuario_id=contexto.usuario.id)
     session.add(movimento)
     await session.commit()
-    return movimento
+    return _montar_movimento(movimento, contexto.usuario.nome)
 
 
 @dataclass(frozen=True)
