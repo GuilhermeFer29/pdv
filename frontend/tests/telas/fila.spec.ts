@@ -49,7 +49,7 @@ for (const width of [1366, 1024]) {
     await expect(botao(janela(page), 'Cancelar pedido 47')).toBeInViewport({ ratio: 1 });
     await conferir('Pronto');
     await tocar(page, 'Fechar');
-    // It was the last one of the list, and whoever is there is not taken to the top: neither when it closes nor when its row goes away.
+    // It was at the end of the list, and whoever is there is not taken to the top: neither when it closes nor when its row goes away.
     const rolagem = () => page.locator('main .overflow-y-auto').first().evaluate((el) => el.scrollTop);
     await expect(linha(page, 47)).toBeFocused();
     expect(await rolagem()).toBeGreaterThan(300);
@@ -227,13 +227,13 @@ test('receber usa a janela de pagamento, também com o caixa fechado, e volta ao
   await abrirPedido(page, 48);
   await tocar(page, ['Entregue', 'Receber R$ 51,00', 'Abrir caixa com R$ 0,00', 'Dinheiro com troco', 'R$ 60,00', 'Concluir'], { certo: 'Pedido 48 recebido. Troco de R$ 9,00.' });
   await expect(janela(page)).toContainText('DinheiroRecebido R$ 60,00, troco R$ 9,00R$ 51,00');
+  await expect(linhas(page).nth(2)).toHaveText('Pedido 48João · Mesa 4Balcão8 minPreparando'); // at once, and not three seconds later
   await tocar(page, 'Corrigir forma de pagamento');
   await expect(janela(page).getByRole('heading', { level: 2 })).toHaveText('Corrigir pagamento do pedido 48');
   await tocar(page, ['Fechar', 'Corrigir forma de pagamento', 'Pix'], { certo: 'Pagamento do pedido 48 corrigido.' });
   await expect(janela(page)).toContainText('PixR$ 51,00');
   await teclar(page, 'Escape');
   await expect(linha(page, 48)).toBeFocused();
-  await expect(linhas(page).nth(2)).toHaveText('Pedido 48João · Mesa 4Balcão8 minPreparando');
   expect(loja.enviados.slice(1)).toEqual([['POST pedidos/480/pagamento', { partes: [{ forma: 'dinheiro', valor_centavos: 5100, recebido_centavos: 6000 }] }], ['PUT pedidos/480/pagamento', { partes: [{ forma: 'pix', valor_centavos: 5100 }] }]]);
   // Closed in another device, the correction cannot be done any more: no window asks to open another register.
   await abrirPedido(page, 48);
