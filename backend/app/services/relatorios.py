@@ -18,12 +18,8 @@ DIAS_NO_PERIODO = 366
 
 
 def _conferir(de: date, ate: date) -> None:
-    motivo = None
-    if ate < de:
-        motivo = "A data final vem antes da inicial. Troque as datas e veja de novo"
-    elif (ate - de).days >= DIAS_NO_PERIODO:
-        motivo = f"O relatório vai até {DIAS_NO_PERIODO} dias de cada vez. Escolha um período menor"
-    if motivo:
+    if ate < de or (ate - de).days >= DIAS_NO_PERIODO:
+        motivo = "A data final vem antes da inicial. Troque as datas e veja de novo" if ate < de else f"O relatório vai até {DIAS_NO_PERIODO} dias de cada vez. Escolha um período menor"
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=motivo)
 
 
@@ -70,11 +66,11 @@ async def _contar_itens(session: AsyncSession, loja_id: int, de: date, ate: date
     adicional = func.json_array_elements(item.adicionais, type_=JSON).column_valued("adicional", joins_implicitly=True)
     # Em coluna das grandes: 999 unidades no maior preço não cabem na comum.
     preco, custo, preco_do_adicional = [cast(valor, BigInteger) for valor in (item.preco_centavos, item.custo_centavos, adicional["preco_centavos"].as_integer())]
-    unidades, vendido = func.sum(item.unidades), func.sum(preco * item.unidades)
+    unidades = func.sum(item.unidades)
     # O produto que mudou de nome é uma linha só, com o da última venda do período.
     nome = array_agg(aggregate_order_by(item.nome, item.id.desc()))[1]
-    por_produto = select(item.produto_id, nome.label("nome"), unidades.label("unidades"), vendido.label("vendido_centavos"), func.bool_or(item.custo_centavos.is_(None)).label("sem_custo"))
-    produtos = (await session.exec(por_produto.group_by(item.produto_id).order_by(unidades.desc(), vendido.desc(), item.produto_id))).all()
+    por_produto = select(item.produto_id, nome.label("nome"), unidades.label("unidades"), func.sum(preco * item.unidades).label("vendido_centavos"), func.bool_or(item.custo_centavos.is_(None)).label("sem_custo"))
+    produtos = (await session.exec(por_produto.group_by(item.produto_id).order_by(unidades.desc(), item.produto_id))).all()
 
     # "nome", sozinho, seria o do item.
     qual = adicional["nome"].as_string().label("adicional_nome")
@@ -82,8 +78,8 @@ async def _contar_itens(session: AsyncSession, loja_id: int, de: date, ate: date
     adicionais = (await session.exec(por_adicional.group_by("adicional_nome").order_by(unidades.desc(), "adicional_nome"))).all()
 
     dos_adicionais = select(func.coalesce(func.sum(preco_do_adicional), 0)).scalar_subquery()
-    vendido_inteiro, gasto = func.sum((preco + dos_adicionais) * item.unidades), func.sum(custo * item.unidades)
-    com_custo = select(vendido_inteiro.label("vendido_centavos"), gasto.label("custo_centavos"), (vendido_inteiro - gasto).label("ganho_centavos")).where(item.custo_centavos.is_not(None))
+    vendido, gasto = func.sum((preco + dos_adicionais) * item.unidades), func.sum(custo * item.unidades)
+    com_custo = select(vendido.label("vendido_centavos"), gasto.label("custo_centavos"), (vendido - gasto).label("ganho_centavos")).where(item.custo_centavos.is_not(None))
     ganho = (await session.exec(com_custo)).one()
     return {
         "produtos": produtos, "sem_custo": [produto.nome for produto in produtos if produto.sem_custo], "ganho": None if ganho.custo_centavos is None else ganho,

@@ -10,10 +10,11 @@ import { formatarDia, formatarDinheiro, formatarQuantidade } from '../../formato
 const FORMAS = { dinheiro: 'Dinheiro', pix: 'Pix', debito: 'Débito', credito: 'Crédito', total: 'Total' };
 const TIPOS = { balcao: 'Balcão', retirada: 'Retirada', entrega: 'Entrega' };
 const ORDENS = [{ value: 'unidades', label: 'Maior quantidade' }, { value: 'vendido_centavos', label: 'Maior valor' }] as const;
-const NOME = { cell: ({ nome }: { nome: string }) => nome };
-const MOTIVO = { header: 'Motivo', cell: ({ motivo }: { motivo: string }) => <span className="wrap-anywhere">{motivo}</span> };
+// The columns that more than one table has: a text, or a value in money, of a field of the row.
+const texto = <Campo extends string>(header: string, campo: Campo) => ({ header, cell: (linha: Record<Campo, string>) => <span className="wrap-anywhere">{linha[campo]}</span> });
+const dinheiro = <Campo extends string>(header: string, campo: Campo) => ({ header, cell: (linha: Record<Campo, number>) => formatarDinheiro(linha[campo]), numeric: true });
 const QUANTIDADE = { header: 'Quantidade', cell: ({ unidades }: { unidades: number }) => `${unidades} un`, numeric: true };
-const VENDIDO = { header: 'Vendido', cell: ({ vendido_centavos }: { vendido_centavos: number }) => formatarDinheiro(vendido_centavos), numeric: true };
+const VENDIDO = dinheiro('Vendido', 'vendido_centavos');
 
 /** The big numbers of a block. DESIGN.md has no block for them: each one is the `amount-display`, in the letter of `order-total`, so the total of a whole year fits. In a phone it is the letter of a price. */
 const Numeros = ({ valores }: { valores: Record<string, string> }) => (
@@ -42,8 +43,8 @@ function OQueSaiu({ produtos, adicionais, tipos, horas }: Relatorio) {
   return (
     <>
       <Lista title="Produtos que saíram" empty="Nenhum produto vendido neste período." rows={[...produtos].sort((um, outro) => outro[ordem] - um[ordem])} rowKey={({ produto_id }) => produto_id}
-        before={<ChoiceField label="Mostrar primeiro" options={ORDENS} value={ordem} onChange={setOrdem} />} columns={[{ header: 'Produto', ...NOME }, QUANTIDADE, VENDIDO]} />
-      <Lista title="Adicionais que saíram" empty="Nenhum adicional vendido neste período." rows={adicionais} rowKey={({ nome }) => nome} columns={[{ header: 'Adicional', ...NOME }, QUANTIDADE, VENDIDO]}>
+        before={<ChoiceField label="Mostrar primeiro" options={ORDENS} value={ordem} onChange={setOrdem} />} columns={[texto('Produto', 'nome'), QUANTIDADE, VENDIDO]} />
+      <Lista title="Adicionais que saíram" empty="Nenhum adicional vendido neste período." rows={adicionais} rowKey={({ nome }) => nome} columns={[texto('Adicional', 'nome'), QUANTIDADE, VENDIDO]}>
         O valor dos adicionais está só aqui. Os produtos, os adicionais e as taxas de entrega somam o vendido.
       </Lista>
       <Lista title="Por tipo de pedido" empty="" rows={tipos} rowKey={({ tipo }) => tipo} columns={[{ header: 'Tipo', cell: ({ tipo }) => TIPOS[tipo] }, { header: 'Pedidos', cell: ({ pedidos }) => pedidos, numeric: true }, VENDIDO]} />
@@ -57,19 +58,14 @@ function OQueSaiu({ produtos, adicionais, tipos, horas }: Relatorio) {
   );
 }
 
-/** The products left out of the sum, in words: how many and which. */
-function escreverSemCusto(nomes: string[]): string | null {
-  if (nomes.length === 0) return null;
-  const quantos = nomes.length === 1 ? '1 produto sem custo ficou' : `${nomes.length} produtos sem custo ficaram`;
-  return `${quantos} fora desta conta: ${new Intl.ListFormat('pt-BR').format(nomes)}. Cadastre o custo em Produtos: ele vale para as vendas seguintes.`;
-}
+const contarSemCusto = (nomes: string[]) => `${nomes.length === 1 ? '1 produto sem custo ficou' : `${nomes.length} produtos sem custo ficaram`} fora desta conta: ${new Intl.ListFormat('pt-BR').format(nomes)}.`;
 
 const Ganho = ({ ganho, sem_custo }: Relatorio) => (
   <Card title="Quanto ganhou">
     <div className="grid gap-md">
       {ganho && <Numeros valores={{ 'Vendido dos produtos com custo': formatarDinheiro(ganho.vendido_centavos), 'Custo desses produtos': formatarDinheiro(ganho.custo_centavos), Ganhou: formatarDinheiro(ganho.ganho_centavos) }} />}
       <p className="text-text-muted">{ganho ? 'Ganhou é o vendido menos o custo dos produtos. A taxa de entrega fica fora, porque costuma ir para quem entrega. Salário, aluguel e outras contas da loja também não entram. O adicional não tem custo no cadastro: o valor dele entra inteiro no ganho.' : 'Nenhum produto vendido neste período tinha custo no cadastro.'}</p>
-      <Notice tone="warning" message={escreverSemCusto(sem_custo)} />
+      <Notice tone="warning" message={sem_custo.length > 0 ? `${contarSemCusto(sem_custo)} Cadastre o custo em Produtos: ele vale para as vendas seguintes.` : null} />
     </div>
   </Card>
 );
@@ -86,23 +82,14 @@ export function Contas(contas: Relatorio) {
           : <p>Nenhuma venda neste período. Escolha outro período para ver os números.</p>}
       </Card>
       <Lista title="Como pagaram" empty="Nenhum dinheiro entrou nem saiu neste período." rows={semDinheiro ? [] : [...formas, { forma: 'total' as const, ...recebido }]} rowKey={({ forma }) => forma}
-        columns={[
-          { header: 'Forma', cell: ({ forma }) => FORMAS[forma] },
-          { header: 'Recebido', cell: ({ recebido_centavos }) => formatarDinheiro(recebido_centavos), numeric: true },
-          { header: 'Devolvido', cell: ({ devolvido_centavos }) => formatarDinheiro(devolvido_centavos), numeric: true },
-          { header: 'Ficou', cell: ({ ficou_centavos }) => formatarDinheiro(ficou_centavos), numeric: true },
-        ]}>
+        columns={[{ header: 'Forma', cell: ({ forma }) => FORMAS[forma] }, dinheiro('Recebido', 'recebido_centavos'), dinheiro('Devolvido', 'devolvido_centavos'), dinheiro('Ficou', 'ficou_centavos')]}>
         O vendido e o cancelado contam no dia em que o pedido entrou. O dinheiro conta no dia em que foi recebido ou devolvido. Por isso os números podem ser diferentes.
       </Lista>
       {vendeu && <><OQueSaiu {...contas} /><Ganho {...contas} /></>}
       <Lista title="Perdas do estoque" empty="Nenhuma perda lançada neste período." rows={perdas} rowKey={({ produto_id, motivo }) => `${produto_id} ${motivo}`}
-        columns={[{ header: 'Produto', ...NOME }, MOTIVO, { header: 'Quantidade', cell: ({ quantidade, unidade }) => formatarQuantidade(quantidade, unidade), numeric: true }]} />
+        columns={[texto('Produto', 'nome'), texto('Motivo', 'motivo'), { header: 'Quantidade', cell: ({ quantidade, unidade }) => formatarQuantidade(quantidade, unidade), numeric: true }]} />
       <Lista title="Pedidos cancelados" empty="Nenhum pedido cancelado neste período." rows={cancelamentos} rowKey={({ dia, numero }) => `${dia} ${numero}`}
-        columns={[
-          { header: 'Pedido', cell: ({ dia, numero }) => `Pedido ${numero} de ${formatarDia(dia)}` }, MOTIVO,
-          { header: 'Quem cancelou', cell: ({ cancelado_por }) => <span className="wrap-anywhere">{cancelado_por}</span> },
-          { header: 'Valor', cell: ({ total_centavos }) => formatarDinheiro(total_centavos), numeric: true },
-        ]} />
+        columns={[{ header: 'Pedido', cell: ({ dia, numero }) => `Pedido ${numero} de ${formatarDia(dia)}` }, texto('Motivo', 'motivo'), texto('Quem cancelou', 'cancelado_por'), dinheiro('Valor', 'total_centavos')]} />
     </>
   );
 }

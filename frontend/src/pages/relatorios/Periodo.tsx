@@ -1,21 +1,17 @@
 import { useState, type FormEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Button } from '../../components/Button';
-import { ChoiceField } from '../../components/ChoiceField';
 import { TextField } from '../../components/TextField';
 
 const [UM_DIA, DIAS_NO_PERIODO] = [86_400_000, 366];
-const OPCOES = [{ value: 'hoje', label: 'Hoje' }, { value: 'ontem', label: 'Ontem' }, { value: '7-dias', label: '7 dias' }, { value: 'este-mes', label: 'Este mês' }, { value: 'datas', label: 'Outras datas' }] as const;
+export const OPCOES = [{ value: 'hoje', label: 'Hoje' }, { value: 'ontem', label: 'Ontem' }, { value: '7-dias', label: '7 dias' }, { value: 'este-mes', label: 'Este mês' }, { value: 'datas', label: 'Outras datas' }] as const;
 type Opcao = (typeof OPCOES)[number]['value'];
 
 /** Today in Brasília, whatever the time zone of the device, written as the API does: "2026-03-09". That is how Swedish writes a date. */
 const hojeEmBrasilia = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Sao_Paulo' }).format(new Date());
 const andar = (dia: string, dias: number) => new Date(Date.parse(dia) + dias * UM_DIA).toISOString().slice(0, 10);
 
-/**
- * The period of the address: `?de=&ate=` for two dates and `?periodo=` for the others, which are counted from today. Without any of them, today.
- * The name goes in the address, and not its days: on the first day of the month, "Hoje" and "Este mês" have the same ones.
- */
+/** The period of the address: `?de=&ate=` for two dates, `?periodo=` for the ones counted from today, and today without any of them. The address has the name, and not its days: on the first day of the month, "Hoje" and "Este mês" have the same ones. */
 export function usePeriodo() {
   const [endereco, irPara] = useSearchParams();
   const [hoje, de, ate] = [hojeEmBrasilia(), endereco.get('de'), endereco.get('ate')];
@@ -34,7 +30,7 @@ function conferir(de: string, ate: string) {
   return { de: Number.isNaN(inicio) ? vazia : undefined, ate: Number.isNaN(fim) ? vazia : dias < 1 ? 'A data final vem antes da inicial.' : dias > DIAS_NO_PERIODO ? `Escolha até ${DIAS_NO_PERIODO} dias de cada vez.` : undefined };
 }
 
-function OutrasDatas({ de, ate, verDatas }: Pick<ReturnType<typeof usePeriodo>, 'de' | 'ate' | 'verDatas'>) {
+export function OutrasDatas({ de, ate, verDatas }: Pick<ReturnType<typeof usePeriodo>, 'de' | 'ate' | 'verDatas'>) {
   const [datas, setDatas] = useState({ de, ate });
   const [erros, setErros] = useState<ReturnType<typeof conferir>>();
   const ver = (evento: FormEvent) => {
@@ -51,14 +47,5 @@ function OutrasDatas({ de, ate, verDatas }: Pick<ReturnType<typeof usePeriodo>, 
       </div>
       <div><Button type="submit" variant="primary">Ver estas datas</Button></div>
     </form>
-  );
-}
-
-export function Periodo({ opcao, escolher, ...datas }: ReturnType<typeof usePeriodo>) {
-  return (
-    <>
-      <ChoiceField label="Período" options={OPCOES} value={opcao} onChange={escolher} />
-      {opcao === 'datas' && <OutrasDatas {...datas} />}
-    </>
   );
 }

@@ -16,11 +16,8 @@ const RELATORIO = {
   perdas: [{ produto_id: 41, nome: 'Bacon', unidade: 'kg', motivo: 'Veio errado', quantidade: 50 }, { produto_id: 40, nome: 'Pão', unidade: 'un', motivo: 'Mofou', quantidade: 3000 }, { produto_id: 40, nome: 'Pão', unidade: 'un', motivo: 'Veio errado', quantidade: 1000 }],
   cancelamentos: [{ dia: '2026-03-10', numero: 4, total_centavos: 1500, motivo: 'Desistiu', cancelado_por: 'Ana Souza' }, { dia: '2026-03-09', numero: 4, total_centavos: 2200, motivo: 'Veio errado', cancelado_por: 'Davi Reis' }],
 };
-const VAZIO: typeof RELATORIO = {
-  resumo: { vendido_centavos: 0, pedidos: 0, medio_centavos: 0, a_receber_centavos: 0, cancelado_centavos: 0, taxas_de_entrega_centavos: 0 }, recebido: { recebido_centavos: 0, devolvido_centavos: 0, ficou_centavos: 0 },
-  formas: RELATORIO.formas.map(({ forma }) => ({ forma, recebido_centavos: 0, devolvido_centavos: 0, ficou_centavos: 0 })), tipos: RELATORIO.tipos.map(({ tipo }) => ({ tipo, pedidos: 0, vendido_centavos: 0 })),
-  horas: [], produtos: [], adicionais: [], ganho: null, sem_custo: [], perdas: [], cancelamentos: [],
-};
+const zerar = <Linha extends object>(linha: Linha) => Object.fromEntries(Object.entries(linha).map(([campo, valor]) => [campo, typeof valor === 'number' ? 0 : valor])) as Linha;
+const VAZIO: typeof RELATORIO = { resumo: zerar(RELATORIO.resumo), recebido: zerar(RELATORIO.recebido), formas: RELATORIO.formas.map(zerar), tipos: RELATORIO.tipos.map(zerar), horas: [], produtos: [], adicionais: [], ganho: null, sem_custo: [], perdas: [], cancelamentos: [] };
 
 /** The report that the API gives for each period, by its address, and the periods that were asked, in order. */
 type Periodos = { pedidos: string[]; respostas: Record<string, Resposta | Promise<Resposta>> };
@@ -63,8 +60,7 @@ for (const width of [1366, 1024]) {
     await conferir([]);
     if (width === 1366) {
       // The picture has the whole report, and not only the part above the fold.
-      const [visto, inteiro] = await page.getByRole('main').locator('.overflow-y-auto').evaluate((el) => [el.clientHeight, el.scrollHeight]);
-      await page.setViewportSize({ width, height: 768 + inteiro! - visto! });
+      await page.setViewportSize({ width, height: await page.getByRole('main').locator('.overflow-y-auto').first().evaluate((el) => el.scrollHeight) });
       await page.screenshot({ path: '../docs/telas/relatorios.png', animations: 'disabled' });
       await page.setViewportSize({ width, height: 768 });
     }
@@ -230,7 +226,7 @@ test('quem não é o dono lê que a tela é dele, e nenhum número é pedido', a
     await abrirComSessao(page, '/relatorios', { ...SESSAO, perfil });
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Esta tela é do dono');
     await expect(page.getByRole('link', { name: 'Relatórios' })).toHaveCount(0);
+    await page.waitForLoadState('networkidle');
   }
-  await page.waitForLoadState('networkidle');
   expect(periodos.pedidos).toEqual([]);
 });

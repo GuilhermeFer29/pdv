@@ -11,6 +11,7 @@ O x-bacon custa R$ 22,00 e o bacon extra, R$ 5,00; o refrigerante, R$ 7,00; o su
 """
 from datetime import UTC, datetime
 from types import SimpleNamespace
+from uuid import uuid4
 
 import pytest
 
@@ -86,6 +87,9 @@ async def tres_dias(client, dono, acertar_relogio) -> dict[str, dict]:
     acertar_relogio(10, "20:00")
     errado = await vender_itens(client, dono, 2200, (xbacon, 1))
     await pagar(client, dono, errado, ("dinheiro", 2200))
+    # Nem o passo de quem marcou pronto nem a sangria são do relatório.
+    outros = [await enviar(client, atendente, f"pedidos/{errado}/pronto"), await enviar(client, atendente, "caixa/movimentos", identificador=str(uuid4()), tipo="sangria", valor_centavos=100, motivo="Banco")]
+    assert [resposta.status_code for resposta in outros] == [200, 201]
     acertar_relogio(10, "20:30")
     assert (await cancelar(client, atendente, await vender_itens(client, dono, 1500, (suco, 1), **na_casa, taxa_de_entrega_centavos=500))).status_code == 200
     acertar_relogio(10, "23:59")
@@ -164,6 +168,8 @@ async def test_dia_sem_nada_vem_zerado_e_faz_as_mesmas_consultas_de_um_periodo_c
         "horas": [], "produtos": [], "adicionais": [], "ganho": None, "sem_custo": [], "perdas": [], "cancelamentos": [],
     }
     assert len(comandos) == 2 * do_vazio
+    # Com poucas linhas o banco já as devolve em ordem: aqui se vê que ela foi pedida.
+    assert [sum(comando.endswith(ordem) for comando in comandos) for ordem in ("ORDER BY hora", "DESC, adicional_nome")] == [2, 2]
 
 
 async def test_o_custo_e_o_do_instante_da_venda_e_o_produto_vale_uma_linha_com_o_ultimo_nome(client, dono, acertar_relogio):
@@ -190,19 +196,18 @@ async def test_o_custo_e_o_do_instante_da_venda_e_o_produto_vale_uma_linha_com_o
 
 async def test_o_maior_pedido_cabe_na_conta_e_o_valor_medio_vai_para_o_centavo_mais_perto(client, dono, acertar_relogio):
     acertar_relogio(9, "12:00")
-    maior, extra = 99_999_999, {"nome": "Ouro", "preco_centavos": 99_999_999, "ingrediente_id": None, "quantidade": None}
-    caro, troco = [(await gravar(client, dono, "produtos", preco_centavos=preco, custo_centavos=preco, adicionais=[extra])).json() for preco in (maior, 1)]
-    com_ouro = {"adicionais": ["Ouro"]}
-    await vender_itens(client, dono, 199_799_998_002, (caro, 999, com_ouro))
+    maior, extras = 99_999_999, [{"nome": nome, "preco_centavos": preco, "ingrediente_id": None, "quantidade": None} for nome, preco in (("Ouro", 99_999_999), ("Bala", 0), ("Alho", 0))]
+    caro, troco = [(await gravar(client, dono, "produtos", preco_centavos=preco, custo_centavos=preco, adicionais=extras)).json() for preco in (maior, 1)]
+    await vender_itens(client, dono, 199_799_998_002, (caro, 999, {"adicionais": ["Ouro"]}))
     await vender_itens(client, dono, 1, (troco, 1))
     # O mesmo adicional em dois produtos é uma linha só.
-    await vender_itens(client, dono, 100_000_000, (troco, 1, com_ouro))
+    await vender_itens(client, dono, 100_000_000, (troco, 1, {"adicionais": ["Bala", "Ouro", "Alho"]}))
 
     visto = await relatorio(client, dono, "2026-03-09")
 
     # A média é 66.633.332.667,67.
     assert tuple(visto["resumo"].values())[:3] == (199_899_998_003, 3, 66_633_332_668)
-    assert visto["adicionais"] == [saiu("Ouro", 1000, 99_999_999_000)] and [linha["vendido_centavos"] for linha in visto["produtos"]] == [99_899_999_001, 2]
+    assert visto["adicionais"] == [saiu("Ouro", 1000, 99_999_999_000), saiu("Alho", 1, 0), saiu("Bala", 1, 0)] and [linha["vendido_centavos"] for linha in visto["produtos"]] == [99_899_999_001, 2]
     assert visto["ganho"] == {"vendido_centavos": 199_899_998_003, "custo_centavos": 99_899_999_003, "ganho_centavos": 99_999_999_000}
 
 
