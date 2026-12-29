@@ -2,7 +2,6 @@ import { useEffect, useEffectEvent } from 'react';
 
 const RAPIDO = 50; // milliseconds from one key to the next: a reader takes about 10, and no person types that fast
 const MENOR_CODIGO = 4; // the limit of the API
-
 /** Before the first digit: the field that has the focus, if it is one, and what is in it. */
 const comecar = (alvo: EventTarget | null) => {
   const campo = alvo instanceof HTMLInputElement && alvo.type === 'text' ? alvo : null;

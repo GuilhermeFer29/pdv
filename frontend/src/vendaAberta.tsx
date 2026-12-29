@@ -24,5 +24,4 @@ export function ProvedorDeVenda({ children }: { children: ReactNode }) {
   };
   return <Contexto value={valor}>{children}</Contexto>;
 }
-
 export const useVenda = () => useContext(Contexto)!; // App puts every screen inside the provider

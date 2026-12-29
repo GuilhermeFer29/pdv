@@ -6,8 +6,7 @@ export const CHAVE_DA_SESSAO = 'pdv-sessao';
 export const SESSAO_TERMINOU = 'pdv-sessao-terminou';
 
 export class ErroDaApi extends Error {
-  /** `dados` is what the API answered besides the sentence, such as the right total. */
-  constructor(message: string, readonly status: number, readonly dados?: unknown) {
+  constructor(message: string, readonly status: number, readonly dados?: unknown) { // `dados` is the whole answer, such as the right total
     super(message);
   }
 }

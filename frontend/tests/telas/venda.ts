@@ -11,7 +11,7 @@ export const produto = (id: number, nome: string, categoria_id: number | null, p
 const lanche = (id: number, nome: string, preco: number) => produto(id, nome, 1, preco, { remocoes: ['sem cebola', 'sem tomate'], adicionais: [{ nome: 'Bacon extra', preco_centavos: 500, ingrediente_id: null, quantidade: null }] });
 /** What the picture of the design shows, and what the sale has to leave out: an ingredient, a product that was turned off and a category with nothing to sell. */
 export const PRODUTOS = [
-  lanche(3, 'X-bacon', 2200), lanche(4, 'X-salada', 1900), lanche(5, 'X-tudo', 2800), lanche(6, 'X-frango com catupiry', 2400), produto(11, 'Batata frita média', 1, 1800),
+  lanche(4, 'X-salada', 1900), lanche(3, 'X-bacon', 2200), lanche(5, 'X-tudo', 2800), lanche(6, 'X-frango com catupiry', 2400), produto(11, 'Batata frita média', 1, 1800),
   produto(7, 'Refrigerante lata', 2, 700, { codigo_de_barras: '2000000000015', disponivel: 5, estoque_minimo: 2000 }), produto(8, 'Suco de laranja 400 ml', 2, 1100, { codigo_de_barras: '2000000000046', disponivel: 0, situacao: 'esgotado' }),
   produto(9, 'Água sem gás', 2, 400, { disponivel: 3, situacao: 'acabando', estoque_minimo: 6000 }), produto(12, 'Açaí na tigela', null, 1600), produto(13, 'Hambúrguer simples', 1, 1500),
   produto(40, 'Pão', 2, 0, { vendavel: false }), produto(41, 'Cerveja antiga', 2, 800, { ativo: false, codigo_de_barras: '2000000000099' }),

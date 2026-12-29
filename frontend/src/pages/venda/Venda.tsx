@@ -15,7 +15,7 @@ import { formatarDinheiro } from '../../formato';
 import { useLeitor } from '../../leitor';
 import { contarVenda } from '../../pagamento';
 import { useRepetir } from '../../repetir';
-import { adicionar, escolherProdutos, estaAVenda, juntarIguais, lerRegistrado, listarAbas, montarPedido, porQueNaoRecebe, somar, verEstoque, type Linha, type Venda as Pedido } from '../../venda';
+import { adicionar, escolherProdutos, estaAVenda, juntarIguais, lerRegistrado, listarAbas, montarPedido, porQueNaoRecebe, somar, verEstoque, type Linha, type Venda as VendaAberta } from '../../venda';
 import { useVenda } from '../../vendaAberta';
 import { JanelaDePagamento } from '../pagamento/JanelaDePagamento';
 import { BarraDaFila } from './BarraDaFila';
@@ -58,10 +58,9 @@ export function Venda() {
   /** The last thing said takes the place of the one before, unless something is still on its way. */
   const dizer = (message: string | null) => { if (!depois.enviando) depois.limpar(); mexerNaTela({ aviso: message === null ? null : { tone: 'warning', message } }); };
   /** Every change in the order goes through here. What was already sent does not change: the API would not recognize it, or would register another. */
-  const mexer = (como: (antes: Pedido) => Partial<Pedido>) => { dizer(parado); if (!parado) mudar(como); };
+  const mexer = (como: (antes: VendaAberta) => Partial<VendaAberta>) => { dizer(parado); if (!parado) mudar(como); };
   const mudarLinha = (parte: Partial<Linha>) => mexer((antes) => ({ linhas: antes.linhas.map((cada) => (cada.id === janela ? { ...cada, ...parte } : cada)) }));
   const fecharLinha = () => { if (linha) { setJanela(null); mudar((antes) => ({ linhas: juntarIguais(antes.linhas) })); } };
-
   const tocar = (produto: Produto) => {
     if (estoque?.(produto).resta !== 0) return mexer((antes) => ({ linhas: adicionar(antes.linhas, produto) }));
     const noPedido = linhas.some((cada) => cada.produto.id === produto.id);
@@ -102,7 +101,6 @@ export function Venda() {
     terminar(pedido.pagamentos.length ? contarVenda(pedido) : `Pedido ${pedido.numero} enviado para a cozinha. Falta receber ${formatarDinheiro(pedido.total_centavos)}.`);
   }, 'Não sabemos se o pedido entrou.');
   const abrirPagamento = () => { if (!motivo && !depois.enviando) { dizer(null); setJanela('pagamento'); } };
-
   const aoTeclar = useEffectEvent((tecla: KeyboardEvent) => {
     const campo = CAMPOS[tecla.key];
     if (janela !== null || (!campo && tecla.key !== 'F9')) return;
@@ -113,7 +111,6 @@ export function Venda() {
     alvo?.select();
   });
   useEffect(() => { window.addEventListener('keydown', aoTeclar); return () => window.removeEventListener('keydown', aoTeclar); }, []);
-
   const frase = depois.duvida ?? depois.recusa ?? aviso?.message ?? null;
   return (
     <div className="relative grid h-full grid-cols-1 grid-rows-[minmax(0,1fr)_auto_auto_auto] lg:grid-cols-[minmax(0,1fr)_320px] xl:grid-cols-[minmax(0,1fr)_var(--spacing-order-panel)]">

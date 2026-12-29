@@ -17,7 +17,6 @@ export const paraQuem = ({ nome, mesa, tipo }: Pick<Pedido, 'nome' | 'mesa' | 't
 const [MAIS_LINHAS, MAIS_UNIDADES] = [50, 999]; // the limits of the API
 const UMA_UNIDADE = 1000; // the stock is in thousandths
 const SEM_CATEGORIA = { id: 0, nome: 'Sem categoria' };
-
 const lerEscolhas = ({ produto, remocoes, adicionais, observacao }: Linha) => JSON.stringify([produto.id, remocoes, adicionais, observacao.trim()]);
 export const juntarIguais = (linhas: readonly Linha[]) => linhas.reduce<Linha[]>((juntas, linha) => {
   const igual = juntas.find((outra) => lerEscolhas(outra) === lerEscolhas(linha));
@@ -30,9 +29,8 @@ export const valorDaLinha = (linha: Linha) => escolhidos(linha).reduce((soma, { 
 export const somar = (linhas: readonly Linha[]) => linhas.reduce((soma, linha) => soma + valorDaLinha(linha), 0);
 export const escreverEscolhas = ({ remocoes, adicionais, observacao }: Linha) => [...remocoes, ...adicionais.map((nome) => `mais ${nome.toLowerCase()}`), observacao.trim()].filter(Boolean).join(', ');
 
-type Gasto = { ingrediente_id: number | null; quantidade: number | null };
 /** What one unit takes from the stock: a product made of others has no shelf of its own. */
-const gastoDe = ({ id, tipo, receita }: Produto): Gasto[] => (tipo === 'composto' ? receita : [{ ingrediente_id: id, quantidade: UMA_UNIDADE }]);
+const gastoDe = ({ id, tipo, receita }: Produto): { ingrediente_id: number | null; quantidade: number | null }[] => (tipo === 'composto' ? receita : [{ ingrediente_id: id, quantidade: UMA_UNIDADE }]);
 
 /**
  * How many units of a product can still be sold after what is in the order, and its badge. `resta` is `null` when nothing limits it.
@@ -78,7 +76,6 @@ export function porQueNaoRecebe({ tipo, nome, linhas }: Venda): string | null {
 }
 /** An order that is paid later needs someone to be called: at the counter, a name or a table. */
 export const aceitaDepois = ({ tipo, nome, mesa }: Venda) => tipo !== 'balcao' || Boolean(nome.trim() || mesa.trim());
-
 export const montarPedido = ({ identificador, tipo, nome, mesa, linhas }: Venda): DadosDoPedido => ({
   identificador, tipo, nome, mesa: tipo === 'balcao' ? mesa : null, total_centavos: somar(linhas),
   itens: linhas.map(({ produto, unidades, remocoes, adicionais, observacao }) => ({ produto_id: produto.id, unidades, remocoes, adicionais, observacao })),
