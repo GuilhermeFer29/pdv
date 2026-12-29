@@ -1,7 +1,7 @@
 import { expect, test as base, type Page, type Request } from '@playwright/test';
 import { abrirTela } from './regras';
 
-export const EU = { nome: 'Ana Souza', perfil: 'atendente', loja: 'Lanchonete da Praça' };
+export const EU = { nome: 'Ana Souza', perfil: 'cozinha', loja: 'Lanchonete da Praça' }; // the kitchen has no screen yet, so it stays at the address of the site itself
 export const SESSAO = { ...EU, token: 'cabeca.corpo-de_teste.assinatura' };
 export const DONO = { ...SESSAO, nome: 'Davi Reis', perfil: 'dono' };
 export const [EMAIL, SENHA] = ['ana@lanchonete.com.br', 'segredo-da-ana'];

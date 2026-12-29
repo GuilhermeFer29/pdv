@@ -46,3 +46,18 @@ export function lerQuantidade(texto: string): number | null {
   if (COM_MILHAR.test(digitado) && !digitado.includes(',')) return null;
   return lerDecimal(semMilhar(digitado), 3);
 }
+
+// What may come between the digits: spaces, brackets, dot, slash, plus, dashes and the invisible marks of a number copied from WhatsApp. It is the rule of the API.
+const PONTUACAO_DO_TELEFONE = /[\s().+/\-\u2010-\u2015\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
+// 55 is also an area code: it is the country only when a whole phone comes after it.
+const TELEFONE_COM_PAIS = /^(55)?([1-9]{2}(?:9\d{8}|[2-8]\d{7}))$/;
+
+/** Reads a phone with its area code, typed or pasted from WhatsApp ("+55 43 99999-0000"), into its digits. Returns null when it is not a phone of Brazil. */
+export function lerTelefone(texto: string): string | null {
+  const [, pais, telefone = null] = TELEFONE_COM_PAIS.exec(texto.replace(PONTUACAO_DO_TELEFONE, '')) ?? [];
+  // After "+" comes the country. Without the 55, a forgotten digit would make a phone of another area code.
+  return texto.includes('+') && !pais ? null : telefone;
+}
+
+/** "43999990000" the way it is read: "(43) 99999-0000". */
+export const formatarTelefone = (algarismos: string): string => algarismos.replace(/^(\d{2})(\d{4,5})(\d{4})$/, '($1) $2-$3');
