@@ -1,10 +1,9 @@
-import { useState } from 'react';
 import type { Perfil } from '../../api/acesso';
 import type { Loja, NovaPessoa } from '../../api/loja';
 import { ligar, type Campos, type Erros } from '../../cadastro';
-import { Button } from '../../components/Button';
 import { ChoiceField } from '../../components/ChoiceField';
 import { TextField } from '../../components/TextField';
+import { conferirTamanho, SenhaEscolhida } from './CamposDaSenha';
 
 /** Each profile in words, and what it can do. */
 export const PERFIS: Record<Perfil, { nome: string; faz: string }> = {
@@ -13,7 +12,7 @@ export const PERFIS: Record<Perfil, { nome: string; faz: string }> = {
   cozinha: { nome: 'Cozinha', faz: 'vê os pedidos e avisa quando ficam prontos.' },
 };
 const ESCOLHAS = (Object.keys(PERFIS) as Perfil[]).map((value) => ({ value, label: PERFIS[value].nome }));
-const [MAIS_MINUTOS, MENOR_NOME, MENOR_SENHA] = [240, 2, 8]; // the limits of the API
+const [MAIS_MINUTOS, MENOR_NOME] = [240, 2]; // the limits of the API
 // The API has the last word about an e-mail: this one catches what was left half typed.
 const EMAIL = /^[\w%+-]+(\.[\w%+-]+)*@[\w-]+(\.[\w-]+)+$/;
 
@@ -49,25 +48,19 @@ export function conferirPessoa({ nome, email, perfil, senha }: FichaDePessoa) {
     nome: dados.nome.length < MENOR_NOME ? `Digite o nome, com pelo menos ${MENOR_NOME} letras.` : undefined,
     email: EMAIL.test(dados.email) ? undefined : 'Digite o e-mail inteiro, como ana@lanchonete.com.br.',
     perfil: perfil ? undefined : 'Escolha o perfil.',
-    senha: senha.length < MENOR_SENHA ? `A senha precisa de pelo menos ${MENOR_SENHA} letras ou números.` : undefined,
+    senha: conferirTamanho(senha),
   };
   return { erros, dados };
 }
 
 export function CamposDaPessoa(campos: Campos<FichaDePessoa>) {
-  const [visivel, setVisivel] = useState(false);
   return (
     <>
       <TextField label="Nome" maxLength={120} {...ligar(campos, 'nome')} />
       <TextField label="E-mail" inputMode="email" spellCheck={false} maxLength={254} {...ligar(campos, 'email')} />
       <ChoiceField label="Perfil" options={ESCOLHAS} value={campos.valores.perfil} onChange={(perfil) => campos.mudar({ perfil })} error={campos.erros.perfil} />
       <ul className="grid gap-sm text-text-muted">{ESCOLHAS.map(({ value, label }) => <li key={value}>{label}: {PERFIS[value].faz}</li>)}</ul>
-      <div className="grid gap-sm">
-        {/* "new-password" keeps the browser from filling the password of the owner here. */}
-        <TextField label="Senha inicial" maxLength={128} {...ligar(campos, 'senha')} type={visivel ? 'text' : 'password'} autoComplete="new-password" />
-        <div><Button onClick={() => setVisivel(!visivel)}>{visivel ? 'Esconder senha' : 'Mostrar senha'}</Button></div>
-        <p className="text-text-muted">Anote a senha para passar à pessoa. Ainda não dá para trocar depois.</p>
-      </div>
+      <SenhaEscolhida label="Senha inicial" {...campos}>Anote a senha para passar à pessoa. Se ela esquecer, crie outra aqui na tela da loja.</SenhaEscolhida>
     </>
   );
 }

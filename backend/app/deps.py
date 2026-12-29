@@ -22,7 +22,7 @@ class Contexto:
     loja_id: int
 
 
-def _sem_sessao(detalhe: str) -> HTTPException:
+def sem_sessao(detalhe: str = "Sessão inválida ou vencida") -> HTTPException:
     return HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=detalhe, headers={"WWW-Authenticate": "Bearer"})
 
 
@@ -31,14 +31,14 @@ async def get_contexto(
     session: AsyncSession = Depends(get_session),
 ) -> Contexto:
     if credenciais is None:
-        raise _sem_sessao("Entre no sistema para continuar")
+        raise sem_sessao("Entre no sistema para continuar")
     try:
-        usuario_id = decode_access_token(credenciais.credentials)
+        usuario_id, versao = decode_access_token(credenciais.credentials)
     except TokenError:
-        raise _sem_sessao("Sessão inválida ou vencida") from None
+        raise sem_sessao() from None
     usuario = await session.get(User, usuario_id)
-    if usuario is None or not usuario.ativo:
-        raise _sem_sessao("Sessão inválida ou vencida")
+    if usuario is None or not usuario.ativo or usuario.versao_da_sessao != versao:
+        raise sem_sessao()
     # A loja vem sempre do cadastro do usuário, nunca de um campo enviado pelo navegador.
     return Contexto(usuario=usuario, loja_id=usuario.loja_id)
 

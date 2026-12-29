@@ -10,7 +10,7 @@ type Desvio = Resposta | Promise<Resposta | undefined> | 'gravou e caiu' | undef
 /** A list of the API with a memory of its own. `ver` answers a search. `desvios` changes the next answers, by method and search, such as "GET ?busca=ana" or only "GET": a refusal, a lost connection (null) or a record that is saved and whose answer is lost. */
 export async function simularLista(context: BrowserContext, lista: string, itens: Item[], ver = (todos: Item[], _busca: string) => todos) {
   const cadastro = { itens, enviados: [] as [string, unknown][], buscas: [] as string[], desvios: {} as Record<string, Desvio> };
-  await context.route((url) => new RegExp(`^/api/${lista}(/\\d+(/desativar)?)?$`).test(url.pathname), async (rota) => {
+  await context.route((url) => new RegExp(`^/api/${lista}(/\\d+(/(desativar|reativar|senha))?)?$`).test(url.pathname), async (rota) => {
     const [metodo, url, corpo] = [rota.request().method(), new URL(rota.request().url()), rota.request().postDataJSON() as object | null];
     const [resto, busca] = [url.pathname.slice(`/api/${lista}`.length), url.searchParams.get('busca') ?? ''];
     if (metodo === 'GET') cadastro.buscas.push(busca);
@@ -20,7 +20,7 @@ export async function simularLista(context: BrowserContext, lista: string, itens
     if (resposta !== undefined) return resposta ? rota.fulfill(resposta) : rota.abort();
     if (metodo === 'GET') return rota.fulfill({ json: ver(cadastro.itens, busca) });
     const antes = cadastro.itens.find(({ id }) => id === parseInt(resto.slice(1), 10));
-    const salvo = { ativo: true, ...antes, ...corpo, ...(resto.endsWith('/desativar') && { ativo: false }), id: antes?.id ?? 100 + cadastro.enviados.length } as Item;
+    const salvo = { ativo: true, ...antes, ...corpo, ...(/ativar$/.test(resto) && { ativo: resto.endsWith('/reativar') }), id: antes?.id ?? 100 + cadastro.enviados.length } as Item;
     cadastro.itens = antes ? cadastro.itens.map((item) => (item === antes ? salvo : item)) : [salvo, ...cadastro.itens];
     return desvio === 'gravou e caiu' ? rota.abort() : rota.fulfill({ json: salvo });
   });

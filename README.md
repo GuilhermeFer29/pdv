@@ -17,10 +17,20 @@ cp -n backend/.env.example backend/.env    # só na primeira vez: preencha o JWT
 O site abre em http://localhost:5173 e a API responde em http://127.0.0.1:8000/api/saude. Para ter com o que entrar, crie a loja de exemplo, a "Lanchonete Modelo", com produtos, estoque, clientes e três usuários:
 
 ```bash
-(cd backend && read -rsp "Escolha uma senha de 8 letras ou mais: " SENHA_INICIAL && echo && export SENHA_INICIAL && uv run python -m scripts.semear)
+(cd backend && IFS= read -rsp "Escolha uma senha de 8 letras ou mais: " SENHA_INICIAL && echo && export SENHA_INICIAL && uv run python -m scripts.semear)
 ```
 
-A senha não aparece na tela nem fica em arquivo. No fim, o comando diz os três e-mails de entrada: dono, atendente e cozinha. Rodar de novo não muda nada, e ele se recusa se o banco já tiver outra loja: não é para banco de verdade.
+Assim a senha não aparece na tela nem fica em arquivo. Se preferir, escreva a `SENHA_INICIAL` no `backend/.env` e rode só `(cd backend && uv run python -m scripts.semear)`; depois apague a linha, porque nada mais a usa. Se ela estiver nos dois lugares, vale a do terminal. No fim, o comando diz os três e-mails de entrada: dono, atendente e cozinha. Rodar de novo não muda nada, e ele se recusa se o banco já tiver outra loja: não é para banco de verdade.
+
+## Esqueceu a senha
+
+O dono cria uma senha nova para qualquer pessoa da loja na tela "Loja", e lá também troca a dele. Se quem esqueceu foi o dono, rode no computador em que o sistema está instalado:
+
+```bash
+(cd backend && uv run python -m scripts.nova_senha)
+```
+
+O comando pergunta o e-mail e a senha nova, que não aparece na tela, e diz se deu certo. Quem estava dentro com a antiga precisa entrar de novo.
 
 ## Mudar uma tabela
 

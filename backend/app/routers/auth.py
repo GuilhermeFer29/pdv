@@ -2,9 +2,9 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.database import get_session
-from app.deps import Contexto, get_contexto
-from app.schemas.auth import Entrar, Eu, Sessao
-from app.services.auth import abrir_sessao, descrever
+from app.deps import Contexto, exigir_dono, get_contexto
+from app.schemas.auth import Entrar, Eu, Sessao, TrocarSenha
+from app.services.auth import abrir_sessao, descrever, trocar_a_propria_senha
 
 router = APIRouter(tags=["acesso"])
 
@@ -21,3 +21,8 @@ async def entrar(dados: Entrar, session: AsyncSession = Depends(get_session)) ->
 @router.get("/eu", response_model=Eu)
 async def ver_quem_entrou(contexto: Contexto = Depends(get_contexto), session: AsyncSession = Depends(get_session)) -> Eu:
     return await descrever(session, contexto.usuario)
+
+
+@router.put("/eu/senha", response_model=Sessao)
+async def trocar_a_senha(dados: TrocarSenha, contexto: Contexto = Depends(exigir_dono), session: AsyncSession = Depends(get_session)) -> Sessao:
+    return await trocar_a_propria_senha(session, contexto, dados)

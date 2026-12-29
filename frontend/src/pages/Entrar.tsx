@@ -73,6 +73,7 @@ export function Entrar() {
             {/* Not `disabled`: that would take the focus from whoever uses the keyboard. */}
             <Button type="submit" variant="primary" aria-disabled={enviando}>{enviando ? 'Entrando…' : 'Entrar'}</Button>
           </form>
+          <p className="mt-lg text-text-muted">Esqueceu a senha? Peça uma nova ao dono da loja.</p>
         </Card>
       </div>
     </main>

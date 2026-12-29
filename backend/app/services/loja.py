@@ -10,6 +10,10 @@ from app.deps import Contexto, buscar_da_loja, da_loja
 from app.models import Store, User
 from app.schemas.loja import LojaDados, UsuarioCriar
 from app.security import hash_password
+from app.services.auth import gravar_senha
+from app.services.caixa import segurar
+
+NAO_ACHOU = "Usuário não encontrado"
 
 
 def _email_repetido() -> HTTPException:
@@ -54,10 +58,30 @@ async def criar_usuario(session: AsyncSession, loja_id: int, dados: UsuarioCriar
     return usuario
 
 
+async def criar_senha(session: AsyncSession, contexto: Contexto, usuario_id: int, senha: str) -> User:
+    if usuario_id == contexto.usuario.id:
+        # Senão, quem achasse o computador do dono aberto tomaria o acesso dele.
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Para trocar a sua própria senha, envie também a atual")
+    usuario = await buscar_da_loja(session, User, usuario_id, contexto.loja_id, NAO_ACHOU)
+    await gravar_senha(session, User.id == usuario.id, senha)
+    return usuario
+
+
+async def _mudar_acesso(session: AsyncSession, contexto: Contexto, usuario_id: int, ativo: bool) -> User:
+    usuario = await segurar(session, User, usuario_id, contexto.loja_id, NAO_ACHOU)
+    # Quem já está assim fica como está, com a sessão que tiver.
+    if usuario.ativo is not ativo:
+        usuario.ativo = ativo
+        usuario.versao_da_sessao += 1
+    await session.commit()
+    return usuario
+
+
 async def desativar_usuario(session: AsyncSession, contexto: Contexto, usuario_id: int) -> User:
     if usuario_id == contexto.usuario.id:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Você não pode desativar o seu próprio acesso")
-    usuario = await buscar_da_loja(session, User, usuario_id, contexto.loja_id, "Usuário não encontrado")
-    usuario.ativo = False
-    await session.commit()
-    return usuario
+    return await _mudar_acesso(session, contexto, usuario_id, ativo=False)
+
+
+async def reativar_usuario(session: AsyncSession, contexto: Contexto, usuario_id: int) -> User:
+    return await _mudar_acesso(session, contexto, usuario_id, ativo=True)

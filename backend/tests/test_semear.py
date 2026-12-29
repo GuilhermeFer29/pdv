@@ -19,10 +19,10 @@ EMAILS = {perfil: f"{perfil.value}@lanchonete.example" for perfil in Perfil}
 SENHA = secrets.token_urlsafe(12)
 
 
-def semear(senha: str | None = SENHA) -> subprocess.CompletedProcess[str]:
-    """Roda o comando com a senha na variável, ou sem a variável, e confere que a senha não apareceu na tela, nem quando ele falha."""
-    ambiente = {nome: valor for nome, valor in os.environ.items() if nome != "SENHA_INICIAL"} | ({} if senha is None else {"SENHA_INICIAL": senha})
-    rodada = subprocess.run([sys.executable, "-m", "scripts.semear"], cwd=BACKEND, env=ambiente, capture_output=True, text=True)
+def semear(senha: str | None = SENHA, pasta: Path = BACKEND) -> subprocess.CompletedProcess[str]:
+    """Roda o comando com a senha na variável, ou sem a variável, e confere que a senha não apareceu na tela, nem quando ele falha. O `.env` lido é o da `pasta`."""
+    ambiente = {nome: valor for nome, valor in os.environ.items() if nome != "SENHA_INICIAL"} | ({} if senha is None else {"SENHA_INICIAL": senha}) | {"PYTHONPATH": str(BACKEND)}
+    rodada = subprocess.run([sys.executable, "-m", "scripts.semear"], cwd=pasta, env=ambiente, capture_output=True, text=True)
     assert not senha or senha not in rodada.stdout + rodada.stderr
     return rodada
 
@@ -115,8 +115,9 @@ async def test_tudo_o_que_o_comando_grava_a_tela_tambem_aceitaria(client):
 
 
 @pytest.mark.parametrize("senha", [None, "", "1234567", "x" * 129])
-async def test_sem_a_senha_ou_com_senha_fora_da_regra_nada_e_gravado_e_o_comando_diz_o_que_falta(client, senha):
-    rodada = semear(senha)
+async def test_sem_a_senha_ou_com_senha_fora_da_regra_nada_e_gravado_e_o_comando_diz_o_que_falta(client, tmp_path, senha):
+    # Numa pasta vazia: o `.env` de quem roda os testes pode ter a senha.
+    rodada = semear(senha, tmp_path)
 
     assert rodada.returncode != 0 and "SENHA_INICIAL" in rodada.stderr and "8" in rodada.stderr
     # Uma frase para quem digitou, e não um erro de programa.

@@ -34,6 +34,8 @@ class User(SQLModel, table=True):
     senha_hash: str
     perfil: Perfil = Field(default=Perfil.ATENDENTE)
     ativo: bool = Field(default=True)
+    # Vai escrita na sessão, que só vale enquanto for a mesma daqui. Sobe quando a senha troca e quando o acesso é desativado ou reativado.
+    versao_da_sessao: int = Field(default=0)
 
 
 class RefusedLogin(SQLModel, table=True):

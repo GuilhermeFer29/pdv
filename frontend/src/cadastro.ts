@@ -38,16 +38,17 @@ export type Campos<Valores> = { valores: Valores; erros: Erros<Valores>; mudar: 
 export const ligar = <Valores>({ valores, erros, mudar }: Campos<Valores>, campo: keyof Valores & string) => ({
   value: String(valores[campo]), error: erros[campo], autoComplete: 'off', onChange: (evento: { target: { value: string } }) => mudar({ [campo]: evento.target.value } as Partial<Valores>),
 });
-/** `conferir` says what is wrong in each field and what goes to the API, which only counts when nothing is wrong. `lista` is what the screen shows, and `listar` asks the API for it: it receives what was sent when the answer was lost, and what goes now. `contar` writes the notice of what was saved. `unico` is the field that two records never share: when the API refuses it (409), the sentence goes below it. */
+/** `conferir` says what is wrong in each field and what goes to the API, which only counts when nothing is wrong. `lista` is what the screen shows, and `listar` asks the API for it: it receives what was sent when the answer was lost, and what goes now. `contar` writes the notice of what was saved. `unico` is the field that two records never share: when the API refuses it (409), the sentence goes below it. `acharCampo` says which field any other refusal is about, if it is about one. */
 type Regras<Valores, Dados> = {
   conferir: (valores: Valores) => { erros: Erros<Valores>; dados: Dados };
   salvar: (dados: Dados, id: number | null) => Promise<unknown>;
   lista: Registros;
   listar: (enviados: Dados, agora: Dados) => Promise<Registros>;
-  contar: (nome: string, novo: boolean) => string;
+  contar: (nome: string, novo: boolean, dados: Dados) => string;
   unico?: keyof Valores & keyof Dados;
+  acharCampo?: (frase: string, valores: Valores) => keyof Valores | undefined;
 };
-type Estado<Valores> = { inicio: Valores | null; valores: Valores | null; tentativas: number; enviando: boolean; erro: string | null; repetido: Valores | null };
+type Estado<Valores> = { inicio: Valores | null; valores: Valores | null; tentativas: number; enviando: boolean; erro: string | null; repetido: { campo: keyof Valores; valor: unknown } | null };
 const FECHADA = { inicio: null, valores: null, tentativas: 0, enviando: false, erro: null, repetido: null };
 
 /**
@@ -55,13 +56,13 @@ const FECHADA = { inicio: null, valores: null, tentativas: 0, enviando: false, e
  * After saving, it stays as it is, sending, until the new list arrives or fails.
  * When the answer is lost, nobody knows whether it was saved. So before creating it again it looks for a record with that name that was not on the screen: if there is one, it is changed, and nothing is registered twice.
  */
-export function useFicha<Valores extends { id: number | null }, Dados extends { nome: string }>({ atualizar, recarregar, avisar }: Pick<ReturnType<typeof useCadastro>, 'atualizar' | 'recarregar' | 'avisar'>, { conferir, salvar, lista, listar, contar, unico }: Regras<Valores, Dados>) {
+export function useFicha<Valores extends { id: number | null }, Dados extends { nome: string }>({ atualizar, recarregar, avisar }: Pick<ReturnType<typeof useCadastro>, 'atualizar' | 'recarregar' | 'avisar'>, { conferir, salvar, lista, listar, contar, unico, acharCampo }: Regras<Valores, Dados>) {
   const [{ inicio, valores, tentativas, enviando, erro, repetido }, setEstado] = useState<Estado<Valores>>(FECHADA);
   const juntar = (parte: Partial<Estado<Valores>>) => setEstado((antes) => ({ ...antes, ...parte }));
   const perdida = useRef<{ dados: Dados; id: number | null } | null>(null);
   const conferida = valores && conferir(valores);
-  // `repetido` is what was typed when the API refused it. The sentence leaves when the person changes that field.
-  const noCampo = unico && repetido && valores?.[unico] === repetido[unico] ? { [unico]: erro } : {};
+  // `repetido` is the field, and what was in it, when the API refused it. The sentence leaves when the person changes that field.
+  const noCampo = repetido && valores?.[repetido.campo] === repetido.valor ? { [repetido.campo]: erro } : {};
 
   const abrir = (iniciais: Valores) => {
     perdida.current = null;
@@ -71,6 +72,7 @@ export function useFicha<Valores extends { id: number | null }, Dados extends { 
   const fechar = () => {
     setEstado(FECHADA);
     if (perdida.current || repetido) recarregar();
+    perdida.current = null; // it may have a password
   };
   /** The number of the record that a lost answer may have left in the API. */
   const procurarPerdida = async () => {
@@ -89,14 +91,16 @@ export function useFicha<Valores extends { id: number | null }, Dados extends { 
     try {
       await salvar(dados, valores.id ?? (await procurarPerdida()));
       await atualizar();
+      perdida.current = null;
       setEstado(FECHADA);
-      avisar(contar(dados.nome, valores.id === null));
+      avisar(contar(dados.nome, valores.id === null, dados));
     } catch (causa) {
       const { status, message } = lerFalha(causa);
       const recusada = status >= 400 && status < 500;
       if (!recusada) perdida.current ??= { dados, id: valores.id };
       // One more attempt takes the focus to the field that the API refused.
-      if (unico && status === 409) juntar({ enviando: false, erro: message, repetido: valores, tentativas: tentativas + 2 });
+      const campo = status === 409 ? unico : recusada ? acharCampo?.(message, valores) : undefined;
+      if (campo) juntar({ enviando: false, erro: message, repetido: { campo, valor: valores[campo] }, tentativas: tentativas + 2 });
       else juntar({ enviando: false, erro: recusada ? message : `Não foi salvo. ${message}` });
     }
   };

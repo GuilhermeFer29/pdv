@@ -5,7 +5,8 @@ from email_validator import EmailNotValidError, validate_email
 from pydantic import AfterValidator, BaseModel, Field
 
 from app.models import Perfil
-from app.schemas.base import Aparado, Texto
+from app.schemas.auth import SenhaNova
+from app.schemas.base import Aparado
 
 
 def _conferir_email(valor: str) -> str:
@@ -37,7 +38,7 @@ class LojaSaida(BaseModel):
 class UsuarioCriar(BaseModel):
     nome: Aparado = Field(min_length=2, max_length=120)
     email: Email = Field(max_length=254)
-    senha: Texto = Field(min_length=8, max_length=128)
+    senha: SenhaNova
     perfil: Perfil
 
 

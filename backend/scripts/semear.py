@@ -1,9 +1,9 @@
-"""Cria a loja de exemplo num banco que ainda não tem loja. Uso, em `backend/`, com a senha dos três usuários na variável SENHA_INICIAL: uv run python -m scripts.semear"""
+"""Cria a loja de exemplo num banco que ainda não tem loja. Uso, em `backend/`, com a senha dos três usuários na variável SENHA_INICIAL, do terminal ou do `.env`: uv run python -m scripts.semear"""
 import asyncio
-import os
 from functools import partial
 
 from pydantic import ValidationError
+from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -35,12 +35,21 @@ class Recusa(Exception):
     """O comando não pode rodar assim. A frase vai para a tela."""
 
 
-def _conferir_usuarios(senha: str) -> list[UsuarioCriar]:
+class _Ambiente(BaseSettings):
+    """Só este comando lê a senha: a do terminal vale mais que a do `.env`. Ela não fica nas configurações da API."""
+
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    senha_inicial: str = ""
+
+
+def _conferir_usuarios() -> list[UsuarioCriar]:
     try:
+        senha = _Ambiente().senha_inicial
         return [UsuarioCriar(nome=f"{perfil.value.capitalize()} de exemplo", email=email, senha=senha, perfil=perfil) for perfil, email in EMAILS.items()]
     except ValidationError:
         # Frase fixa, e sem o erro original: ele repete a senha recusada.
-        raise Recusa("Falta uma senha de 8 a 128 letras na variável SENHA_INICIAL. Nada foi gravado.") from None
+        raise Recusa("Falta uma senha de 8 a 128 letras na variável SENHA_INICIAL, do terminal ou do backend/.env. Nada foi gravado.") from None
 
 
 async def _ja_existe(session: AsyncSession) -> bool:
@@ -116,9 +125,9 @@ async def semear(usuarios: list[UsuarioCriar]) -> str:
     return "A Lanchonete Modelo foi criada. Entre com a senha que você escolheu:"
 
 
-async def _rodar(senha: str) -> None:
+async def _rodar() -> None:
     try:
-        print(await semear(_conferir_usuarios(senha)))
+        print(await semear(_conferir_usuarios()))
     finally:
         await engine.dispose()
     for perfil, email in EMAILS.items():
@@ -127,6 +136,6 @@ async def _rodar(senha: str) -> None:
 
 if __name__ == "__main__":
     try:
-        asyncio.run(_rodar(os.environ.get("SENHA_INICIAL", "")))
+        asyncio.run(_rodar())
     except Recusa as recusa:
         raise SystemExit(str(recusa)) from None
