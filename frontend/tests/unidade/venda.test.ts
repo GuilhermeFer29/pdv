@@ -99,13 +99,11 @@ it('o que fica no navegador não tem nada do cadastro de clientes, e a venda vol
   expect(guardar({ tipo: 'balcao', cliente: null, mesa: '4' })).toMatchObject({ enviado: { nome: 'Rosa', mesa: '4' } });
 });
 
-it('acha entre os últimos pedidos do cliente a entrega que tinha entrado, e não uma igual de outro dia nem outra da mesma hora', () => {
-  const [antes, hora] = [Date.parse('2026-12-28T22:00:00Z'), '2026-12-28T22:00:30Z'];
-  const guardada = interromper(entrega({ quando: antes, linhas: [linha(LANCHE, 1, { ...ESCOLHAS, observacao: 'bem passado ' })] }));
-  const pedido = (id: number, mais = {}, item = {}) => ({ id, tipo: 'entrega', criado_em: hora, total_centavos: 3500, itens: [{ produto_id: 3, nome: 'Pão', unidades: 1, ...ESCOLHAS, adicionais: [{ nome: 'Bacon extra' }], ...item }], ...mais }) as unknown as PedidoDoCliente;
-  const outros = [pedido(1, { criado_em: '2026-12-28T21:50:00Z' }), pedido(2, { tipo: 'retirada' }), pedido(3, { total_centavos: 3400 }), pedido(4, {}, { remocoes: [] })];
-  expect(acharEnviado(outros, guardada)).toBeUndefined();
-  expect(acharEnviado([...outros, pedido(5, { criado_em: '2026-12-28T21:59:00Z' })], guardada)?.id).toBe(5); // the clock of the API is a little behind
+it('acha entre os últimos pedidos do cliente a entrega que tinha entrado: a mais nova igual a ela, e nenhuma diferente', () => {
+  const { enviado } = interromper(entrega({ linhas: [linha(LANCHE, 1, { ...ESCOLHAS, observacao: 'bem passado ' })] }));
+  const pedido = (id: number, mais = {}, item = {}) => ({ id, tipo: 'entrega', total_centavos: 3500, itens: [{ produto_id: 3, nome: 'Pão', unidades: 1, ...ESCOLHAS, adicionais: [{ nome: 'Bacon extra' }], ...item }], ...mais }) as unknown as PedidoDoCliente;
+  const outros = [pedido(1, { tipo: 'retirada' }), pedido(2, { total_centavos: 3400 }), pedido(3, {}, { remocoes: [] })];
+  expect([outros, [...outros, pedido(4), pedido(5)]].map((pedidos) => acharEnviado(pedidos, enviado)?.id)).toEqual([undefined, 4]);
 });
 
 it('diz por que não dá para receber, quando dá para receber depois e para quem é o pedido', () => {

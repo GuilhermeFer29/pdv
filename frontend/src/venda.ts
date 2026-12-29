@@ -140,8 +140,6 @@ export function retomar({ taxa, quando, envio, enviado }: Interrompida, cliente:
   const linhas = itens.flatMap(({ produto_id, ...item }, qual) => produtos.filter(({ id }) => id === produto_id).map((produto) => ({ ...item, id: qual + 1, produto })));
   return { venda: { ...venda, linhas, totalCerto: total_centavos }, faltas: [] };
 }
-const FOLGA = 120_000; // in milliseconds: the clock of this machine and the one of the API are not the same
-/** The delivery that was sent before the interruption, among the last orders of its client, if it entered. The address was not kept, so what tells it is the client, the items, the total and the time: a client who always asks for the same thing has other orders like it, and they are older. */
-export const acharEnviado = (pedidos: readonly PedidoDoCliente[], { quando, enviado }: Interrompida) => pedidos.find((pedido) =>
-  pedido.tipo === enviado.tipo && pedido.total_centavos === enviado.total_centavos && Date.parse(pedido.criado_em) >= quando - FOLGA
-  && JSON.stringify(lerItens(pedido).map(({ nome, ...item }) => item)) === JSON.stringify(enviado.itens.map((item) => ({ ...item, observacao: item.observacao.trim() }))));
+/** The delivery that is known to have entered, among the last orders of its client, the newest first: the address was not kept, so what tells it is all the rest. A client who always asks for the same thing has other orders like it, and they are older. */
+export const acharEnviado = (pedidos: readonly PedidoDoCliente[], { tipo, total_centavos, itens }: Interrompida['enviado']) => pedidos.find((pedido) => pedido.tipo === tipo && pedido.total_centavos === total_centavos
+  && JSON.stringify(lerItens(pedido).map(({ nome, ...item }) => item)) === JSON.stringify(itens.map((item) => ({ ...item, observacao: item.observacao.trim() }))));

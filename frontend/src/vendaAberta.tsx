@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useEffectEvent, useState, type ReactNode } from 'react';
 import { pagarPedido, type Parte, type Pedido } from './api/caixa';
 import { ErroDaApi, lerSessao } from './api/cliente';
-import { listarPedidosDoCliente, type Cliente } from './api/clientes';
+import { listarPedidosDoCliente, type Cliente, type Endereco } from './api/clientes';
 import { registrarPedido } from './api/pedidos';
 import { listarProdutos, type Produto } from './api/produtos';
 import { lerFalha } from './cadastro';
@@ -12,10 +12,16 @@ import { acharEnviado, alterar, calcularTotal, interromper, lerRegistrado, monta
 
 const RECUSAS = [404, 409, 422]; // the API looked at what was sent and did not keep it. After any other answer nobody knows
 const nova = (): Venda => ({ identificador: crypto.randomUUID(), tipo: 'balcao', nome: '', mesa: '', cliente: null, endereco: null, taxa: '', quando: Date.now(), linhas: [], envio: null });
-// The number of the order is in the API with other data. Only a delivery that came back from an interruption without its address can differ from what had entered.
-const JA_ENTROU = 'Esse identificador já é de outro pedido';
+const NAO_GUARDADO: Endereco = { logradouro: 'Não guardado', numero: '-', bairro: '-', complemento: '', referencia: '' };
+const JA_ENTROU = 'Esse identificador já é de outro pedido'; // the number is in the API, with other data
 const TINHA_ENTRADO: Aviso = { tone: 'warning', message: 'Este pedido já tinha entrado antes da interrupção, com os dados daquela hora. Nada foi criado nem cobrado agora. Confira na fila e receba no Caixa.' };
 const NAO_ENTROU = 'O pedido enviado antes da interrupção não entrou. O endereço não fica guardado neste navegador: escolha-o de novo e envie.';
+/** Whether a delivery entered, asked by its number and without the address, which the browser does not keep. The total is one that no order has, so the API refuses it either way and never registers it: what it says tells whether the number was already there. */
+const jaEntrou = (enviado: Interrompida['enviado']) => registrarPedido({ ...enviado, endereco: NAO_GUARDADO, total_centavos: Number.MAX_SAFE_INTEGER }).then(() => true, (causa) => {
+  const { status, message } = lerFalha(causa);
+  if (!RECUSAS.includes(status)) throw causa;
+  return message === JA_ENTROU;
+});
 
 const CHAVE = 'pdv-venda';
 const diaDe = (quando: number) => new Date(quando).toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' }); // "2026-12-29", which compares as a text
@@ -121,19 +127,20 @@ export function ProvedorDeVenda({ children }: { children: ReactNode }) {
   const conferir = useEffectEvent(() => { void enviar((pedido) => (pedido.pagamentos.length ? contar(pedido) : null)).catch(lerFalha); });
   useEffect(() => { if (aConferir) conferir(); }, [aConferir]);
   // What was not sent comes back by the catalog of today. What was sent and had no answer comes back as it went, and `conferir` sends it again before anything can change.
-  // The address of a delivery is not in the browser: if the order entered, it is in the order itself, among the last ones of the client. If it did not, the person chooses the address again, and the number is still the same, so the API never takes a second order for it.
+  // The address of a delivery is not in the browser: if the order entered, it is in the order itself, among the last ones of the client. If it did not, the person chooses the address again. The number is still the same, so the API never takes a second order for it.
   const retomarVenda: Valor['retomar'] = async (cliente, produtos, acabou) => {
     if (!interrompida || enviando) return;
-    const { envio, enviado: { identificador, tipo, cliente_id } } = interrompida;
+    const { envio, enviado } = interrompida;
     const perdida = envio === 'sem resposta';
+    const semEndereco = perdida && enviado.tipo === 'entrega';
     setEstado((antes) => ({ ...antes, enviando: venda.identificador, avisos: { ...antes.avisos, [quem]: null } }));
     try {
-      const endereco = perdida && tipo === 'entrega' ? acharEnviado(await listarPedidosDoCliente(cliente_id!), interrompida)?.endereco : null; // undefined: it did not enter
-      const igual = perdida && endereco !== undefined;
+      const igual = semEndereco ? await jaEntrou(enviado) : perdida;
+      const endereco = semEndereco && igual ? acharEnviado(await listarPedidosDoCliente(enviado.cliente_id!), enviado)?.endereco ?? NAO_GUARDADO : null;
       const { venda: volta, faltas } = retomar({ ...interrompida, envio: perdida && !igual ? null : envio }, cliente, produtos, acabou);
       const message = [perdida && !igual && NAO_ENTROU, faltas.length && `Confira com o cliente: ${faltas.join('; ')}.`].filter(Boolean).join(' ');
       setEstado((antes) => (antes.interrompida !== interrompida ? antes : {
-        ...antes, venda: { ...volta, endereco: endereco ?? null }, interrompida: null, aConferir: igual ? identificador : null, avisos: { ...antes.avisos, [quem]: message ? { tone: 'warning', message } : null },
+        ...antes, venda: { ...volta, endereco }, interrompida: null, aConferir: igual ? enviado.identificador : null, avisos: { ...antes.avisos, [quem]: message ? { tone: 'warning', message } : null },
       }));
     } catch (causa) {
       avisar({ tone: 'failure', message: `Não sabemos se o pedido entrou. ${lerFalha(causa).message}` });
