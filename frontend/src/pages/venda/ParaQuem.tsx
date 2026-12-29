@@ -1,4 +1,4 @@
-import { useCallback, useState, type ChangeEvent } from 'react';
+import { useCallback, type ChangeEvent } from 'react';
 import { listarPedidosDoCliente, type Cliente, type PedidoDoCliente } from '../../api/clientes';
 import { useCadastro } from '../../cadastro';
 import { Button } from '../../components/Button';
@@ -11,11 +11,10 @@ import { comLetras } from '../clientes/JanelaDoCliente';
 import { Escolhas } from './JanelaDoItem';
 
 const [GRATIS, SEM_TAXA] = ['Grátis', '0,00'];
-type DoCliente = { onChoose: (cliente: Cliente | null) => void; onRepeat: (pedido: PedidoDoCliente) => boolean };
+type DoCliente = { onChoose: (cliente: Cliente | null) => void; onRepeat: (pedido: PedidoDoCliente) => void };
 
-/** Who was chosen in the register. The last order is already here when the button is touched, and it comes back only once: a second touch would ask for everything twice. `onRepeat` says whether it did. */
-function ClienteEscolhido({ cliente, onChoose, onRepeat }: DoCliente & { cliente: Cliente }) {
-  const [repetido, setRepetido] = useState(false);
+/** Who was chosen in the register. The last order is already here when the button is touched, and it comes back only once (`repetido`): a second touch would ask for everything twice. */
+function ClienteEscolhido({ cliente, repetido, onChoose, onRepeat }: DoCliente & { cliente: Cliente; repetido?: boolean }) {
   const { dados, atualizar, pagina: { failure } } = useCadastro(useCallback(() => listarPedidosDoCliente(cliente.id), [cliente.id]));
   const ultimo = dados?.[0];
   return (
@@ -26,7 +25,7 @@ function ClienteEscolhido({ cliente, onChoose, onRepeat }: DoCliente & { cliente
       </div>
       {failure
         ? <Button onClick={() => void atualizar()}>Buscar o último pedido de novo</Button>
-        : <Button disabled={!ultimo || repetido} onClick={() => setRepetido(onRepeat(ultimo!))}>{repetido ? 'Último pedido repetido' : dados && !ultimo ? 'Nenhum pedido anterior' : 'Repetir último pedido'}</Button>}
+        : <Button disabled={!ultimo || repetido} onClick={() => onRepeat(ultimo!)}>{repetido ? 'Último pedido repetido' : dados && !ultimo ? 'Nenhum pedido anterior' : 'Repetir último pedido'}</Button>}
     </>
   );
 }
@@ -39,7 +38,7 @@ export function ParaQuem({ venda, busca, sugerindo, onChange, onAddress, ...doCl
   const escrever = (name: 'nome' | 'mesa' | 'taxa') => ({ name, autoComplete: 'off', value: venda[name], onChange: ({ target }: ChangeEvent<HTMLInputElement>) => onChange({ [name]: target.value }) });
   return (
     <>
-      {cliente ? <ClienteEscolhido key={cliente.id} cliente={cliente} {...doCliente} />
+      {cliente ? <ClienteEscolhido key={cliente.id} cliente={cliente} repetido={venda.repetido} {...doCliente} />
         : <TextField label={tipo === 'entrega' ? 'Cliente' : 'Cliente (opcional)'} name="cliente" placeholder="Telefone ou nome (F4)" autoComplete="off" maxLength={120} value={busca.digitado} onChange={(evento) => busca.setDigitado(evento.target.value)} />}
       {!sugerindo && tipo !== 'entrega' && (
         <div className="grid auto-cols-fr grid-flow-col gap-sm empty:hidden">

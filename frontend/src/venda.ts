@@ -6,8 +6,8 @@ import { formatarDinheiro, lerDinheiro } from './formato';
 
 /** One line of the order. It keeps the product as it was when it was touched: the price only changes when the API says that it did. The choices are in the order of the product. */
 export type Linha = { id: number; produto: Produto; unidades: number; remocoes: string[]; adicionais: string[]; observacao: string };
-/** The order being put together. `nome` is what was written, and a client of the register (`cliente`) takes its place. `taxa` is what was typed for the delivery, and `quando`, the time of the last change. `envio` is what came of sending it: nothing yet, a refusal, no answer or the order that the API registered. `totalCerto` is only there while the API said that a price changed and the new ones did not arrive: the total that it gave or, once the order changes, `null`, because nobody knows it. */
-export type Venda = { identificador: string; tipo: Pedido['tipo']; nome: string; mesa: string; cliente: Cliente | null; endereco: Endereco | null; taxa: string; quando: number; linhas: Linha[]; envio: null | 'recusado' | 'sem resposta' | Pedido; totalCerto?: number | null };
+/** The order being put together. `nome` is what was written, and a client of the register (`cliente`) takes its place. `taxa` is what was typed for the delivery, `quando`, the time of the last change, and `repetido`, that the last order of the client is already in it. `envio` is what came of sending it: nothing yet, a refusal, no answer or the order that the API registered. `totalCerto` is only there while the API said that a price changed and the new ones did not arrive: the total that it gave or, once the order changes, `null`, because nobody knows it. */
+export type Venda = { identificador: string; tipo: Pedido['tipo']; nome: string; mesa: string; cliente: Cliente | null; endereco: Endereco | null; taxa: string; quando: number; repetido?: boolean; linhas: Linha[]; envio: null | 'recusado' | 'sem resposta' | Pedido; totalCerto?: number | null };
 /** The order as the API registered it: from then on only the payment is left. */
 export const lerRegistrado = ({ envio }: Venda) => (typeof envio === 'object' ? envio : null);
 /** The order with something changed. What was sent and is not refused stays as it is: the API would not recognize it, or would register another. What changes after a refusal is another order. `quando` is the time of the change. */
@@ -126,7 +126,7 @@ export const interromper = (venda: Venda): Interrompida => {
   const { endereco, ...enviado } = montarPedido(venda);
   return { taxa: venda.taxa, quando: venda.quando, envio: typeof venda.envio === 'string' ? venda.envio : null, enviado };
 };
-/** The sale as it was left, by the catalog of today. What was sent and had no answer comes back exactly as it went, with the total of then: it is how the API recognizes it. */
+/** The sale as it was left, by the catalog of today. What was sent and entered without an answer (`envio`) comes back exactly as it went, with the total of then: it is how the API recognizes it. */
 export function retomar({ taxa, quando, envio, enviado }: Interrompida, cliente: Cliente | null, produtos: readonly Produto[], acabou: (produto: Produto) => boolean): { venda: Venda; faltas: string[] } {
   const { identificador, tipo, nome, mesa, itens, total_centavos } = enviado;
   const venda = { identificador, tipo, nome, mesa: mesa ?? '', cliente, endereco: null, taxa, quando, envio };

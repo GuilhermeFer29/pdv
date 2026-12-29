@@ -16,7 +16,8 @@ export function PainelDoPedido({ oferta, venda, motivo, enviando, busca, onNewCl
   const [centavos, taxa] = [calcularTotal(venda), lerTaxa(venda)];
   const total = centavos === null ? '' : formatarDinheiro(centavos);
   const sugerindo = !cliente && busca.procurada !== '';
-  const semToque = useAssentar(String([Boolean(oferta), tipo, cliente?.id, sugerindo, busca.clientes.map(({ id }) => id)]));
+  // The list only counts while it is on the screen: it empties a moment after someone is chosen, and that would take the next touch away too.
+  const semToque = useAssentar(String([Boolean(oferta), tipo, cliente?.id, sugerindo && busca.clientes.map(({ id }) => id)]));
   const lista = useRef<HTMLUListElement>(null);
   useEffect(() => { lista.current?.lastElementChild?.scrollIntoView({ block: 'nearest' }); }, [linhas.at(-1)?.id]); // the line that came in is in view
   return (

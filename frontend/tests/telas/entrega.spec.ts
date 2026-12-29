@@ -1,8 +1,9 @@
 import { expect, type Page } from '@playwright/test';
 import { abrirPronta, botao, campo, conferirTela, deuCerto, janela, salvar, salvarSemConexao, segurar, SEM_CONEXAO, simularLista, teclar, titulo, type Desvio, type Item } from './cadastro';
-import { digitar, insistir, tocar } from './caixa';
-import { aviso, entrar, sair, SESSAO } from './simulacao';
-import { abrir, abrirItem, atencao, conferirBotoes, itens, pedir, produto, PRODUTOS, test as base } from './venda';
+import { AGORA, digitar, insistir, tocar } from './caixa';
+import { abrirTela } from './regras';
+import { aviso, entrar, recusa, sair, SESSAO } from './simulacao';
+import { abrir, abrirItem, atencao, conferirBotoes, itens, pedir, produto, PRODUTOS, test as base, type Enviado } from './venda';
 
 const FLORES = { logradouro: 'Rua das Flores', numero: '120', bairro: 'Centro', complemento: 'Apto 31', referencia: 'Portão azul' };
 const BREJO = { logradouro: 'Estrada do Brejo', numero: 's/n', bairro: 'Vila Nova', complemento: '', referencia: '' };
@@ -60,11 +61,12 @@ for (const width of [1366, 1024]) {
     await tocar(page, 'Trocar cliente');
     await busca(page).fill('ww');
     await expect(sugestoes(page)).toHaveCount(20);
-    await conferirTela(page, page.locator('main'), ['Receber R$ 37,00', 'Pronto']);
+    await conferirTela(page, page.locator('main'), ['Receber R$ 29,00', 'Pronto']);
     await sugestoes(page).first().getByRole('button').tap();
     await tocar(page, 'Escolher endereço');
     await conferirTela(page, janela(page), ['Usar este endereço']);
     await botao(janela(page), /^Y/).tap();
+    await taxa(page).fill('8');
     await tocar(page, 'Repetir último pedido');
     await expect(itens(page).nth(29)).toBeInViewport({ ratio: 0.9 });
     const total = 'Receber R$ 2.834,20';
@@ -98,6 +100,21 @@ test('uma entrega pelo toque: o cliente aparece com 4 algarismos, o endereço ve
   await expect(page.getByRole('radio', { name: 'Balcão' })).toBeChecked(); // and nothing of this client is left for the next one
   await tipo(page, 'Entrega');
   await expect(taxa(page)).toHaveValue('');
+});
+
+test('depois de escolher o cliente, o painel fica sem toque um instante só: a lista que já saiu da tela não tira um segundo toque', async ({ page }) => {
+  await page.clock.install({ time: AGORA });
+  await page.clock.pauseAt(new Date(AGORA.getTime() + 60_000));
+  await tipo(page, 'Entrega');
+  await busca(page).fill('0101');
+  await page.clock.runFor(300);
+  await expect(sugestoes(page)).toHaveCount(1);
+  await page.clock.runFor(300);
+  await sugestoes(page).getByRole('button').tap({ timeout: 3000 });
+  await page.clock.runFor(300);
+  await page.waitForTimeout(200); // what the end of the search changes has time to reach the screen
+  await botao(page, 'Escolher endereço').tap({ timeout: 3000 });
+  await expect(janela(page)).toBeVisible();
 });
 
 test('uma entrega só com o teclado, num endereço escrito só para hoje, que não vai para o cadastro e volta para ser corrigido', async ({ page, balcao, cadastro }) => {
@@ -213,6 +230,23 @@ test('na retirada o cliente do cadastro vale pelo nome, no balcão é opcional e
   expect(balcao.enviados).toEqual([{ ...comum, tipo: 'retirada', mesa: null }, { ...comum, tipo: 'balcao', mesa: '4' }, { ...comum, cliente_id: undefined, tipo: 'balcao', mesa: '' }]);
 });
 
+test('a taxa é de um lugar só: outro endereço no lugar do que estava escolhido, ou outro cliente, tira a taxa escrita e desliga o receber', async ({ page }) => {
+  await montarEntrega(page);
+  await tocar(page, ['Trocar endereço', NAS_FLORES]); // the same one
+  await expect(taxa(page)).toHaveValue('8');
+  await tocar(page, ['Trocar endereço', NO_BREJO]);
+  await expect(taxa(page)).toHaveValue('');
+  await motivo(page, FALTA_TAXA);
+  await conferirBotoes(page, ['Receber depois', false], ['Receber R$ 22,00', false]);
+  await taxa(page).fill('12');
+  await tocar(page, 'Trocar cliente');
+  await expect(taxa(page)).toHaveValue('');
+  await escolher(page, 'mário', 'Mário');
+  await expect(painel(page)).toContainText(NO_BREJO); // the only address of a client chooses itself, and brings no fee
+  await motivo(page, FALTA_TAXA);
+  await conferirBotoes(page, ['Receber depois', false], ['Receber R$ 22,00', false]);
+});
+
 test('"Repetir último pedido" junta os itens ao pedido, com o cadastro e o preço de hoje, diz pelo nome o que não volta, e o segundo toque não pede tudo de novo', async ({ page, api, balcao }) => {
   balcao.produtos = PRODUTOS.map((cada) => (cada.id === 3 ? { ...cada, nome: 'X-bacon da casa', preco_centavos: 2500 } : cada));
   await page.reload();
@@ -226,8 +260,12 @@ test('"Repetir último pedido" junta os itens ao pedido, com o cadastro e o pre�
   await expect(botao(page, 'Repetir último pedido')).toBeEnabled();
   await insistir(page, 'Repetir último pedido');
   await expect(itens(page)).toHaveText(['1 unX-bacon da casaR$ 25,00', '2 unX-saladaR$ 38,00', '2 unX-bacon da casasem cebola, mais bacon extra, bem passadoR$ 60,00']);
+  for (const tela of ['Caixa', 'Venda']) await page.getByRole('link', { name: tela }).tap(); // leaving the screen does not forget that it was repeated
   await expect(botao(page, 'Último pedido repetido')).toBeDisabled();
   await atencao(page, 'Confira com o cliente: X-salada não tem mais “sem picles”; X-salada não tem mais “Queijo extra”; Cerveja antiga não está mais à venda; Suco de laranja 400 ml acabou no estoque; Pastel não está mais à venda.');
+  await tocar(page, 'Trocar cliente');
+  await escolher(page, 'maria', 'Maria');
+  await expect(botao(page, 'Repetir último pedido')).toBeEnabled(); // whoever is chosen again starts over
   await tocar(page, ['Receber R$ 123,00', 'Pix'], { certo: 'Pedido 48 pago em Pix e enviado para a cozinha.' });
   await escolher(page, 'mário', 'Mário');
   await expect(botao(page, 'Nenhum pedido anterior')).toBeDisabled();
@@ -279,7 +317,9 @@ test('a venda que não foi registrada volta depois de recarregar: diz quantos it
   await atencao(page, 'Confira com o cliente: Refrigerante lata não está mais à venda.');
   await expect(itens(page)).toHaveText(['2 unX-baconsem cebolaR$ 50,00']);
   await motivo(page, 'Escolha o endereço da entrega.');
-  await tocar(page, ['Escolher endereço', NO_BREJO, 'Receber R$ 58,00', 'Pix'], { certo: 'Pedido 48 pago em Pix e enviado para a cozinha.' });
+  await tocar(page, ['Escolher endereço', NO_BREJO]);
+  await expect(taxa(page)).toHaveValue('8'); // there was no address before this one, so the fee is still the one that was said
+  await tocar(page, ['Receber R$ 58,00', 'Pix'], { certo: 'Pedido 48 pago em Pix e enviado para a cozinha.' });
   expect(balcao.enviados).toMatchObject([{ ...NO_PEDIDO, endereco: BREJO, total_centavos: 5800 }]);
   expect(await guardado(page)).toBeNull();
 });
@@ -311,7 +351,11 @@ test('a venda interrompida some ao descartar, ao sair e no dia seguinte, e é s�
   expect(await guardado(page)).toBeNull();
 });
 
-test('o pedido que ficou sem resposta antes da queda é enviado de novo, igual, antes de poder mudar, e não entra duas vezes, mesmo que o cadastro do cliente não seja achado', async ({ page, balcao, loja, cadastro }) => {
+/** What went to the API: the questions, which have a total that no order has, and the orders. */
+const PERGUNTA = Number.MAX_SAFE_INTEGER;
+const separar = (enviados: Enviado[]) => [true, false].map((pergunta) => enviados.filter(({ total_centavos }) => (total_centavos === PERGUNTA) === pergunta)) as [Enviado[], Enviado[]];
+
+test('o pedido que entrou e ficou sem resposta antes da queda é reconhecido pelo identificador: só falta receber, e ele não entra duas vezes, mesmo que o cadastro do cliente não seja achado', async ({ page, balcao, loja, cadastro }) => {
   await pedir(page, 'X-bacon');
   await escolher(page, 'mário', 'Mário');
   loja.desvios.pedidos = 'gravou e caiu';
@@ -324,21 +368,49 @@ test('o pedido que ficou sem resposta antes da queda é enviado de novo, igual, 
   segurar(loja.desvios, 'pedidos');
   await tocar(page, 'Retomar');
   await expect(page.getByText('Enviando…')).toBeVisible();
-  await page.reload(); // in the middle of sending
+  await page.reload(); // in the middle of asking
   loja.desvios = {};
   await tocar(page, 'Retomar');
   await expect(painel(page)).toContainText('Pedido 48A receber');
   expect(await guardado(page)).toBeNull();
   await tocar(page, ['Receber R$ 22,00', 'Pix'], { certo: 'Pedido 48 pago em Pix e enviado para a cozinha.' });
-  expect(balcao.enviados).toEqual(balcao.enviados.map(() => balcao.enviados[0]));
-  expect(loja.pedidos).toHaveLength(1);
+  const [perguntas, pedidos] = separar(balcao.enviados);
+  expect(pedidos).toEqual(pedidos.map(() => balcao.enviados[0]));
+  expect(perguntas).toEqual(perguntas.map(() => ({ ...balcao.enviados[0], total_centavos: PERGUNTA })));
+  expect([perguntas.length, loja.pedidos.length]).toEqual([2, 1]);
 });
 
-test('quem sai do sistema enquanto o pedido retomado é enviado lê o resultado na volta, com o nome do cliente, e o pedido que alguém já recebeu termina sozinho', async ({ page, loja, api }) => {
+for (const onde of ['Balcão', 'Retirada']) {
+  test(`${onde}: o pedido que nunca chegou à API não vai para a cozinha ao retomar: a tela diz que não entrou, ele volta para ser mudado, e enviar é outro toque`, async ({ page, balcao, loja }) => {
+    await pedir(page, 'X-bacon');
+    await tipo(page, onde);
+    await page.getByLabel(/^Nome/).fill('Rosa');
+    segurar(loja.desvios, 'pedidos');
+    await tocar(page, 'Receber depois');
+    await expect(page.getByText('Enviando…')).toBeVisible();
+    await page.reload(); // in the middle of sending
+    loja.desvios = {};
+    await tocar(page, 'Retomar');
+    await atencao(page, 'O pedido enviado antes da interrupção não entrou, e nada foi para a cozinha. Confira e envie de novo.');
+    await expect(itens(page)).toHaveText(['1 unX-baconR$ 22,00']);
+    await expect(page.getByLabel(/^Nome/)).toHaveValue('Rosa');
+    expect([separar(balcao.enviados)[1].length, loja.pedidos.length]).toEqual([1, 0]); // only the one from before the fall
+    await pedir(page, 'X-salada');
+    await tocar(page, 'Receber depois', { certo: 'Pedido 48 enviado para a cozinha. Falta receber R$ 41,00.' });
+    expect(new Set(balcao.enviados.map(({ identificador }) => identificador)).size).toBe(1);
+    expect(loja.pedidos).toHaveLength(1);
+  });
+}
+
+test('quem sai do sistema enquanto o pedido retomado é enviado lê o resultado na volta, com o nome do cliente, e o pedido que alguém já recebeu termina sozinho', async ({ page, balcao, loja, api }) => {
   const comMaria = async () => { await pedir(page, 'X-bacon'); await escolher(page, 'maria', 'Maria'); };
   await cairAoEnviar(page, loja, 'gravou e caiu', comMaria);
-  const chegar = segurar(loja.desvios, 'pedidos');
+  const responder = segurar(loja.desvios, 'pedidos');
   await tocar(page, 'Retomar');
+  await expect.poll(() => balcao.enviados.length).toBe(2); // the question
+  const chegar = segurar(loja.desvios, 'pedidos');
+  responder();
+  await expect.poll(() => balcao.enviados.length).toBe(3); // it had entered, and goes again to be paid
   await sair(page).tap();
   await tocar(page, 'Sair mesmo assim');
   chegar();
@@ -380,6 +452,7 @@ test('a entrega que ficou sem resposta não muda; depois da queda, a API é perg
 test('a entrega que já tinha entrado não entra de novo, mesmo que chegue à API só depois da pergunta e com outro endereço: a tela diz isso e onde receber', async ({ page, balcao, loja }) => {
   const TINHA_ENTRADO = 'Este pedido já tinha entrado antes da interrupção, com os dados daquela hora, e não entrou outro. Nada foi cobrado agora: confira na fila e receba no Caixa.';
   await cairAoEnviar(page, loja, 'gravou e caiu');
+  loja.desvios.pedidos = recusa(409, 'Este número já é de um pedido.'); // another sentence for the same refusal: what counts is that no right total came with it
   await tocar(page, 'Retomar');
   await atencao(page, TINHA_ENTRADO);
   await expect(page.getByText('O pedido está vazio.')).toBeVisible();
@@ -390,4 +463,45 @@ test('a entrega que já tinha entrado não entra de novo, mesmo que chegue à AP
   await atencao(page, TINHA_ENTRADO);
   await expect(janela(page)).toHaveCount(0);
   expect([loja.pedidos.length, loja.enviados.length]).toEqual([2, 0]);
+});
+
+test('sem lugar no navegador para guardar a venda, ela continua, e a tela avisa com calma que ela se perde se o computador desligar', async ({ page }) => {
+  const SEM_LUGAR = 'Esta venda não está sendo guardada neste computador: se ele desligar, ela se perde. Você pode continuar vendendo.';
+  const quebrar = (metodo: 'setItem' | 'removeItem', erro: string) => page.evaluate(([qual, nome]) => {
+    Object.assign(window, { [qual!]: Storage.prototype[qual as 'setItem'] });
+    Storage.prototype[qual as 'setItem'] = () => { throw new DOMException('Não coube', nome); };
+  }, [metodo, erro]);
+  await pedir(page, 'X-bacon');
+  await quebrar('setItem', 'QuotaExceededError');
+  await pedir(page, 'X-salada');
+  await atencao(page, SEM_LUGAR);
+  expect(await guardado(page)).toBeNull(); // what was there no longer says how the sale is
+  await page.getByLabel('Nome (opcional)').fill('Rosa');
+  await atencao(page, SEM_LUGAR); // it stays while it is true
+  await page.evaluate('Storage.prototype.setItem = window.setItem');
+  await pedir(page, 'X-tudo');
+  await expect(page.getByText(SEM_LUGAR)).toHaveCount(0);
+  expect(await guardado(page)).not.toBeNull();
+  await quebrar('setItem', 'QuotaExceededError');
+  await quebrar('removeItem', 'SecurityError');
+  await tocar(page, ['Receber R$ 69,00', 'Pix'], { certo: 'Pedido 48 pago em Pix e enviado para a cozinha.' });
+  await expect(page.getByText('O pedido está vazio.')).toBeVisible();
+});
+
+test('com duas abas, uma vazia não apaga a venda que a outra guardou, e cada uma só apaga a sua', async ({ page, context }) => {
+  const outra = await context.newPage();
+  await outra.clock.setFixedTime(AGORA);
+  await abrirTela(outra, '/venda');
+  await pedir(page, 'X-bacon');
+  await tipo(outra, 'Retirada');
+  await expect(outra.getByLabel('Nome de quem vem buscar')).toBeVisible();
+  expect(await guardado(page)).not.toBeNull();
+  await pedir(outra, 'X-tudo'); // the browser keeps one sale, the last one that changed
+  await pedir(page, 'X-salada');
+  await abrirItem(outra, 0, 'Remover do pedido');
+  await expect(itens(outra)).toHaveCount(0);
+  await page.reload();
+  await expect(interrompida(page)).toContainText('Balcão, 2 itens');
+  await tocar(page, 'Descartar');
+  expect(await guardado(page)).toBeNull();
 });

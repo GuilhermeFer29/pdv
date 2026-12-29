@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useEffectEvent, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react';
 import { pagarPedido, type Parte, type Pedido } from './api/caixa';
 import { ErroDaApi, lerSessao } from './api/cliente';
 import type { Cliente } from './api/clientes';
@@ -14,36 +14,44 @@ const RECUSAS = [404, 409, 422]; // the API looked at what was sent and did not 
 const nova = (): Venda => ({ identificador: crypto.randomUUID(), tipo: 'balcao', nome: '', mesa: '', cliente: null, endereco: null, taxa: '', quando: Date.now(), linhas: [], envio: null });
 const JA_ENTROU = 'Esse identificador já é de outro pedido'; // the number is in the API, with other data
 const TINHA_ENTRADO: Aviso = { tone: 'warning', message: 'Este pedido já tinha entrado antes da interrupção, com os dados daquela hora, e não entrou outro. Nada foi cobrado agora: confira na fila e receba no Caixa.' };
-const NAO_ENTROU = 'O pedido enviado antes da interrupção não entrou. O endereço não fica guardado neste navegador: escolha-o de novo e envie.';
-/** Whether a delivery entered, asked by its number. The browser does not keep the address, so the same order cannot go again: this one has a dash in its place and a total that no order has. The API refuses it either way and never registers it, and what it says tells whether the number was already there. */
-const jaEntrou = (enviado: Interrompida['enviado']) => registrarPedido({ ...enviado, endereco: { logradouro: '-', numero: '-', bairro: '-', complemento: '', referencia: '' }, total_centavos: Number.MAX_SAFE_INTEGER }).then(() => true, (causa) => {
-  const { status, message } = lerFalha(causa);
+const naoEntrou = (tipo: Venda['tipo']) => `O pedido enviado antes da interrupção não entrou${tipo === 'entrega' ? '. O endereço não fica guardado neste navegador: escolha-o de novo e envie.' : ', e nada foi para a cozinha. Confira e envie de novo.'}`;
+/** Whether an order entered, asked by its number. It goes with a total that no order has, so the API refuses it either way and registers nothing. It looks for the number first: only when it is already there the refusal (409) comes without the right total. A delivery has dashes in the place of the address, which the browser does not keep. */
+const jaEntrou = (enviado: Interrompida['enviado']) => registrarPedido({ ...enviado, ...(enviado.tipo === 'entrega' && { endereco: { logradouro: '-', numero: '-', bairro: '-', complemento: '', referencia: '' } }), total_centavos: Number.MAX_SAFE_INTEGER }).then(() => true, (causa) => {
+  const { status, dados } = lerFalha(causa);
   if (!RECUSAS.includes(status)) throw causa;
-  return message === JA_ENTROU;
+  return status === 409 && (dados as { total_centavos?: number } | undefined)?.total_centavos === undefined;
 });
 const CHAVE = 'pdv-venda';
 const diaDe = (quando: number) => new Date(quando).toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' }); // "2026-12-29", which compares as a text
+const lerGuardada = (): Partial<Interrompida & { de: string }> => { try { return JSON.parse(localStorage.getItem(CHAVE) ?? '{}') as object; } catch { return {}; } };
+const apagar = () => { try { localStorage.removeItem(CHAVE); } catch { /* with the storage turned off there is nothing in it */ } };
 /** What this person left in the middle today. What is of another day goes away, whoever it is from, and what cannot be read counts as nothing. */
 function lerInterrompida(quem: string): Interrompida | null {
-  try {
-    const { de, ...interrompida } = JSON.parse(localStorage.getItem(CHAVE) ?? '{}') as Interrompida & { de?: string };
-    if (de !== undefined && diaDe(interrompida.quando) < diaDe(Date.now())) localStorage.removeItem(CHAVE);
-    else if (de === quem && interrompida.enviado.itens.length) return interrompida;
-  } catch { /* it was not written by this version */ }
+  const { de, ...interrompida } = lerGuardada();
+  if (interrompida.quando && diaDe(interrompida.quando) < diaDe(Date.now())) apagar();
+  else if (de === quem && interrompida.enviado?.itens.length) return interrompida as Interrompida;
   return null;
 }
-/** One sale for each browser: the one of who is selling now. It goes away as soon as it is registered or has nothing in it. */
-function guardar(quem: string, venda: Venda) {
-  if (venda.linhas.length && !lerRegistrado(venda)) localStorage.setItem(CHAVE, JSON.stringify({ de: quem, ...interromper(venda) }));
-  else if (lerInterrompida(quem)) localStorage.removeItem(CHAVE);
+/** One sale for each browser: the last one that changed. It goes away as soon as it is registered or has nothing in it, and a tab only takes away the one that it wrote (`minha`, its number): another tab may be in the middle of a sale. The answer is whether nothing would be lost now. Without room for it, what was there before goes away too, because it no longer says how the sale is. */
+function guardar(quem: string, venda: Venda, minha: { current: string | null }): boolean {
+  const aPerder = venda.linhas.length > 0 && !lerRegistrado(venda);
+  try {
+    if (aPerder) {
+      localStorage.setItem(CHAVE, JSON.stringify({ de: quem, ...interromper(venda) }));
+      minha.current = venda.identificador;
+      return true;
+    }
+  } catch { /* the storage of the browser is full or turned off */ }
+  if (minha.current && lerGuardada().enviado?.identificador === minha.current) apagar();
+  return !aPerder;
 }
 type Aviso = { tone: 'success' | 'warning' | 'failure'; message: string };
-/** `enviando` is the number of the order that is on its way. The notices are kept by person: nobody reads the ones of someone else. `interrompida` is what `lido`, who is in, left in the browser before the page opened, until that person decides; `aConferir` is the number of a sale that came back from there without an answer. */
-type Estado = { venda: Venda; enviando: string | null; avisos: Record<string, Aviso | null>; lido: string; interrompida: Interrompida | null; aConferir: string | null };
+/** `enviando` is the number of the order that is on its way. The notices are kept by person: nobody reads the ones of someone else. `interrompida` is what `lido`, who is in, left in the browser before the page opened, until that person decides; `aConferir` is the number of a sale that came back from there and had entered. `semLugar`: the browser could not keep the sale. */
+type Estado = { venda: Venda; enviando: string | null; avisos: Record<string, Aviso | null>; lido: string; interrompida: Interrompida | null; aConferir: string | null; semLugar: boolean };
 type Valor = {
   venda: Venda; enviando: boolean; aviso: Aviso | null; avisar: (aviso: Aviso | null) => void; mudar: (como: (antes: Venda) => Parameters<typeof alterar>[1]) => void;
   receber: (partes: Parte[]) => Promise<void>; receberDepois: () => Promise<void>;
-  interrompida: Interrompida | null; retomar: (cliente: Cliente | null, produtos: readonly Produto[], acabou: (produto: Produto) => boolean) => Promise<void>; descartar: () => void;
+  semLugar: boolean; interrompida: Interrompida | null; retomar: (cliente: Cliente | null, produtos: readonly Produto[], acabou: (produto: Produto) => boolean) => Promise<void>; descartar: () => void;
 };
 const Contexto = createContext<Valor | null>(null);
 
@@ -54,12 +62,18 @@ const Contexto = createContext<Valor | null>(null);
  */
 export function ProvedorDeVenda({ children }: { children: ReactNode }) {
   const { sessao, saiu } = useSessao();
-  const [{ venda, enviando, avisos, lido, interrompida, aConferir }, setEstado] = useState<Estado>(() => ({ venda: nova(), enviando: null, avisos: {}, lido: '', interrompida: null, aConferir: null }));
+  const [{ venda, enviando, avisos, lido, interrompida, aConferir, semLugar }, setEstado] = useState<Estado>(() => ({ venda: nova(), enviando: null, avisos: {}, lido: '', interrompida: null, aConferir: null, semLugar: false }));
   const quem = sessao ? `${sessao.loja}, ${sessao.nome}` : '';
   const avisar = (aviso: Aviso | null) => setEstado((antes) => ({ ...antes, avisos: { ...antes.avisos, [quem]: aviso } }));
   if (quem && quem !== lido) setEstado((antes) => ({ ...antes, lido: quem, interrompida: antes.venda.linhas.length ? null : lerInterrompida(quem) }));
-  useEffect(() => { if (quem && quem === lido && !interrompida) guardar(quem, venda); }, [quem, lido, interrompida, venda]);
-  useEffect(() => { if (saiu) { localStorage.removeItem(CHAVE); setEstado((antes) => ({ ...antes, venda: nova(), lido: '', interrompida: null })); } }, [saiu]);
+  const minha = useRef<string | null>(null);
+  useEffect(() => {
+    if (!quem || quem !== lido) return;
+    if (interrompida) { minha.current = interrompida.enviado.identificador; return; } // what this person decides about is of this tab
+    const semLugar = !guardar(quem, venda, minha);
+    setEstado((antes) => (antes.semLugar === semLugar ? antes : { ...antes, semLugar }));
+  }, [quem, lido, interrompida, venda]);
+  useEffect(() => { if (saiu) { apagar(); setEstado((antes) => ({ ...antes, venda: nova(), lido: '', interrompida: null })); } }, [saiu]);
   useEffect(() => () => setEstado((antes) => ({ ...antes, avisos: { ...antes.avisos, [quem]: null } })), [quem]); // what was said before is old for who comes back
 
   /** Changes the order that was sent, if it is still the one of now, and tells who sent it. `longe` is what is told when that person left before the answer: the order is no longer on the screen to say it by itself. */
@@ -121,23 +135,24 @@ export function ProvedorDeVenda({ children }: { children: ReactNode }) {
   });
   const receberDepois = () => enviar(contar);
 
-  // A sale that came back without an answer goes again at once, as it was, and then only the payment is left. While there is no answer it cannot change.
+  // A sale that came back and had already entered goes again at once, as it was: the API recognizes it, and then only the payment is left. While there is no answer it cannot change.
   const conferir = useEffectEvent(() => { void enviar((pedido) => (pedido.pagamentos.length ? contar(pedido) : null)).catch(lerFalha); });
   useEffect(() => { if (aConferir) conferir(); }, [aConferir]);
-  // What was not sent comes back by the catalog of today. What was sent and had no answer comes back as it went, and `conferir` sends it again before anything can change.
-  // A delivery cannot go again, because its address is not in the browser: the API is asked about it. If it did not enter, the person chooses the address again. The number is still the same, so the API never takes a second order for it.
+  // The API is asked about what was sent and had no answer, before anything can change. What did not enter comes back by the catalog of today, like what was never sent, and nothing goes to the kitchen until the person sends it. The number is still the same, so the API never takes a second order for it.
+  // What entered comes back as it went, and `conferir` finds it. A delivery cannot, because its address is not in the browser, so it is over here.
   const retomarVenda: Valor['retomar'] = async (cliente, produtos, acabou) => {
     if (!interrompida || enviando) return;
     const { envio, enviado } = interrompida;
     const perdida = envio === 'sem resposta';
     setEstado((antes) => ({ ...antes, enviando: venda.identificador, avisos: { ...antes.avisos, [quem]: null } }));
     try {
-      const igual = perdida && enviado.tipo !== 'entrega';
-      const entrou = perdida && !igual && (await jaEntrou(enviado));
+      const entrou = perdida && (await jaEntrou(enviado));
+      const igual = entrou && enviado.tipo !== 'entrega';
       const { venda: volta, faltas } = retomar({ ...interrompida, envio: perdida && !igual ? null : envio }, cliente, produtos, acabou);
-      const message = [perdida && !igual && NAO_ENTROU, faltas.length && `Confira com o cliente: ${faltas.join('; ')}.`].filter(Boolean).join(' ');
+      const message = [perdida && naoEntrou(enviado.tipo), faltas.length && `Confira com o cliente: ${faltas.join('; ')}.`].filter(Boolean).join(' ');
       setEstado((antes) => (antes.interrompida !== interrompida ? antes : {
-        ...antes, venda: entrou ? nova() : volta, interrompida: null, aConferir: igual ? enviado.identificador : null, avisos: { ...antes.avisos, [quem]: entrou ? TINHA_ENTRADO : message ? { tone: 'warning', message } : null },
+        ...antes, venda: entrou && !igual ? nova() : volta, interrompida: null, aConferir: igual ? enviado.identificador : null,
+        avisos: { ...antes.avisos, [quem]: igual || !message ? null : entrou ? TINHA_ENTRADO : { tone: 'warning', message } },
       }));
     } catch (causa) {
       avisar({ tone: 'failure', message: `Não sabemos se o pedido entrou. ${lerFalha(causa).message}` });
@@ -148,6 +163,6 @@ export function ProvedorDeVenda({ children }: { children: ReactNode }) {
 
   const mudar: Valor['mudar'] = (como) => setEstado((antes) => (antes.interrompida ? antes : { ...antes, venda: alterar(antes.venda, como(antes.venda)) }));
   const descartar = () => setEstado((antes) => ({ ...antes, interrompida: null }));
-  return <Contexto value={{ venda, enviando: enviando === venda.identificador, aviso: avisos[quem] ?? null, avisar, mudar, receber, receberDepois, interrompida, retomar: retomarVenda, descartar }}>{children}</Contexto>;
+  return <Contexto value={{ venda, enviando: enviando === venda.identificador, aviso: avisos[quem] ?? null, avisar, mudar, receber, receberDepois, semLugar, interrompida, retomar: retomarVenda, descartar }}>{children}</Contexto>;
 }
 export const useVenda = () => useContext(Contexto)!; // App puts every screen inside the provider
