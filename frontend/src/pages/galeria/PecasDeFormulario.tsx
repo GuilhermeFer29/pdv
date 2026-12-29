@@ -27,6 +27,7 @@ export function PecasDeFormulario() {
   const [tentativas, setTentativas] = useState(0);
   const [dados, setDados] = useState<'carregando' | 'falha' | 'prontos'>('carregando');
   const [cadastrado, setCadastrado] = useState<string | null>(null);
+  const [naoSalvou, setNaoSalvou] = useState(false);
   const semDados = { message: 'Os produtos não vieram. Veja se a internet está funcionando.', onRetry: () => setDados('carregando') };
   return (
     <>
@@ -54,7 +55,7 @@ export function PecasDeFormulario() {
       <Card title="Página">
         <div className="grid gap-lg">
           <div className="h-order-panel border border-border bg-background">
-            <Page title="Nova categoria" actions={<Button>Ver produtos</Button>} footer={<Button variant="primary">Salvar categoria</Button>}>
+            <Page title="Nova categoria" actions={<Button>Ver produtos</Button>} footer={<Button variant="primary" onClick={() => setNaoSalvou(true)}>Salvar categoria</Button>} notice={naoSalvou ? { tone: 'failure', message: 'A categoria não foi salva. Toque em Salvar de novo.', onClose: () => setNaoSalvou(false) } : null}>
               <TextField label="Nome da categoria" />
               <TextField label="Ordem na lista" />
               <ChoiceField label="Controlar o estoque desta categoria?" options={[{ value: 'sim', label: 'Sim' }, { value: 'nao', label: 'Não' }]} value={controla} onChange={setControla} />

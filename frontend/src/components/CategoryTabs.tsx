@@ -5,7 +5,7 @@ type Props = { label: string; first: string; categories: readonly { id: number; 
 
 /**
  * The line of categories that filters a list, as the API sends them. It never breaks: what does not fit scrolls to the side, and the chosen tab is brought whole into view.
- * `first` is the word of the first tab, which is no category: "Todas" in a list of records, "Mais vendidos" in the sale. Its value is `null`.
+ * `first` is the word of the first tab, which is no category: "Todas" in a list of records, "Mais vendidos" in the sale. Its value is `null`, and the screen goes back to it when the chosen category leaves the list.
  */
 export function CategoryTabs({ label, first, categories, value, onChange }: Props) {
   const name = useId();
