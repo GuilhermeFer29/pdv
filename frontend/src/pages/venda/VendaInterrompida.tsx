@@ -9,7 +9,7 @@ import { paraQuem, TIPOS, type Interrompida } from '../../venda';
 
 type Props = { interrompida: Interrompida; pronta: boolean; enviando: boolean; onResume: (cliente: Cliente | null) => void; onDiscard: () => void };
 
-/** The sale that a reload or a power cut left in the middle, in the place of the order until the person decides. The browser only knows the number of the client, so the rest is asked again. `pronta`: the products are here, and it can be put together again. */
+/** The sale that a reload or a power cut left in the middle, in the place of the order until the person decides. The browser only knows the number of the client, so the rest is asked again. `pronta`: the products are here, and it can be put together again. What went wrong stays below the buttons: one that sends an order never comes to where the finger is. */
 export function VendaInterrompida({ interrompida: { enviado, envio, quando }, pronta, enviando, onResume, onDiscard }: Props) {
   const { cliente_id, tipo, nome, mesa, itens } = enviado;
   const { dados, pagina: { failure } } = useCadastro(useCallback(async () => ({ cliente: cliente_id === undefined ? null : await acharCliente(cliente_id) }), [cliente_id]));
@@ -20,9 +20,9 @@ export function VendaInterrompida({ interrompida: { enviado, envio, quando }, pr
       <div className="flex items-center justify-between gap-md"><h2 className="t-title">Venda interrompida</h2><Badge tone="neutral">{TIPOS[tipo]}</Badge></div>
       <p role="status">{quem}, {unidades} {unidades === 1 ? 'item' : 'itens'}, às {formatarHora(quando)}.{!dados && !failure && ' Procurando o cliente…'}</p>
       {envio === 'sem resposta' && <p>Este pedido foi enviado, e a resposta não chegou. Retomar confere se ele entrou, e nada entra duas vezes. Descartar não cancela o que já entrou.</p>}
-      {failure && <Notice tone="failure" message={failure.message} action={{ label: 'Tentar de novo', onClick: failure.onRetry }} />}
       <Button variant="option" disabled={!pronta || !dados || enviando} onClick={() => onResume(dados!.cliente)}>Retomar</Button>
       <div><Button variant="danger" disabled={enviando} onClick={onDiscard}>Descartar</Button></div>
+      {failure && <Notice tone="failure" message={failure.message} action={{ label: 'Tentar de novo', onClick: failure.onRetry }} />}
     </section>
   );
 }

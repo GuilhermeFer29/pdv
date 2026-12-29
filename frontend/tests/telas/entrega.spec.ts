@@ -269,12 +269,14 @@ test('a venda que não foi registrada volta depois de recarregar: diz quantos it
   const chegar = segurar(loja.desvios, 'produtos');
   await page.reload();
   await expect(aviso(page)).toHaveText(`Não deu certo. ${SEM_CONEXAO}`);
+  const lugar = await botao(page, 'Retomar').boundingBox();
   cadastro.desvios = { 'GET ?busca=': { json: [CLIENTES[1]] } }; // she is not one of the last ones that were registered: the phone of her last order finds her
   await tocar(page, 'Tentar de novo');
   await expect(interrompida(page)).toContainText('Venda interrompidaEntregaMaria da Silva, 3 itens, às 19:30.');
   await expect(botao(page, 'Retomar')).toBeDisabled(); // it needs the products, which are on their way
   chegar();
   await expect(botao(page, 'Retomar')).toBeEnabled();
+  expect(await botao(page, 'Retomar').boundingBox()).toEqual(lugar);
   for (const width of [360, 1366]) {
     await page.setViewportSize({ width, height: 768 });
     await expect(botao(page, 'Voltar aos produtos')).toHaveCount(0);
