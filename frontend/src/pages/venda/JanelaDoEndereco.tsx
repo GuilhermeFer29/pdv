@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { Endereco } from '../../api/clientes';
 import { FormDialog } from '../../components/FormDialog';
+import { useRascunho } from '../../rascunho';
 import { escreverEndereco } from '../../venda';
 import { CamposDoEndereco, conferirEndereco, ENDERECO_NOVO } from '../clientes/CamposDoCliente';
 
@@ -10,6 +11,7 @@ type Props = { open: boolean; doCadastro: readonly Endereco[]; escolhido: Endere
 export function JanelaDoEndereco({ open, doCadastro, escolhido, onChoose, onClose }: Props) {
   const [escrito, escrever] = useState<Endereco | null>(null);
   const [tentativas, setTentativas] = useState(0);
+  useRascunho('endereco', () => escrito, escrever);
   const valores = escrito ?? (escolhido && !doCadastro.includes(escolhido) ? escolhido : ENDERECO_NOVO);
   const erros = conferirEndereco(valores);
   const terminar = (fim: () => void) => { escrever(null); setTentativas(0); fim(); };

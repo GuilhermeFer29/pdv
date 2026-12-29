@@ -7,9 +7,9 @@ import { Page } from '../../components/Page';
 import { SegmentedControl } from '../../components/SegmentedControl';
 import { Table } from '../../components/Table';
 import { TextField } from '../../components/TextField';
-import { formatarDia, formatarDinheiro, formatarEspera, formatarMomento } from '../../formato';
+import { formatarDia, formatarDinheiro, formatarMomento } from '../../formato';
 import { dizerPara, TIPOS } from '../../pedido';
-import { useRepetir } from '../../repetir';
+import { dizerParada, useAssentar, useRepetir } from '../../repetir';
 import { hojeEmBrasilia } from '../relatorios/Periodo';
 import { Selos } from './Detalhes';
 import { JanelaDoPedido } from './JanelaDoPedido';
@@ -36,6 +36,7 @@ export function Fila() {
   const [abertos, hoje] = [aba === 'abertos', hojeEmBrasilia()];
   const { dados, semRespostaDesde, atualizar } = useRepetir(useCallback((): Promise<Linha[]> => (abertos ? listarFila() : listarDoDia(dia)), [abertos, dia]), abertos ? RITMO : RITMO_DO_DIA);
 
+  const semToque = useAssentar(String(dados?.map(({ id }) => id)));
   const pedido = endereco.get('pedido');
   const aberto = pedido && /^\d+$/.test(pedido) ? Number(pedido) : null;
   const abrir = (id: number | null, depois: string | null = null) => {
@@ -48,8 +49,7 @@ export function Fila() {
   useEffect(() => { if (document.activeElement === document.body) focarTitulo({ preventScroll: true }); }, [dados]);
 
   const falhou = semRespostaDesde !== null;
-  const espera = falhou && formatarEspera(new Date(semRespostaDesde).toISOString(), Date.now());
-  const parada = dados && espera ? `A lista está parada há ${espera === '0 min' ? 'menos de 1 min' : espera}: o sistema não responde. Ela volta a andar sozinha.` : null;
+  const parada = dados ? dizerParada(semRespostaDesde, 'A lista') : null;
   return (
     <>
       <Page title="Fila" loading={!dados && !falhou} failure={!dados && falhou ? { message: 'Os pedidos não chegaram. Confira a internet e tente de novo.', onRetry: atualizar } : undefined}
@@ -61,11 +61,11 @@ export function Fila() {
             {!abertos && <TextField label="Dia" type="date" max={hoje} defaultValue={dia ?? hoje} onChange={({ target: { value } }) => { if (value > '2000') setDia(value === hoje ? null : value); }} />}
           </div>
         )}>
-        <Card>
+        <Card><div className={semToque}>
           <Table label={abertos ? 'Pedidos abertos' : 'Pedidos do dia'} rows={dados ?? []} rowKey={({ id }) => id} onOpen={({ id }) => abrir(id)}
             empty={abertos ? 'Nenhum pedido na fila. O próximo aparece aqui.' : 'Nenhum pedido neste dia.'}
             columns={[PEDIDO, TIPO, { ...TEMPO, header: abertos ? 'Espera' : 'Hora' }, SITUACAO, ...(abertos ? [] : [TOTAL])]} />
-        </Card>
+        </div></Card>
       </Page>
       {aberto !== null && <JanelaDoPedido key={aberto} id={aberto} onChange={atualizar} onClose={(depois) => abrir(null, depois)} />}
     </>

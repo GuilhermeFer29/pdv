@@ -26,10 +26,10 @@ export function Loja() {
       // The menu reads the name in the session. Whoever left while it was being saved stays out.
       if (guardada) entrar({ ...guardada, loja: nome });
     },
-    contar: () => 'Dados da loja alterados.',
+    contar: () => 'Dados da loja alterados.', rascunho: 'loja',
   });
   const nova = useFicha<FichaDePessoa, NovaPessoa>(tela, {
-    conferir: conferirPessoa, unico: 'email', lista: pessoas,
+    conferir: conferirPessoa, unico: 'email', lista: pessoas, rascunho: 'pessoa', segredo: 'senha',
     // The API does not change a person. So the lost one only counts as saved if nothing changed since; otherwise the API says that the e-mail is taken.
     listar: async (enviada, agora) => (JSON.stringify(enviada) === JSON.stringify(agora) ? (await listarPessoas()).filter(({ email }) => email === enviada.email) : []),
     salvar: async (dados, id) => id ?? criarPessoa(dados),

@@ -42,3 +42,4 @@ id,order,risk,rounds,review,merged,undone
 40,40-cupom,high,1,5,yes,no
 47,47-instalacao-e-backup,high,3,5,yes,no
 43,43-venda-com-entrega,high,3,5,yes,no
+46,46-ajustes-das-telas,high,2,5,yes,no

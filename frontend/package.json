@@ -9,6 +9,7 @@
     "preview": "vite preview --port 4173 --strictPort",
     "check": "tsc --noEmit",
     "test": "vitest run",
+    "test:completo": "playwright test --config tests/completo/playwright.config.ts",
     "tema": "design.md export --format css-tailwind ../DESIGN.md > src/styles/theme.css"
   },
   "dependencies": {

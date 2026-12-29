@@ -11,7 +11,8 @@ export interface Caixa { id: number; aberto_em: string; aberto_por: string; fund
 export interface Fechamento extends Caixa, Record<`${Forma | `devolvido_${Forma}`}_centavos`, number> {
   fechado_em: string; fechado_por: string; contado_centavos: number; esperado_centavos: number; diferenca_centavos: number; sangrias_centavos: number; suprimentos_centavos: number; pedidos_a_receber: number;
 }
-export interface Movimento { identificador: string; tipo: 'sangria' | 'suprimento'; valor_centavos: number; motivo: string }
+/** `quando` is the time of the first send, of one that is waiting for an answer. */
+export interface Movimento { identificador: string; tipo: 'sangria' | 'suprimento'; valor_centavos: number; motivo: string; quando?: number }
 
 export const verCaixa = () => api<Caixa | null>('/caixa'); // `null` when none is open
 /** What the screen shows. Only the owner may ask for the last closings. */
@@ -31,9 +32,9 @@ const chaveDoPendente = (tipo: Movimento['tipo']) => { const { loja, nome } = le
 export const lerPendente = (tipo: Movimento['tipo']): Movimento | null => JSON.parse(sessionStorage.getItem(chaveDoPendente(tipo)) ?? 'null');
 export const esquecerPendentes = () => Object.keys(sessionStorage).filter((chave) => chave.startsWith(PENDENTE)).forEach((chave) => sessionStorage.removeItem(chave));
 /** The API answers a repeated `identificador` with what it already has. Refused after it was looked at (409 and 422), the movement never entered. With any other refusal, such as an ended session, nobody knows. */
-export const moverDinheiro = (movimento: Movimento) => {
+export const moverDinheiro = ({ quando, ...movimento }: Movimento) => {
   const chave = chaveDoPendente(movimento.tipo);
-  sessionStorage.setItem(chave, JSON.stringify(movimento));
+  sessionStorage.setItem(chave, JSON.stringify({ ...movimento, quando: quando ?? lerPendente(movimento.tipo)?.quando ?? Date.now() }));
   return api('/caixa/movimentos', { corpo: movimento }).then(() => sessionStorage.removeItem(chave), (falha) => { if ([409, 422].includes(falha.status)) sessionStorage.removeItem(chave); throw falha; });
 };
 /** The number of the register goes along: sent again, it does not close the next one. */
