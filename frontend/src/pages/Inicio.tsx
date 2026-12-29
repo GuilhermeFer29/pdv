@@ -21,12 +21,12 @@ export function Moldura() {
   const { pathname } = useLocation();
   const telas = useTelas();
   const soCozinha = useMatch('/cozinha') && sessao?.perfil === 'cozinha';
-  const { venda, enviando } = useVenda();
+  const { venda, enviando, interrompida } = useVenda();
   const [saindo, perguntar] = useState(false);
   const registrado = lerRegistrado(venda);
-  const pendente = enviando ? 'O pedido ainda está sendo enviado. Se você sair agora, o resultado aparece quando você entrar de novo neste aparelho.'
+  const pendente = enviando && !interrompida ? 'O pedido ainda está sendo enviado. Se você sair agora, o resultado aparece quando você entrar de novo neste aparelho.'
     : registrado ? `O pedido ${registrado.numero} já foi para a cozinha, e o pagamento não foi confirmado. Se você sair, ele fica no Caixa, nos pedidos a receber.`
-    : venda.envio === 'sem resposta' ? 'O último pedido foi enviado, e a resposta não chegou. Se ele entrou, fica no Caixa, nos pedidos a receber.' : null;
+    : (interrompida ?? venda).envio === 'sem resposta' ? 'O último pedido foi enviado, e a resposta não chegou. Se ele entrou, fica no Caixa, nos pedidos a receber.' : null;
   useEffect(focarTitulo, [pathname]);
   return (
     <div className="flex h-full">

@@ -1,13 +1,16 @@
 import { expect, it } from 'vitest';
 import type { Produto } from '../../src/api/produtos';
-import { aceitaDepois, adicionar, alterar, calcularTotal, escreverEscolhas, juntarIguais, montarPedido, paraQuem, porQueNaoRecebe, somar, trocarPrecos, valorDaLinha, verEstoque, type Linha, type Venda } from '../../src/venda';
+import { aceitaDepois, adicionar, alterar, calcularTotal, escreverEscolhas, interromper, juntarIguais, montarPedido, paraQuem, porQueNaoRecebe, refazer, retomar, somar, trocarPrecos, valorDaLinha, verEstoque, type Linha, type Venda } from '../../src/venda';
 
-const produto = (id: number, nome: string, categoria_id: number | null, mais: object = {}) => ({ id, nome, categoria_id, preco_centavos: 1000, tipo: 'unidade', estoque_minimo: 0, disponivel: null, situacao: 'ok', vendavel: true, ativo: true, receita: [], adicionais: [], ...mais }) as unknown as Produto;
+const produto = (id: number, nome: string, categoria_id: number | null, mais: object = {}) => ({ id, nome, categoria_id, preco_centavos: 1000, tipo: 'unidade', estoque_minimo: 0, disponivel: null, situacao: 'ok', vendavel: true, ativo: true, receita: [], remocoes: [], adicionais: [], ...mais }) as unknown as Produto;
 const LATA = produto(7, 'Refrigerante lata', 2, { preco_centavos: 700, disponivel: 5, estoque_minimo: 2000 });
 const LANCHE = produto(3, 'Pão de açaí', 1, { preco_centavos: 2200, tipo: 'composto', receita: [{ ingrediente_id: 41, quantidade: 50 }], adicionais: [{ nome: 'Bacon extra', preco_centavos: 500, ingrediente_id: 41, quantidade: 50 }] });
 const COMBO = { ...LANCHE, id: 4, nome: 'Combo', categoria_id: 2, disponivel: 4 }; // the same recipe, in a category that controls the stock
 const linha = (de: Produto, unidades = 1, mais: Partial<Linha> = {}): Linha => ({ id: 1, produto: de, unidades, remocoes: [], adicionais: [], observacao: '', ...mais });
-const venda = (mais: Partial<Venda>): Venda => ({ identificador: 'a', tipo: 'balcao', nome: '', mesa: '', linhas: [linha(LATA)], envio: null, ...mais });
+const venda = (mais: Partial<Venda>): Venda => ({ identificador: 'a', tipo: 'balcao', nome: '', mesa: '', cliente: null, endereco: null, taxa: '', quando: 0, linhas: [linha(LATA)], envio: null, ...mais });
+const CASA = { logradouro: 'Rua das Flores', numero: '120', bairro: 'Centro', complemento: '', referencia: '' };
+const MARIA = { id: 31, nome: 'Maria da Silva', telefone: '43999990000', observacao: '', enderecos: [CASA] };
+const entrega = (mais: Partial<Venda> = {}) => venda({ tipo: 'entrega', cliente: MARIA, endereco: CASA, taxa: '8', ...mais });
 const REGISTRADO = { numero: 48 } as Venda['envio'];
 const ESCOLHAS = { remocoes: ['sem cebola'], adicionais: ['Bacon extra'], observacao: 'bem passado' };
 const catalogo = {
@@ -52,6 +55,48 @@ it('com os preços velhos, o total é o que a API disse, até o pedido mudar: a�
   const mudada = alterar(recusada, { linhas: [linha(LATA, 2)] });
   expect([calcularTotal(mudada), porQueNaoRecebe(mudada)]).toEqual([null, 'Um preço mudou, e os preços novos ainda não chegaram. Espere um instante.']);
   expect(calcularTotal(alterar(mudada, trocarPrecos(mudada, [{ ...LATA, preco_centavos: 900 }])))).toBe(1800);
+});
+
+it('a entrega soma a taxa escrita e leva o cliente, pelo número, e o endereço; nos outros tipos, nem taxa nem endereço vão', () => {
+  expect(montarPedido(entrega({ nome: 'Rosa', mesa: '4' }))).toEqual({
+    identificador: 'a', tipo: 'entrega', nome: '', mesa: null, cliente_id: 31, endereco: CASA, taxa_de_entrega_centavos: 800, total_centavos: 1500, itens: [{ produto_id: 7, unidades: 1, remocoes: [], adicionais: [], observacao: '' }],
+  });
+  expect(montarPedido(entrega({ tipo: 'retirada' }))).toEqual({ identificador: 'a', tipo: 'retirada', nome: '', mesa: null, cliente_id: 31, total_centavos: 700, itens: [expect.anything()] });
+  expect(['', 'abc', '0', '0,00', '5,5', 'R$ 1.000,00'].map((taxa) => calcularTotal(entrega({ taxa })))).toEqual([700, 700, 700, 700, 1250, 100_700]);
+});
+
+it('na entrega diz o que falta, na ordem em que se resolve: o cliente, o endereço e a taxa', () => {
+  const TAXA = 'Escreva a taxa de entrega, como 5,00, ou marque Grátis.';
+  expect([entrega({ linhas: [], cliente: null }), entrega({ cliente: null, endereco: null, taxa: '' }), entrega({ endereco: null, taxa: '' }), ...['', 'abc', '1.000', '999,99', '0'].map((taxa) => entrega({ taxa }))].map(porQueNaoRecebe)).toEqual([
+    'O pedido está vazio. Toque em um produto para começar.', 'Escolha o cliente da entrega.', 'Escolha o endereço da entrega.', TAXA, TAXA, 'A maior taxa de entrega é R$ 999,99.', null, null,
+  ]);
+  expect([venda({ tipo: 'retirada', cliente: MARIA }), venda({ cliente: MARIA })].map((cada) => [porQueNaoRecebe(cada), aceitaDepois(cada)])).toEqual([[null, true], [null, true]]);
+});
+
+it('refaz um pedido pelo cadastro de hoje, junta ao que já está na venda e diz pelo nome o que não volta', () => {
+  const pedir = (produto_id: number, nome: string, mais = {}) => ({ produto_id, nome, unidades: 1, remocoes: [], adicionais: [], observacao: '', ...mais });
+  const hoje = [LATA, { ...LANCHE, nome: 'Pão da casa', preco_centavos: 2500, remocoes: ['sem cebola'] }, { ...COMBO, ativo: false }, produto(41, 'Bacon', 2, { vendavel: false })];
+  const antes = [linha(LATA, 2), linha(hoje[1]!, 1, { id: 2, ...ESCOLHAS })];
+  const { linhas, faltas } = refazer(antes, [
+    pedir(3, 'Pão de açaí', { unidades: 2, ...ESCOLHAS }), pedir(3, 'Pão de açaí', { remocoes: ['sem tomate', 'sem cebola'], adicionais: ['Bacon frito'] }), pedir(7, 'Refrigerante lata'), pedir(4, 'Combo'), pedir(41, 'Bacon'), pedir(99, 'Pastel'),
+  ], hoje, (qual) => qual.id === 7);
+  expect(linhas.map(({ id, produto: { nome, preco_centavos }, unidades, remocoes, adicionais }) => [id, nome, preco_centavos, unidades, remocoes, adicionais])).toEqual([
+    [1, 'Refrigerante lata', 700, 2, [], []], [2, 'Pão da casa', 2500, 3, ['sem cebola'], ['Bacon extra']], [3, 'Pão da casa', 2500, 1, ['sem cebola'], []],
+  ]);
+  expect(faltas).toEqual(['Pão da casa não tem mais “sem tomate”', 'Pão da casa não tem mais “Bacon frito”', 'Refrigerante lata acabou no estoque', 'Combo não está mais à venda', 'Bacon não está mais à venda', 'Pastel não está mais à venda']);
+});
+
+it('o que fica no navegador não tem nada do cadastro de clientes, e a venda volta dele: a que não foi enviada, pelo cadastro de hoje, e a que ficou sem resposta, igual ao que foi', () => {
+  const guardar = (mais: Partial<Venda>) => JSON.parse(JSON.stringify(interromper(entrega({ nome: 'Rosa', quando: 5, linhas: [linha(LANCHE, 2, ESCOLHAS), linha(LATA)], ...mais }))));
+  for (const texto of ['Maria', '4399', 'Flores', '120', 'Centro', 'Rosa']) expect(JSON.stringify(guardar({}))).not.toContain(texto);
+  expect(alterar(entrega(), {}).quando).toBeGreaterThan(0); // the day of the last change is what counts
+  const hoje = [{ ...LANCHE, preco_centavos: 2500, adicionais: [] }, { ...LATA, ativo: false }];
+  const { venda: volta, faltas } = retomar(guardar({ envio: 'recusado' }), MARIA, hoje, () => false);
+  expect(volta).toMatchObject({ identificador: 'a', tipo: 'entrega', cliente: MARIA, endereco: null, taxa: '8', quando: 5, envio: 'recusado', linhas: [{ unidades: 2, adicionais: [], observacao: 'bem passado' }] });
+  expect([calcularTotal(volta), faltas]).toEqual([5800, ['Pão de açaí não tem mais “sem cebola”', 'Pão de açaí não tem mais “Bacon extra”', 'Refrigerante lata não está mais à venda']]);
+  const enviada = guardar({ envio: 'sem resposta' });
+  expect(montarPedido({ ...retomar(enviada, MARIA, hoje, () => true).venda, endereco: CASA })).toEqual({ ...enviada.enviado, endereco: CASA });
+  expect(guardar({ tipo: 'balcao', cliente: null, mesa: '4' })).toMatchObject({ enviado: { nome: 'Rosa', mesa: '4' } });
 });
 
 it('diz por que não dá para receber, quando dá para receber depois e para quem é o pedido', () => {

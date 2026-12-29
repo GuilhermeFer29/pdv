@@ -63,7 +63,7 @@ export const tocar = async (page: Page, toques: string | readonly string[], fim:
 export const digitar = (page: Page, teclas: readonly string[], fim: Fim = {}) => teclar(page, ...teclas).then(() => ler(page, fim));
 /** A finger that touches twice and, a while later, once more at the point where the button was. */
 export const insistir = async (page: Page, nome: string) => {
-  const { x, y, width, height } = (await botao(janela(page), nome).boundingBox())!;
+  const { x, y, width, height } = (await botao((await janela(page).count()) ? janela(page) : page, nome).boundingBox())!;
   for (const espera of [150, 500, 200]) await page.touchscreen.tap(x + width / 2, y + height / 2).then(() => page.waitForTimeout(espera));
 };
 /** After each group of touches the window keeps the rules of the design, has these green buttons and fits in the screen: no money and no button hides behind a scroll. */

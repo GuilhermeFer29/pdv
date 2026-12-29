@@ -1,39 +1,17 @@
-import { useCallback, useEffect, useState } from 'react';
-import { buscarClientes, MAIS_NA_BUSCA, salvarCliente, type DadosDoCliente } from '../../api/clientes';
-import { useCadastro, useFicha } from '../../cadastro';
 import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
-import { FormDialog } from '../../components/FormDialog';
 import { Page } from '../../components/Page';
 import { Table } from '../../components/Table';
 import { TextField } from '../../components/TextField';
 import { formatarTelefone } from '../../formato';
-import { abrirFicha, CamposDoCliente, conferirCliente, FICHA_NOVA, type FichaDeCliente } from './CamposDoCliente';
-
-const PAUSA = 300; // how long without a key, in milliseconds, until what was typed is searched
-const contarAchados = (quantos: number) =>
-  quantos >= MAIS_NA_BUSCA ? `Os ${MAIS_NA_BUSCA} mais novos. Digite mais para achar outro.` : quantos === 0 ? 'Ninguém encontrado' : `${quantos} ${quantos === 1 ? 'cliente encontrado' : 'clientes encontrados'}`;
+import { contarAchados, useBuscaDeClientes } from './buscaDeClientes';
+import { abrirFicha, FICHA_NOVA } from './CamposDoCliente';
+import { comecarFicha, comLetras, JanelaDoCliente, useFichaDeCliente } from './JanelaDoCliente';
 
 /** Who buys from the store, found by a piece of the name or of the phone. What is typed stays in this screen only: a client never goes to the address of the page. */
 export function Clientes() {
-  const [digitado, setDigitado] = useState('');
-  const [busca, setBusca] = useState('');
-  const procurada = digitado.trim();
-  useEffect(() => {
-    const espera = setTimeout(() => setBusca(procurada), PAUSA);
-    return () => clearTimeout(espera);
-  }, [procurada]);
-  const tela = useCadastro(useCallback(async () => ({ busca, clientes: await buscarClientes(busca) }), [busca]));
-  const { clientes, ...respondida } = tela.dados ?? { busca: '', clientes: [] };
-  const procurando = respondida.busca !== procurada;
-
-  const ficha = useFicha<FichaDeCliente, DadosDoCliente>(tela, {
-    conferir: conferirCliente, salvar: salvarCliente, unico: 'telefone', lista: clientes,
-    // Who has that phone is the lost one only if the rest is also what was sent. If not, it was there before, and must stay as it is.
-    listar: async (enviado) => (await buscarClientes(enviado.telefone)).filter((cliente) => JSON.stringify(conferirCliente(abrirFicha(cliente)).dados) === JSON.stringify(enviado)),
-    contar: (nome, novo) => `Cadastro de ${nome} ${novo ? 'criado' : 'alterado'}.`,
-  });
-  const comLetras = /\p{L}/u.test(procurada);
+  const { digitado, setDigitado, procurada, respondida, procurando, clientes, tela } = useBuscaDeClientes();
+  const ficha = useFichaDeCliente(tela, clientes);
 
   return (
     <>
@@ -49,12 +27,10 @@ export function Clientes() {
               { header: 'Telefone', cell: ({ telefone }) => <span className="t-number">{formatarTelefone(telefone)}</span> },
               { header: 'Endereço', cell: ({ enderecos: [primeiro] }) => <span className="wrap-anywhere">{primeiro ? `${primeiro.logradouro}, ${primeiro.numero}, ${primeiro.bairro}` : 'Sem endereço'}</span> },
             ]} />
-          {procurada && !procurando && clientes.length === 0 && <div className="mt-lg"><Button onClick={() => ficha.abrir({ ...FICHA_NOVA, [comLetras ? 'nome' : 'telefone']: procurada })}>Cadastrar com esse {comLetras ? 'nome' : 'telefone'}</Button></div>}
+          {procurada && !procurando && clientes.length === 0 && <div className="mt-lg"><Button onClick={() => ficha.abrir(comecarFicha(procurada))}>Cadastrar com esse {comLetras(procurada) ? 'nome' : 'telefone'}</Button></div>}
         </Card>
       </Page>
-      <FormDialog title={ficha.valores?.id ? 'Editar cliente' : 'Novo cliente'} saveLabel="Salvar cliente" {...ficha.janela}>
-        {ficha.valores && <CamposDoCliente valores={ficha.valores} erros={ficha.erros} mudar={ficha.mudar} />}
-      </FormDialog>
+      <JanelaDoCliente ficha={ficha} />
     </>
   );
 }

@@ -4,7 +4,7 @@ import { test as base, tocar } from './caixa';
 import { recusa, SESSAO, type Resposta } from './simulacao';
 
 type Produto = { id: number; nome: string; preco_centavos: number; adicionais: { nome: string; preco_centavos: number }[] } & Record<string, unknown>;
-export type Enviado = { identificador: string; tipo: string; nome: string; mesa: string | null; total_centavos: number; itens: { produto_id: number; unidades: number; remocoes: string[]; adicionais: string[]; observacao: string }[] };
+export type Enviado = { identificador: string; tipo: string; nome: string; mesa: string | null; cliente_id?: number; endereco?: unknown; taxa_de_entrega_centavos?: number; total_centavos: number; itens: { produto_id: number; unidades: number; remocoes: string[]; adicionais: string[]; observacao: string }[] };
 export const produto = (id: number, nome: string, categoria_id: number | null, preco_centavos: number, mais = {}): Produto => ({
   id, nome, categoria_id, preco_centavos, codigo_de_barras: null, unidade: 'un', tipo: 'unidade', controla_estoque: categoria_id === 2, estoque_minimo: 0, disponivel: null, situacao: 'ok', vendavel: true, ativo: true, remocoes: [], receita: [], adicionais: [], ...mais,
 });
@@ -30,7 +30,7 @@ export const test = base.extend<{ balcao: Balcao }>({
       const total_centavos = corpo.itens.flatMap(({ produto_id, unidades, adicionais }) => {
         const vendido = balcao.produtos.find(({ id }) => id === produto_id)!;
         return [vendido, ...vendido.adicionais.filter(({ nome }) => adicionais.includes(nome))].map(({ preco_centavos }) => preco_centavos * unidades);
-      }).reduce((soma, valor) => soma + valor, 0);
+      }).reduce((soma, valor) => soma + valor, corpo.taxa_de_entrega_centavos ?? 0);
       const antes = [...registrados.keys()].indexOf(corpo.identificador);
       if (antes >= 0) return registrados.get(corpo.identificador) === JSON.stringify(corpo) ? { json: loja.pedidos[antes] } : recusa(409, 'Esse identificador já é de outro pedido');
       if (total_centavos !== corpo.total_centavos) return { status: 409, json: { detail: 'O total mudou. Confirme o valor certo com o cliente', total_centavos } };

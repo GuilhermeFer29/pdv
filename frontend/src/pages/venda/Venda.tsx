@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { verCaixa } from '../../api/caixa';
+import type { Cliente, PedidoDoCliente } from '../../api/clientes';
 import { listarMaisVendidos } from '../../api/pedidos';
 import { listarCatalogo, type Produto } from '../../api/produtos';
 import { focarTitulo, lerFalha } from '../../cadastro';
@@ -12,30 +13,40 @@ import { TextField } from '../../components/TextField';
 import { formatarDinheiro } from '../../formato';
 import { useLeitor } from '../../leitor';
 import { useAssentar, useRepetir } from '../../repetir';
-import { aceitaDepois, adicionar, calcularTotal, escolherProdutos, estaAVenda, juntarIguais, lerRegistrado, listarAbas, porQueNaoRecebe, trocarPrecos, verDeHoje, verEstoque, type Linha } from '../../venda';
+import { aceitaDepois, adicionar, calcularTotal, escolherProdutos, escreverEndereco, estaAVenda, juntarIguais, lerRegistrado, listarAbas, porQueNaoRecebe, refazer, trocarPrecos, verDeHoje, verEstoque, type Linha } from '../../venda';
 import { useVenda } from '../../vendaAberta';
+import { bastaParaSugerir, useBuscaDeClientes } from '../clientes/buscaDeClientes';
+import { ENDERECO_NOVO } from '../clientes/CamposDoCliente';
+import { comecarFicha, JanelaDoCliente, useFichaDeCliente } from '../clientes/JanelaDoCliente';
 import { JanelaDePagamento } from '../pagamento/JanelaDePagamento';
 import { JanelaDoCupom } from '../cupom/JanelaDoCupom';
 import { BarraDaFila } from './BarraDaFila';
+import { JanelaDoEndereco } from './JanelaDoEndereco';
 import { JanelaDoItem } from './JanelaDoItem';
 import { PainelDoPedido } from './PainelDoPedido';
+import { VendaInterrompida } from './VendaInterrompida';
 
-const TIPOS = [{ value: 'balcao', label: 'Balcão' }, { value: 'retirada', label: 'Retirada' }] as const;
-const CAMPOS: Record<string, string> = { F2: 'busca', F4: 'nome' };
+const TIPOS = [{ value: 'balcao', label: 'Balcão' }, { value: 'retirada', label: 'Retirada' }, { value: 'entrega', label: 'Entrega' }] as const;
+const CAMPOS: Record<string, string> = { F2: 'busca', F4: 'cliente' };
 const NENHUMA = -1; // no tab is chosen while the search looks in all of them
 const verCatalogo = () => Promise.all([listarCatalogo(), listarMaisVendidos(), verCaixa()]).then(([catalogo, maisVendidos, caixa]) => ({ ...catalogo, maisVendidos, caixaFechado: caixa === null }));
+const ANTES = 'Antes de começar outra venda, toque em Retomar ou em Descartar.';
+const SEM_LUGAR = 'Esta venda não está sendo guardada neste computador: se ele desligar, ela se perde. Você pode continuar vendendo.';
 const INICIO = { busca: '', aba: null as number | null, vendoPedido: false, avisosFechados: 0 };
-/** The sale: products, the order and the queue in one screen, for one person with a line in front. One window at a time: a line of the order, by its number, or the payment. `vendoPedido` only matters on a phone, where the products and the order are two screens. */
+/** The sale: products, the order and the queue in one screen, for one person with a line in front. One window at a time: a line of the order, by its number, the address, the record of a new client or the payment. `vendoPedido` only matters on a phone, where the products and the order are two screens. */
 export function Venda() {
-  const { venda, enviando, aviso, avisar, mudar, receber, receberDepois } = useVenda();
+  const { venda, enviando, aviso, avisar, mudar, receber, receberDepois, semLugar, interrompida, retomar, descartar } = useVenda();
   const { dados, semRespostaDesde, atualizar } = useRepetir(verCatalogo, venda.totalCerto === undefined ? 60_000 : 3000); // what another device sold or changed arrives by itself
-  const [{ busca, aba, vendoPedido, avisosFechados }, setTela] = useState(INICIO);
-  const [janela, setJanela] = useState<number | 'pagamento' | null>(null);
-  const { linhas, identificador } = venda;
+  const [{ busca, aba, avisosFechados, ...tela }, setTela] = useState(INICIO);
+  const vendoPedido = tela.vendoPedido || interrompida !== null;
+  const [janela, setJanela] = useState<number | 'endereco' | 'pagamento' | null>(null);
+  const clientes = useBuscaDeClientes(bastaParaSugerir);
+  const { linhas, identificador, cliente } = venda;
   const registrado = lerRegistrado(venda);
-  const [motivo, total] = [porQueNaoRecebe(venda), calcularTotal(venda)];
+  const [motivo, total] = [interrompida ? ANTES : porQueNaoRecebe(venda), calcularTotal(venda)];
   const parado = enviando ? null : registrado ? `O pedido ${registrado.numero} já foi para a cozinha, e o pagamento não foi confirmado. Receba agora, ou toque em Receber depois para começar outro.`
     : venda.envio === 'sem resposta' ? `Este pedido foi enviado, e a resposta não chegou. Toque em Receber${aceitaDepois(venda) ? ' ou em Receber depois' : ''} para saber se ele entrou: nada entra duas vezes.` : null;
+  const travado = enviando || parado !== null || interrompida !== null;
   const [maisVendidos, fixar] = useState<number[]>([]); // they change at each sale, and the hand learns where they are: the order is the one of when the screen opened
   if (dados && !maisVendidos.length && dados.maisVendidos.length) fixar(dados.maisVendidos);
   const catalogo = dados && { ...dados, maisVendidos };
@@ -52,12 +63,26 @@ export function Venda() {
   useEffect(() => { if (dados && venda.totalCerto !== undefined) mudar((antes) => trocarPrecos(antes, dados.produtos)); }, [dados]);
   const acabou = linha !== undefined && estoque?.(verDeHoje(linha.produto, catalogo?.produtos)).resta === 0;
   // What had the focus may be gone: a line that was removed, a button of the order before. Just after a window closes, the focus may still be inside it.
-  useEffect(() => { if (document.activeElement === document.body || !document.activeElement?.checkVisibility()) focarTitulo(); }, [janela, identificador]);
+  useEffect(() => { if (document.activeElement === document.body || !document.activeElement?.checkVisibility()) focarTitulo(); }, [janela, identificador, interrompida]);
+  // The client takes the place of the field that looked for one, and the other way around: the focus stays in that place.
+  useEffect(() => { if (document.activeElement === document.body) document.querySelector<HTMLElement>('main [name="cliente"]')?.focus(); }, [cliente?.id]);
 
   const mexerNaTela = (parte: Partial<typeof INICIO>) => setTela((antes) => ({ ...antes, ...parte }));
   const dizer = (message: string | null) => avisar(message === null ? null : { tone: 'warning', message });
   /** Every touch in the order goes through here, and takes away what was said before. */
-  const mexer: typeof mudar = (como) => { dizer(null); mudar(como); };
+  const mexer: typeof mudar = (como) => { dizer(interrompida && ANTES); mudar(como); };
+  /** The only address of a client is the one of the delivery until the person says another. The fee is of one place: it does not go from one client, or from one address, to another. */
+  const escolher = (quem: Cliente | null) => { mexer((antes) => ({ cliente: quem, repetido: false, endereco: quem?.enderecos.length === 1 ? quem.enderecos[0]! : null, ...(antes.cliente && { taxa: '' }) })); clientes.setDigitado(''); };
+  const ficha = useFichaDeCliente({ ...clientes.tela, atualizar: async () => {} }, clientes.clientes, escolher);
+  const cadastrar = () => ficha.abrir({ ...comecarFicha(clientes.procurada), enderecos: venda.tipo === 'entrega' ? [{ ...ENDERECO_NOVO }] : [] });
+  const acabouNoEstoque = (produto: Produto) => estoque?.(produto).resta === 0;
+  /** Not into what was already sent, and not before the products are here to say the price of today. */
+  const repetir = ({ itens }: PedidoDoCliente) => {
+    if (travado || !catalogo) return;
+    const { linhas: refeitas, faltas } = refazer(linhas, itens.map((item) => ({ ...item, adicionais: item.adicionais.map(({ nome }) => nome) })), catalogo.produtos, acabouNoEstoque);
+    mexer(() => ({ linhas: refeitas, repetido: true }));
+    if (faltas.length) dizer(`Confira com o cliente: ${faltas.join('; ')}.`);
+  };
   const mudarLinha = (parte: Partial<Linha>) => mexer((antes) => ({ linhas: antes.linhas.map((cada) => (cada.id === janela ? { ...cada, ...parte } : cada)) }));
   const fecharLinha = () => { if (linha) { setJanela(null); mudar((antes) => ({ linhas: juntarIguais(antes.linhas) })); } };
   const tocar = (produto: Produto) => {
@@ -76,7 +101,7 @@ export function Venda() {
   });
 
   /** The order was sent whole: the screen starts over for the next one. */
-  const recomecar = () => { setTela(INICIO); setJanela(null); };
+  const recomecar = () => { setTela(INICIO); clientes.setDigitado(''); setJanela(null); };
   const abrirPagamento = () => { if (!motivo && !enviando) { dizer(null); setJanela('pagamento'); } };
   const aoTeclar = useEffectEvent((tecla: KeyboardEvent) => {
     const campo = CAMPOS[tecla.key];
@@ -85,10 +110,11 @@ export function Venda() {
     if (!campo) return abrirPagamento();
     const alvo = document.querySelector<HTMLInputElement>(`main [name="${campo}"]`);
     alvo?.focus();
-    alvo?.select();
+    alvo?.select?.(); // the button of a client that was chosen has nothing to select
   });
   useEffect(() => { window.addEventListener('keydown', aoTeclar); return () => window.removeEventListener('keydown', aoTeclar); }, []);
-  const dito = aviso ?? (parado === null ? null : { tone: 'warning' as const, message: parado });
+  const lembrete = parado ?? (semLugar ? SEM_LUGAR : null);
+  const dito = aviso ?? (lembrete === null ? null : { tone: 'warning' as const, message: lembrete });
   return (
     <div className={`relative grid h-full grid-cols-1 grid-rows-[minmax(0,1fr)_auto_auto_auto] lg:grid-cols-[minmax(0,1fr)_320px] xl:grid-cols-[minmax(0,1fr)_var(--spacing-order-panel)] ${semToque}`}>
       <h1 tabIndex={-1} className="sr-only">Venda</h1>
@@ -111,7 +137,9 @@ export function Venda() {
         </div>
       </div>
       <aside aria-label="Pedido" className={`${vendoPedido ? 'flex' : 'hidden'} min-h-0 min-w-0 flex-col overflow-y-auto border-border bg-surface lg:col-start-2 lg:row-span-full lg:row-start-1 lg:flex lg:border-l`}>
-        <PainelDoPedido venda={venda} motivo={motivo} enviando={enviando} onChange={(parte) => mexer(() => parte)} onOpen={(id) => (parado || enviando ? dizer(null) : setJanela(id))} onLater={() => void receberDepois().then(recomecar, lerFalha)} onReceive={abrirPagamento} onBack={() => mexerNaTela({ vendoPedido: false })} />
+        <PainelDoPedido oferta={interrompida && <VendaInterrompida interrompida={interrompida} pronta={catalogo !== undefined} enviando={enviando} onResume={(quem) => void retomar(quem, catalogo!.produtos, acabouNoEstoque)} onDiscard={descartar} />}
+          venda={venda} motivo={motivo} enviando={enviando} busca={clientes} onChange={(parte) => mexer(() => parte)} onChoose={escolher} onNewClient={cadastrar} onAddress={() => (travado ? dizer(null) : setJanela('endereco'))} onRepeat={repetir}
+          onOpen={(id) => (travado ? dizer(null) : setJanela(id))} onLater={() => void receberDepois().then(recomecar, lerFalha)} onReceive={abrirPagamento} onBack={() => mexerNaTela({ vendoPedido: false })} />
       </aside>
       {/* Over the end of the products, whose list has room for it: a notice that comes or goes moves nothing under a finger. On a phone it would cover the order. */}
       <div className={`min-w-0 px-lg lg:col-start-1 lg:row-start-1 lg:self-end ${dito ? 'py-sm' : ''}`}>
@@ -125,6 +153,8 @@ export function Venda() {
       )}
       <BarraDaFila />
       <JanelaDoItem linha={linha} acabou={acabou} onChange={mudarLinha} onRemove={() => { mexer((antes) => ({ linhas: antes.linhas.filter(({ id }) => id !== janela) })); setJanela(null); }} onClose={fecharLinha} />
+      <JanelaDoEndereco open={janela === 'endereco'} doCadastro={cliente?.enderecos ?? []} escolhido={venda.endereco} onChoose={(endereco) => { mexer(({ endereco: antes }) => ({ endereco, ...(antes && escreverEndereco(antes) !== escreverEndereco(endereco) && { taxa: '' }) })); setJanela(null); }} onClose={() => setJanela(null)} />
+      <JanelaDoCliente ficha={ficha} />
       <JanelaDePagamento title={registrado ? `Receber pedido ${registrado.numero}` : 'Receber o pedido'} total={total ?? 0} open={janela === 'pagamento'} caixaFechado={catalogo?.caixaFechado} receber={(partes) => receber(partes).then(recomecar)} onClose={() => { setJanela(null); void atualizar(); }} />
       <JanelaDoCupom id={cupom} onClose={() => setCupom(null)} />
     </div>
