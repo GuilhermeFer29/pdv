@@ -65,7 +65,14 @@ const numeros = (page: Page, ...quais: number[]) => expect(cartoes(page).getByRo
 const lugares = (page: Page) => cartoes(page).evaluateAll((todos) => todos.map((cada) => JSON.stringify(cada.getBoundingClientRect())));
 const notas = (page: Page) => page.evaluate(() => window.notas);
 const borda = (page: Page, numero: number) => cartao(page, numero).evaluate((el) => getComputedStyle(el).borderTopColor);
-const embaixo = (page: Page) => page.getByText(/^Mais \d+ pedidos? embaixo$/);
+/** What the foot says about the orders out of sight. */
+const fora = (page: Page) => page.locator('.kitchen > p.text-center').first();
+const lista = (page: Page) => page.locator('.kitchen > .overflow-y-auto');
+/** The cards that begin in sight and whose button is not whole in it. */
+const semBotao = (page: Page) => lista(page).evaluate((el) => {
+  const { top, bottom } = el.getBoundingClientRect();
+  return [...el.querySelectorAll('article')].filter((cada) => { const { y } = cada.getBoundingClientRect(); return y >= top - 1 && y < bottom - 1 && cada.querySelector('button')!.getBoundingClientRect().bottom > bottom; }).map((cada) => cada.textContent);
+});
 const semConexao = (page: Page) => page.getByRole('alert').filter({ hasText: 'Sem conexão' });
 const cancelar = (cozinha: Cozinha, numero: number) => { cozinha.fila = cozinha.fila.filter((cada) => cada.numero !== numero); };
 /** Lets the page deal with every answer already given: this call goes out after them. */
@@ -81,6 +88,11 @@ const abrir = async (page: Page, quem = COZINHA) => {
 const esconder = (page: Page, hidden: boolean) => page.evaluate((value) => { Object.defineProperty(document, 'hidden', { configurable: true, value }); document.dispatchEvent(new Event('visibilitychange')); }, hidden);
 /** The tab comes back, so the screen reads at once and no time goes by. */
 const lerAgora = (page: Page) => esconder(page, false).then(() => assentar(page));
+/** A finger that touches again and again the place where this button is now, whatever comes to be there. */
+const dedoEm = async (page: Page, numero: number, nome: string) => {
+  const { x, y, width, height } = (await botao(cartao(page, numero), nome).boundingBox())!;
+  return () => page.touchscreen.tap(x + width / 2, y + height / 2).then(() => assentar(page));
+};
 /** Touches a button of a card, which then shows something else. Twice, as a finger in a hurry does: it counts once. */
 const tocar = async (page: Page, numero: number, nome: string, depois: string) => {
   await botao(cartao(page, numero), nome).dblclick();
@@ -99,10 +111,11 @@ const conferir = async (page: Page) => {
 };
 
 for (const width of [1366, 1024]) {
+  const porLinha = width === 1366 ? 4 : 3;
   test(`em ${width} px, com poucos pedidos e sem nenhum, a tela cumpre as regras do design na paleta escura e cabe sem rolar`, async ({ page, cozinha }) => {
     await page.setViewportSize({ width, height: 768 });
-    const cabe = async () => expect(await page.locator('.kitchen > .overflow-y-auto').evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(0);
-    cozinha.fila = cozinha.fila.slice(0, width === 1366 ? 4 : 3);
+    const cabe = async () => expect(await lista(page).evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(0);
+    cozinha.fila = cozinha.fila.slice(0, porLinha);
     await abrir(page);
     await conferir(page);
     await cabe();
@@ -114,29 +127,44 @@ for (const width of [1366, 1024]) {
     await conferir(page);
   });
 
-  test(`em ${width} px, com 20 pedidos, a tela rola e diz quantos há embaixo, e cada estado do cartão cumpre as regras do design`, async ({ page, cozinha }) => {
+  test(`em ${width} px, um pedido grande rola dentro do cartão e diz isso, e o "Pronto" de todos os que estão à vista fica ao alcance`, async ({ page, cozinha }) => {
+    await page.setViewportSize({ width, height: 768 });
+    const cheio = item('X-salada', 1, { remocoes: ['sem cebola'], adicionais: ['Bacon extra'], observacao: 'bem passado' });
+    cozinha.fila = [pedido(101, 9, [item('X-tudo')]), pedido(102, 8, Array(6).fill(cheio)), pedido(103, 3, Array.from({ length: 50 }, (_, i) => item(`Lanche ${i + 1}`))), pedido(104, 1, [item('Suco')])];
+    await abrir(page);
+    expect(await semBotao(page)).toEqual([]);
+    await expect(fora(page)).toHaveText(width === 1366 ? [] : ['Mais 1 pedido embaixo']);
+    await expect(page.getByText(/^\d+ itens\. Role para ver todos\.$/)).toHaveText(['6 itens. Role para ver todos.', '50 itens. Role para ver todos.']);
+    await cartao(page, 103).getByText('Lanche 50').scrollIntoViewIfNeeded();
+    await expect(cartao(page, 103).getByText('Lanche 50')).toBeInViewport();
+    await conferir(page);
+    await tocar(page, 103, 'Pronto', 'Desfazer');
+    expect(cozinha.enviados).toEqual(['1103/pronto']);
+  });
+
+  test(`em ${width} px, com 20 pedidos, a tela rola uma linha por vez e diz quantos há acima e embaixo, e cada estado do cartão cumpre as regras do design`, async ({ page, cozinha }) => {
     await page.setViewportSize({ width, height: 768 });
     cozinha.fila = Array.from({ length: 20 }, (_, i) => ({ ...structuredClone(QUATRO[i % 4]!), id: 2000 + i, numero: 100 + i, nome: i % 3 ? '' : 'Associação dos Moradores do Jardim das Laranjeiras' }));
     await abrir(page);
-    const fim = (await embaixo(page).boundingBox())!.y;
-    const inteiros = await cartoes(page).evaluateAll((todos, limite) => todos.filter((cada) => cada.getBoundingClientRect().bottom <= limite).length, fim);
-    expect(inteiros).toBeGreaterThanOrEqual(width === 1366 ? 4 : 3);
-    await expect(embaixo(page)).toHaveText(`Mais ${20 - inteiros} pedidos embaixo`);
+    await expect(fora(page)).toHaveText(`Mais ${20 - porLinha} pedidos embaixo`);
+    await lista(page).evaluate((el) => { el.scrollTop = 500; }); // wherever the finger lets it go, it stops at a whole row
+    await expect(fora(page)).toHaveText(`${porLinha} pedidos mais antigos acima · Mais ${20 - 2 * porLinha} pedidos embaixo`);
+    expect(await semBotao(page)).toEqual([]);
     await cartoes(page).last().scrollIntoViewIfNeeded();
-    await expect(embaixo(page)).toHaveCount(0);
-    // Every state at once: one marked, one that could not be marked, one that somebody cancelled, one that has just arrived, and no connection.
-    const antes = await lugares(page);
-    await tocar(page, 117, 'Pronto', 'Desfazer'); // the tallest of its row, which keeps its height
-    expect(await lugares(page)).toEqual(antes);
+    await expect(fora(page)).toHaveText(`${width === 1366 ? 16 : 18} pedidos mais antigos acima`);
+    // Every state at once: one marked, one that could not be marked, two that somebody cancelled, in sight and out of it, one that has just arrived, and no connection.
+    await passar(page, 700);
+    await tocar(page, 119, 'Pronto', 'Desfazer');
     cozinha.desvios['2018/pronto'] = null;
     await tocar(page, 118, 'Pronto', 'Não foi marcado.');
-    cancelar(cozinha, 119);
+    for (const numero of [116, 102]) cancelar(cozinha, numero);
     cozinha.fila.push(pedido(120, 0, [item('Misto quente')], { id: 2020 }));
     await lerAgora(page);
     cozinha.desvios.fila = null;
     await lerAgora(page);
     await expect(semConexao(page)).toBeVisible();
-    for (const [numero, texto] of [[117, 'Desfazer'], [118, 'Não foi marcado.'], [119, SAIU], [120, 'novo'], [116, 'atrasado']] as const) await expect(cartao(page, numero)).toContainText(texto);
+    for (const [numero, texto] of [[119, 'Desfazer'], [118, 'Não foi marcado.'], [116, SAIU], [120, 'novo'], [100, 'atrasado']] as const) await expect(cartao(page, numero)).toContainText(texto);
+    await expect(page.getByText('fora da vista')).toHaveText(`Cancelado ou já entregue, fora da vista: ${width === 1366 ? 'pedido 102' : 'pedidos 102 e 116'}.`);
     await conferir(page);
   });
 }
@@ -165,7 +193,7 @@ test('"Pronto" ocupa a largura do cartão e vai uma vez só; "Desfazer" fica 5 s
   const antes = await lugares(page);
   const [doBotao, doCartao] = [(await botao(cartao(page, 46), 'Pronto').boundingBox())!, (await cartao(page, 46).boundingBox())!];
   expect([doBotao.height, Math.round(doCartao.width - doBotao.width)]).toEqual([64, 34]); // 16 px of padding and 1 px of border on each side
-  const tocarAli = () => page.touchscreen.tap(doBotao.x + doBotao.width / 2, doBotao.y + doBotao.height / 2);
+  const tocarAli = await dedoEm(page, 46, 'Pronto');
   const soltar = segurar(cozinha.desvios, '1046/pronto');
   for (let i = 0; i < 2; i += 1) await tocarAli();
   cozinha.fila[1]!.preparo = 'pronto'; // recorded, and a reading knows it before the answer of the touch arrives
@@ -185,6 +213,42 @@ test('"Pronto" ocupa a largura do cartão e vai uma vez só; "Desfazer" fica 5 s
   await expect(botao(cartao(page, 47), 'Desfazer')).toBeVisible();
   expect(cozinha.enviados).toEqual(['1046/pronto', '1047/pronto']);
   await expect(page.getByText('2 pedidos,')).toBeVisible();
+});
+
+test('com a lista rolada, o toque que já vinha não marca o pedido que veio para debaixo do dedo, e o relógio que volta atrás não cala o botão', async ({ page, cozinha }) => {
+  cozinha.fila = Array.from({ length: 9 }, (_, i) => pedido(101 + i, 1, [item('Misto quente')]));
+  await abrir(page);
+  await cartao(page, 109).scrollIntoViewIfNeeded();
+  await expect(fora(page)).toHaveText('8 pedidos mais antigos acima');
+  const tocarAli = await dedoEm(page, 109, 'Pronto');
+  await tocarAli(); // the list has just moved
+  await passar(page, 700);
+  expect(cozinha.enviados).toEqual([]);
+  await tocarAli();
+  await passar(page, 5000);
+  await expect(cartao(page, 105)).toBeInViewport(); // the last row is gone, and the one before it came down
+  await tocarAli();
+  await passar(page, 700);
+  expect(cozinha.enviados).toEqual(['1109/pronto']);
+  await page.clock.setSystemTime(AGORA);
+  await tocarAli();
+  expect(cozinha.enviados).toEqual(['1109/pronto', '1105/pronto']);
+});
+
+test('com vários marcados, o "Desfazer" que vem para debaixo do dedo não desfaz outro pedido', async ({ page, cozinha }) => {
+  await abrir(page);
+  for (const numero of [43, 46, 47]) {
+    await tocar(page, numero, 'Pronto', 'Desfazer');
+    await passar(page, 800);
+  }
+  const desfazerO46 = await dedoEm(page, 46, 'Desfazer');
+  await passar(page, 2600);
+  await numeros(page, 46, 47, 48);
+  await desfazerO46();
+  expect(cozinha.enviados).toEqual(['1043/pronto', '1046/pronto', '1047/pronto']);
+  await passar(page, 700);
+  await desfazerO46(); // the 47 has been there for a while
+  expect(cozinha.enviados.at(-1)).toBe('1047/desfazer-pronto');
 });
 
 test('desfeito, o cartão volta inteiro no mesmo lugar, e marcar de novo dá outros 5 segundos', async ({ page, cozinha }) => {
@@ -217,6 +281,7 @@ test('o que falhou diz que não foi feito e continua ali; o que foi gravado sem 
   await expect(page.getByRole('alert')).toHaveCount(0);
   await numeros(page, 43, 46, 47, 48);
   // The API says why it refused.
+  await passar(page, 700);
   cancelar(cozinha, 43);
   await tocar(page, 43, 'Desfazer', 'Não foi desfeito. Este pedido foi cancelado, e nada mudou');
   await expect(cartao(page, 43).getByRole('alert')).toHaveCount(1);
@@ -331,6 +396,9 @@ test('sem conexão, a tela diz há quanto tempo está parada, em letras grandes 
   await passar(page, 3000);
   await numeros(page, 43, 46, 47, 48, 49);
   await expect(semConexao(page)).toHaveCount(0);
+  await botao(cartao(page, 43), 'Pronto').tap(); // the notice is gone and every button came down: too soon
+  await assentar(page);
+  expect(cozinha.enviados).toEqual([]);
   // It also opens without a connection, and says so.
   cozinha.desvios.fila = recusa(500, 'Erro');
   await page.reload();
@@ -387,15 +455,11 @@ test('para quem é da cozinha a tela ocupa tudo, com o nome da loja e "Sair"; o 
 });
 
 test('só com o teclado, o foco fica no cartão que mudou e vai para o título quando ele sai', async ({ page, cozinha }) => {
-  await page.setViewportSize({ width: 1366, height: 400 }); // the card is taller than the screen, and the focus does not make it jump
   await abrir(page);
-  await botao(cartao(page, 43), 'Pronto').focus();
-  const antes = await lugares(page);
-  await page.keyboard.press('Enter');
+  await botao(cartao(page, 43), 'Pronto').press('Enter');
   const numero = cartao(page, 43).getByRole('heading');
   await expect(numero).toBeFocused();
   await expect(numero).toHaveAccessibleDescription('pronto');
-  expect(await lugares(page)).toEqual(antes);
   await teclar(page, 'Enter', 'Tab'); // Enter pressed twice undoes nothing
   await expect(botao(cartao(page, 43), 'Desfazer')).toBeFocused();
   await passar(page, 5000);

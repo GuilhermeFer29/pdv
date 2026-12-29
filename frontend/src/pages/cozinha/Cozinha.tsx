@@ -10,6 +10,7 @@ import { useCartoes } from './cartoes';
 const SOM = { ligado: 'Som ligado', desligado: 'Som desligado', impossivel: 'Este aparelho não toca som' };
 const LISTA = new Intl.ListFormat('pt-BR');
 const contar = (quantos: number) => `${quantos} ${quantos === 1 ? 'pedido' : 'pedidos'}`;
+const nomear = (numeros: number[]) => `${numeros.length === 1 ? 'pedido' : 'pedidos'} ${LISTA.format(numeros.map(String))}`;
 
 /** The time now, second by second. Only the piece that shows it is drawn again. */
 function useAgora() {
@@ -31,18 +32,25 @@ function SemConexao({ desde }: { desde: number }) {
   );
 }
 
-/** The screen of who is at the grill, in the dark palette. For who only cooks it takes the place of the menu too, so it has the name of the store and "Sair". */
+/**
+ * The screen of who is at the grill, in the dark palette. For who only cooks it takes the place of the menu too, so it has the name of the store and "Sair".
+ * Each row of cards has the height of the screen and the scroll stops row by row, so every card in sight is whole, with its button, and a big order changes nothing for the others.
+ */
 export function Cozinha() {
   const { sessao, sair } = useSessao();
   const semMenu = sessao?.perfil === 'cozinha';
   const { cartoes, chegaram, semRespostaDesde, carregando, vazia, ...acoes } = useCartoes();
   const { som, tocar, ligar } = useSom();
+  const [acima, setAcima] = useState(0);
   const [embaixo, setEmbaixo] = useState(0);
   const lista = useRef<HTMLDivElement>(null);
   const medir = () => {
-    const fim = lista.current!.getBoundingClientRect().bottom + 1; // a fraction of a pixel does not hide a card
-    setEmbaixo([...lista.current!.querySelectorAll('article')].filter((cartao) => cartao.getBoundingClientRect().bottom > fim).length);
+    const { top, bottom } = lista.current!.getBoundingClientRect();
+    const caixas = [...lista.current!.querySelectorAll('article')].map((cartao) => cartao.getBoundingClientRect());
+    setAcima(caixas.filter((caixa) => caixa.bottom < top + 1).length); // a fraction of a pixel does not put a card in sight
+    setEmbaixo(caixas.filter((caixa) => caixa.top > bottom - 1).length);
   };
+  const saiuForaDaVista = cartoes.filter(({ passo }, i) => passo === 'saiu' && (i < acima || i >= cartoes.length - embaixo)).map(({ pedido }) => pedido.numero);
   useTelaAcesa();
   useEffect(() => { if (chegaram.length) tocar(); }, [chegaram, tocar]);
   useLayoutEffect(medir); // at each reading too, so a window that changed size is measured again
@@ -57,14 +65,15 @@ export function Cozinha() {
         {som === 'desligado' && <Button variant="kitchen" onClick={() => { focarTitulo(); void ligar(); }}>Ligar som</Button>}
         {semMenu && <Button variant="kitchen" onClick={sair}>Sair</Button>}
       </header>
-      <p role="status" className="sr-only">{chegaram.length > 0 && `${chegaram.length === 1 ? 'Chegou o pedido' : 'Chegaram os pedidos'} ${LISTA.format(chegaram.map(String))}`}</p>
-      <div ref={lista} onScroll={medir} className="relative min-h-0 flex-1 overflow-y-auto px-lg pb-lg">
+      <p role="status" className="sr-only">{chegaram.length > 0 && `${chegaram.length === 1 ? 'Chegou o' : 'Chegaram os'} ${nomear(chegaram)}`}</p>
+      <div ref={lista} onScroll={medir} className="relative mb-lg min-h-0 flex-1 snap-y snap-mandatory overflow-y-auto px-lg">
         {(carregando || vazia) && <p role="status" className="grid h-full place-items-center text-center t-kitchen-item">{carregando ? 'Carregando…' : 'Nenhum pedido para preparar. O próximo aparece aqui.'}</p>}
-        <ul aria-label="Pedidos para preparar" className="grid min-h-full gap-lg empty:hidden sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-          {cartoes.map((cartao) => <li key={cartao.pedido.id} className="flex"><CartaoDoPedido cartao={cartao} {...acoes} /></li>)}
+        <ul aria-label="Pedidos para preparar" className="grid h-full auto-rows-[100%] gap-lg empty:hidden sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          {cartoes.map((cartao) => <li key={cartao.pedido.id} className="flex snap-start"><CartaoDoPedido cartao={cartao} {...acoes} /></li>)}
         </ul>
       </div>
-      {embaixo > 0 && <p className="border-t border-kitchen-border p-sm text-center t-kitchen-note">Mais {contar(embaixo)} embaixo</p>}
+      {acima + embaixo > 0 && <p className="border-t border-kitchen-border p-sm text-center t-kitchen-note">{[acima > 0 && `${contar(acima)} mais ${acima === 1 ? 'antigo' : 'antigos'} acima`, embaixo > 0 && `Mais ${contar(embaixo)} embaixo`].filter(Boolean).join(' · ')}</p>}
+      {saiuForaDaVista.length > 0 && <p className="px-sm pb-sm text-center t-kitchen-note text-kitchen-danger">Cancelado ou já entregue, fora da vista: {nomear(saiuForaDaVista)}.</p>}
       {semRespostaDesde !== null && <SemConexao desde={semRespostaDesde} />}
     </section>
   );
