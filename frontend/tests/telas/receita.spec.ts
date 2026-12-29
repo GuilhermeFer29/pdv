@@ -9,7 +9,7 @@ const SIMPLES: Omit<Produto, 'id' | 'nome'> = {
 };
 const OVO = { nome: 'Ovo', preco_centavos: 300, ingrediente_id: null, quantidade: null };
 const BACON_EXTRA = { nome: 'Bacon extra', preco_centavos: 500, ingrediente_id: 41, quantidade: 50 };
-const X_BACON: Omit<Produto, 'id'> = { ...SIMPLES, nome: 'X-bacon', tipo: 'composto', receita: [{ ingrediente_id: 40, quantidade: 1000 }, { ingrediente_id: 41, quantidade: 50 }], adicionais: [BACON_EXTRA, OVO] };
+const X_BACON: Omit<Produto, 'id'> = { ...SIMPLES, nome: 'X-bacon', tipo: 'composto', receita: [{ ingrediente_id: 40, quantidade: 1000 }, { ingrediente_id: 47, quantidade: 1000 }, { ingrediente_id: 41, quantidade: 50 }], adicionais: [BACON_EXTRA, OVO] };
 const PRODUTOS = ([[41, { nome: 'Bacon', unidade: 'kg' }], [43, { nome: 'Mamão', ativo: false }], [42, { nome: 'Melão' }], [44, { nome: 'Misto quente' }], [40, { nome: 'Pão', adicionais: [OVO] }], [45, { nome: 'Pão de queijo' }], [46, { nome: 'Queijo prato' }], [47, { nome: 'queijo' }], [3, X_BACON]] as const).map(([id, campos]) => ({ id, ...SIMPLES, ...campos }));
 /** What goes to the API: what it works out by itself is not sent back. */
 const enviado = ({ controla_estoque: _c, disponivel: _d, situacao: _s, ...dados }: Omit<Produto, 'id'>) => dados;
@@ -89,7 +89,7 @@ test('o que já está na receita e nos adicionais aparece como se escreve, muda,
   for (const [onde, nome, valor] of [[receita(page), 'Pão (un)', '1'], [receita(page), 'Bacon (kg)', '0,050'], [adicional(page, 1), 'Nome', 'Bacon extra'], [adicional(page, 1), 'Preço (R$)', '5,00'], [adicional(page, 1), 'Bacon (kg)', '0,050']] as const) await expect(dentro(onde, nome)).toHaveValue(valor);
   await salvar(page, 'X-bacon alterado.'); // nothing was touched, and nothing changes
   await botao(page, 'X-bacon').tap();
-  await botao(receita(page), 'Tirar Pão').press('Enter'); // what is taken out gives the focus to what comes next
+  await botao(receita(page), 'Tirar queijo').press('Enter'); // the one in the middle: what is taken out gives the focus to what comes next
   await expect(dentro(receita(page), PROCURAR)).toBeFocused();
   await dentro(receita(page), 'Bacon (kg)').fill('0,06');
   await botao(adicional(page, 1), 'Tirar Bacon').press('Enter');
@@ -105,7 +105,7 @@ test('o que já está na receita e nos adicionais aparece como se escreve, muda,
   await expect(dentro(receita(page), 'Bacon (kg)')).toHaveValue('0,060');
   await tipo(page, 'Por unidade').tap();
   await salvar(page, 'X-bacon alterado.');
-  const mudado = { ...X_BACON, receita: [{ ingrediente_id: 41, quantidade: 60 }], adicionais: [{ ...BACON_EXTRA, ingrediente_id: 42, quantidade: 500 }] };
+  const mudado = { ...X_BACON, receita: [{ ingrediente_id: 40, quantidade: 1000 }, { ingrediente_id: 41, quantidade: 60 }], adicionais: [{ ...BACON_EXTRA, ingrediente_id: 42, quantidade: 500 }] };
   expect(cadastro.enviados).toEqual([X_BACON, mudado, { ...mudado, tipo: 'unidade' as const, receita: [] }].map((dados) => ['PUT /3', enviado(dados)]));
 });
 
