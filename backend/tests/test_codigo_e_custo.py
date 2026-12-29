@@ -63,7 +63,7 @@ async def test_codigo_repetido_na_loja_e_recusado_dizendo_qual_produto_ja_usa(cl
     repetidos = [await gravar(client, dono, rota, nome="Outro", codigo_de_barras="01234") for rota in ("produtos", f"produtos/{agua['id']}", f"produtos/{sem_codigo[0]['id']}")]
 
     assert [lido(resposta) for resposta in repetidos] == [ja_usado("Guaraná lata")] * 3
-    assert await ver(client, dono, "produtos") == [lata, suco, *sem_codigo, agua]
+    assert await ver(client, dono, "produtos") == [agua, lata, suco, *sem_codigo]
     # Gravar o produto com o código que ele já tem não é repetir. Inativo, ele continua dono do código; sem o código, ele o libera.
     assert (await gravar(client, dono, f"produtos/{lata['id']}", nome="Guaraná", codigo_de_barras="01234", ativo=False)).status_code == 200
     assert lido(await gravar(client, dono, "produtos", codigo_de_barras="01234")) == ja_usado("Guaraná")

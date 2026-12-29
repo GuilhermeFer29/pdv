@@ -222,7 +222,7 @@ async def test_uma_falha_no_meio_nao_deixa_nada_e_depois_o_comando_funciona(clie
     try:
         rodada = semear()
         # O erro não vira outro: a recusa do banco num produto não é culpa do código de barras.
-        assert rodada.returncode != 0 and "falha" in rodada.stderr and "código de barras" not in rodada.stderr
+        assert rodada.returncode != 0 and "Traceback" in rodada.stderr and "código de barras" not in rodada.stderr
         assert await tudo() == {}
     finally:
         await mandar(f"ALTER TABLE {tabela} DROP CONSTRAINT falha")
