@@ -63,7 +63,10 @@ export function Venda() {
     const noPedido = linhas.some((cada) => cada.produto.id === produto.id);
     dizer(`${noPedido ? `Tudo o que resta de ${produto.nome} já está neste pedido.` : `${produto.nome} acabou no estoque e não pode ser vendido.`} Se chegou mais, lance a entrada em Estoque.`);
   };
+  /** The window that asks before leaving the system, or any other that is not of this screen. */
+  const temOutraJanela = () => janela === null && document.querySelector('dialog[open]') !== null;
   useLeitor(janela !== 'pagamento' && catalogo !== undefined, (codigo) => {
+    if (temOutraJanela()) return;
     fecharLinha();
     const produto = catalogo?.produtos.find(({ codigo_de_barras }) => codigo_de_barras === codigo);
     if (produto && estaAVenda(produto)) tocar(produto);
@@ -75,7 +78,7 @@ export function Venda() {
   const abrirPagamento = () => { if (!motivo && !enviando) { dizer(null); setJanela('pagamento'); } };
   const aoTeclar = useEffectEvent((tecla: KeyboardEvent) => {
     const campo = CAMPOS[tecla.key];
-    if (janela !== null || (!campo && tecla.key !== 'F9')) return;
+    if (janela !== null || temOutraJanela() || (!campo && tecla.key !== 'F9')) return;
     tecla.preventDefault();
     if (!campo) return abrirPagamento();
     const alvo = document.querySelector<HTMLInputElement>(`main [name="${campo}"]`);
