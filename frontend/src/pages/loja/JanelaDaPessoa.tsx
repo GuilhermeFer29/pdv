@@ -1,5 +1,6 @@
+import { useEffect } from 'react';
 import type { Pessoa } from '../../api/loja';
-import type { useFicha } from '../../cadastro';
+import { focarTitulo, type useFicha } from '../../cadastro';
 import { Button } from '../../components/Button';
 import { Dialog } from '../../components/Dialog';
 import { Notice } from '../../components/Notice';
@@ -8,9 +9,10 @@ import { PERFIS } from './CamposDaLoja';
 /** `certeza` is the second step: the person asked to turn the access off, and the window asks if it is really that. */
 export type FichaDeAcesso = { id: number; pessoa: Pessoa; certeza: boolean };
 
-/** Who the person is and the only thing that can be done about it: to turn the access off, which asks first, here itself. At each step the focus goes to the button that takes the place of the last one. */
+/** Who the person is and the only thing that can be done about it: to turn the access off, which asks first, here itself. At each step the focus goes to the button that takes the place of the last one and, if the row that opened it is gone, to the title of the screen. */
 export function JanelaDaPessoa({ valores, mudar, janela: { open, sending, error, onSave, onClose }, euMesmo }: Pick<ReturnType<typeof useFicha<FichaDeAcesso, Pessoa>>, 'valores' | 'mudar' | 'janela'> & { euMesmo: boolean }) {
   const { pessoa, certeza } = valores ?? {};
+  useEffect(() => { if (!open && document.activeElement === document.body) focarTitulo(); }, [open]);
   return (
     // Like the FormDialog: while it sends, it does not close.
     <Dialog title={pessoa?.nome ?? ''} open={open} onClose={() => { if (open && !sending) onClose(); }}>

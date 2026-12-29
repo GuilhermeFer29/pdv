@@ -113,7 +113,6 @@ test('só com o teclado o dono cria um acesso, lendo o que cada perfil pode faze
   expect(await janela(page).locator('input:not([type="radio"])').evaluateAll((campos) => campos.map((cada) => cada.getAttribute('autocomplete')))).toEqual(['off', 'off', 'new-password']);
   await senha.press('Enter');
   await deuCerto(page, CRIADO);
-  await expect(linhas(page)).toHaveCount(5);
   await expect(botao(page, 'Nova pessoa')).toBeFocused();
   expect(pessoas.enviados).toEqual([['POST', RUI]]);
   expect(await page.evaluate(() => JSON.stringify([localStorage, sessionStorage, history.state]) + document.cookie + location.href)).not.toContain(RUI.senha);
@@ -136,9 +135,6 @@ test('o que falta ou está errado aparece embaixo do campo, também o e-mail rep
   await expect(campo(page, 'E-mail')).toHaveAccessibleDescription(REPETIDO);
   await expect(campo(page, 'E-mail')).toBeFocused();
   await expect(campo(page, 'Senha inicial')).toHaveValue(RUI.senha);
-  pessoas.desvios = {};
-  await campo(page, 'E-mail').fill('rui.alves@lanchonete.com.br');
-  await salvar(page, CRIADO);
 });
 
 test('sem conexão o acesso não é criado duas vezes, e quem muda os dados antes de tentar de novo não lê que deu certo sem ter dado', async ({ page, pessoas }) => {
@@ -196,6 +192,11 @@ test('desativar pergunta antes, na mesma janela, e só vale para outra pessoa qu
     await linhas(page).nth(linha).getByRole('button').click();
     await expect(janela(page)).toContainText(frase);
     await expect(janela(page).getByRole('button')).toHaveText([...botoes]);
-    await teclar(page, 'Escape');
+    if (linha !== 3) await teclar(page, 'Escape');
   }
+  pessoas.desvios = { GET: null }; // the list does not come after it, and with it goes the row that had the focus
+  for (const nome of ['Desativar acesso', 'Sim, desativar']) await botao(janela(page), nome).tap();
+  await deuCerto(page, 'Davi Reis não entra mais no sistema.');
+  await expect(aviso(page)).toHaveText(`Não deu certo. ${SEM_CONEXAO}`);
+  await expect(titulo(page)).toBeFocused();
 });

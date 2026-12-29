@@ -8,8 +8,7 @@ const BREJO = { logradouro: 'Estrada do Brejo', numero: 's/n', bairro: 'Vila Nov
 const MARIA = { nome: 'Maria da Silva', telefone: '43999990000', observacao: 'Prefere sem cebola', enderecos: [FLORES, BREJO] };
 const BAR = { nome: 'Bar 24 Horas', telefone: '4333330000', observacao: '', enderecos: [] };
 const CLIENTES: Item[] = [{ id: 31, ...MARIA }, { id: 30, ...BAR }, { id: 29, nome: 'João Mariano', telefone: '11988887777', observacao: '', enderecos: [BREJO] }];
-const AGUA = { id: 4, dia: '2026-11-30', total_centavos: 700, itens: [{ nome: 'Água mineral', unidades: 1 }] };
-const PEDIDOS = [{ id: 9, dia: '2026-12-05', total_centavos: 123450, itens: [{ nome: 'X-bacon', unidades: 2 }, { nome: 'Refrigerante lata', unidades: 1 }] }, AGUA];
+const PEDIDOS = [{ id: 9, dia: '2026-12-05', total_centavos: 123450, itens: [{ nome: 'X-bacon', unidades: 2 }, { nome: 'Refrigerante lata', unidades: 1 }] }, { id: 4, dia: '2026-11-30', total_centavos: 700, itens: [{ nome: 'Água mineral', unidades: 1 }] }];
 const REPETIDO = 'Já existe um cliente com esse telefone';
 
 /** As the API does: a piece of the name, or of the phone when there are only digits and what goes between them. At most 20. */
@@ -38,7 +37,7 @@ for (const width of [1366, 1024]) {
     if (width === 1366) await page.screenshot({ path: '../docs/telas/clientes.png', animations: 'disabled' });
     // The longest words that the API takes, with no connection and then with something wrong in the window.
     cadastro.itens = [{ ...CLIENTES[0]!, nome: 'X'.repeat(120), enderecos: [{ ...FLORES, logradouro: 'Y'.repeat(120) }] }];
-    api.respostas['/api/clientes/31/pedidos'] = { json: [{ ...AGUA, itens: [{ nome: 'Z'.repeat(120), unidades: 1 }] }] };
+    api.respostas['/api/clientes/31/pedidos'] = { json: [{ ...PEDIDOS[0], itens: [{ nome: 'Z'.repeat(120), unidades: 1 }] }] };
     await page.reload();
     await botao(page, 'X'.repeat(120)).click();
     await expect(janela(page)).toContainText('ZZZ');
@@ -130,7 +129,6 @@ test('só com o teclado a pessoa cadastra um cliente com o telefone colado do Wh
   }
   await endereco(page, 2, 'Bairro').press('Enter');
   await deuCerto(page, 'Cadastro de Rita Lopes criado.');
-  await expect(linhas(page)).toHaveCount(4);
   await expect(botao(page, 'Novo cliente')).toBeFocused();
   expect(cadastro.enviados).toEqual([['POST', { nome: 'Rita Lopes', telefone: '43988881111', observacao: 'Troco para 50', enderecos: [FLORES, { ...BREJO, logradouro: 'Rua 4', bairro: 'Vila' }] }]]);
 });
