@@ -2,7 +2,7 @@ import { expect, type Page } from '@playwright/test';
 import { abrirPronta, botao, campo, conferirTela, deuCerto, fecharSemSalvar, janela, linhas, naoSalvou, salvar, segurar, simularLista, teclar, titulo, type Item } from './cadastro';
 import { ABERTO, abrir as abrirCaixa, aReceber, AGORA, ler, pedido as aReceberDe, test as noCaixa, tocar } from './caixa';
 import { abrir as abrirFila, firmar, PAGO, pedido, test as naFila, tocar as tocarNaFila } from './fila';
-import { aviso, DONO, entrar, guardar, sair, SESSAO, test as base, TERMINOU, VENCIDA, type Resposta } from './simulacao';
+import { aviso, DONO, entrar, guardar, recusa, sair, SESSAO, test as base, TERMINOU, VENCIDA, type Resposta } from './simulacao';
 import { abrir as abrirVenda, atencao, itens, pedir, produto, test as naVenda } from './venda';
 
 const SUCO: Item = { ...produto(3, 'Suco', 1, 2200), custo_centavos: null, ncm: null };
@@ -78,6 +78,7 @@ for (const [caminho, abre, campos, chamada, certo, passo] of [
 ] as const) {
   test(`a sessão que vence ao salvar em ${caminho}, "${abre}", devolve a janela preenchida à mesma pessoa e na mesma aba, e nunca a outra`, async ({ page, context, api, produtos, clientes, pessoas }) => {
     const outraAba = await context.newPage();
+    await page.bringToFront(); // behind the other tab, each touch takes seconds
     const antes = api.respostas[chamada]!;
     for (const nome of [DONO.nome, 'Bia Lima']) {
       await abrirPronta(page, caminho, DONO);
@@ -92,6 +93,7 @@ for (const [caminho, abre, campos, chamada, certo, passo] of [
       for (const lista of [produtos, clientes, pessoas]) lista.desvios = {};
       Object.assign(api.respostas, { [chamada]: antes, '/api/entrar': { json: { ...DONO, nome } } });
       await outraAba.goto(caminho);
+      await page.bringToFront();
       await entrar(page);
       for (const aba of [page, outraAba]) await expect(botao(aba, abre)).toBeVisible();
       await expect(janela(outraAba)).toHaveCount(0);
@@ -171,6 +173,17 @@ test('um cliente que outra pessoa mudou também pergunta, mesmo com outro telefo
   expect(clientes.enviados).toEqual([['PUT /31', { nome: 'Maria da Silva', telefone: '43988887777', observacao: 'Paga no Pix', enderecos: [] }]]);
 });
 
+test('trocar o nome e o telefone de um cliente e ficar sem resposta não é dado como mudança de outra pessoa', async ({ page, clientes }) => {
+  await abrirPronta(page, '/clientes', DONO);
+  await abrirCom(page, 'Maria da Silva', { Nome: 'Mariana', 'Telefone com DDD': '43988887777' });
+  clientes.desvios.PUT = 'gravou e caiu';
+  await salvar(page).then(() => naoSalvou(page));
+  await campo(page, 'Telefone com DDD').fill('43988886666'); // and corrected before trying again
+  clientes.desvios = {};
+  await salvar(page, 'Cadastro de Mariana alterado.');
+  expect(clientes.itens[0]).toMatchObject({ nome: 'Mariana', telefone: '43988886666' });
+});
+
 noCaixa.describe('no caixa', () => {
   /** What another device does in the store, and the time until this one asks. */
   const passar = async (page: Page, loja: object, mudou: object = {}) => { Object.assign(loja, mudou); await page.clock.runFor(5000); };
@@ -204,6 +217,17 @@ noCaixa.describe('no caixa', () => {
     await passar(page, loja, { caixa: { ...ABERTO, id: 8 } });
     await tocar(page, 'Fechar caixa com R$ 5,00');
     await expect.poll(() => loja.enviados).toEqual([['caixa/fechar', { caixa_id: 7, contado_centavos: 500 }]]);
+  });
+
+  noCaixa('o caixa que outro aparelho abre não troca a janela debaixo do dedo nem apaga o valor, e diz quem abriu; e o troco é dito mesmo que a tela pare logo depois', async ({ page, loja }) => {
+    await passar(page, loja, { caixa: null });
+    await tocar(page, ['Receber pedido 48', '5', '00']);
+    await passar(page, loja, { caixa: ABERTO });
+    await ler(page, { valores: { 'Dinheiro na gaveta': 'R$ 5,00' } });
+    await expect(botao(janela(page), 'Pix')).toHaveCount(0);
+    await tocar(page, 'Abrir caixa com R$ 5,00', { certo: 'Caixa aberto por Ana Souza, com R$ 100,00 na gaveta. Agora receba o pagamento.' });
+    loja.desvios['pedidos/a-receber'] = null;
+    await tocar(page, ['Dinheiro com troco', 'R$ 60,00', 'Concluir'], { certo: 'Pedido 48 recebido. Troco de R$ 9,00. Esta tela está parada há menos de 1 min: o sistema não responde. Ela volta a andar sozinha.' });
   });
 
   noCaixa('as janelas do dinheiro também perguntam antes de perder o que foi digitado', async ({ page, loja }) => {
@@ -242,6 +266,11 @@ noCaixa.describe('no caixa', () => {
     Object.assign(loja, { caixa: { ...ABERTO, id: 8 }, desvios: {} });
     await page.reload();
     await ler(page, { duvida: DE_ANTES, porque: 'Toque em Tentar de novo.' });
+    loja.desvios['caixa/movimentos'] = recusa(409, 'O caixa está fechado, e nada foi gravado.');
+    await tocar(page, 'Tentar de novo', { errado: 'O caixa está fechado, e nada foi gravado.' });
+    loja.desvios['caixa/movimentos'] = null;
+    await tocar(page, 'Tirar R$ 5,00 do caixa', { duvida: 'Não sabemos se a sangria de R$ 5,00 entrou.' }); // this send is of today
+    loja.desvios = {};
     await tocar(page, 'Tentar de novo', { certo: 'Sangria registrada: R$ 5,00.' });
     expect(loja.enviados[1]).toEqual(loja.enviados[0]);
     await sair(page).tap(); // answered, there is nothing to say

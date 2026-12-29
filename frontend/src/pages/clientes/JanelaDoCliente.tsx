@@ -6,9 +6,9 @@ import { formatarTelefone } from '../../formato';
 import { escreverEndereco } from '../../venda';
 import { abrirFicha, CamposDoCliente, conferirCliente, FICHA_NOVA, type FichaDeCliente } from './CamposDoCliente';
 
-/** The client as it is now. The API only looks for a piece of phone or of name: someone who has neither of the two any more was changed by someone else, and nobody can say to what. */
-async function relerCliente({ id, telefone, nome }: FichaDeCliente): Promise<FichaDeCliente> {
-  for (const busca of [telefone, nome]) {
+/** The client as it is now. The API only looks for a piece of phone or of name: `enviados` is what this window sent and had no answer, which may be how the client is now. Someone who has none of these any more was changed by someone else, and nobody can say to what. */
+async function relerCliente({ id, telefone, nome }: FichaDeCliente, enviados: readonly DadosDoCliente[]): Promise<FichaDeCliente> {
+  for (const busca of [telefone, nome, ...enviados.map((enviado) => enviado.telefone)]) {
     const achado = (await buscarClientes(busca)).find((cliente) => cliente.id === id);
     if (achado) return abrirFicha(achado);
   }

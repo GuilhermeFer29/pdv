@@ -53,7 +53,7 @@ export const ligar = <Valores>({ valores, erros, mudar }: Campos<Valores>, campo
 });
 /** `conferir` says what is wrong in each field and what goes to the API, which only counts when nothing is wrong. `lista` is what the screen shows, and `listar` asks the API for it: it receives what was sent when the answer was lost, and what goes now. `contar` writes the notice of what was saved. `unico` is the field that two records never share: when the API refuses it (409), the sentence goes below it. `acharCampo` says which field any other refusal is about, if it is about one.
  * `duvidar` is for what must not be sent twice: what the window says when the answer was lost, in place of saying that it was not saved, and when it is closed after that.
- * `reler` reads the record again right before saving, as the window writes it, and `comparados` are the fields that the person reads about when someone else changed it meanwhile.
+ * `reler` reads the record again right before saving, as the window writes it: it receives what was read before and everything that was sent without an answer. And `comparados` are the fields that the person reads about when someone else changed it meanwhile.
  * `rascunho` is the name of the window among the ones that come back filled after a session that ended, and `segredo`, the field that comes back empty. */
 type Regras<Valores, Dados> = {
   conferir: (valores: Valores) => { erros: Erros<Valores>; dados: Dados };
@@ -64,7 +64,7 @@ type Regras<Valores, Dados> = {
   unico?: keyof Valores & keyof Dados;
   acharCampo?: (frase: string, valores: Valores) => keyof Valores | undefined;
   duvidar?: (dados: Dados) => string | undefined;
-  reler?: (antes: Valores) => Promise<Valores>;
+  reler?: (antes: Valores, enviados: readonly Dados[]) => Promise<Valores>;
   comparados?: Comparados<Valores, Dados>;
   rascunho?: string;
   segredo?: keyof Valores;
@@ -135,7 +135,7 @@ export function useFicha<Valores extends { id: number | null; original?: unknown
     juntar({ inicio: antes, conflito: null, tentativas: tentativas + 1, enviando: !errada, erro: null, repetido: null });
     if (errada) return;
     try {
-      const deAgora = reler && valores.id !== null ? await reler(antes) : null;
+      const deAgora = reler && valores.id !== null ? await reler(antes, perdida.current?.todos ?? []) : null;
       const mudado = deAgora && comparar(antes, deAgora, dados);
       if (mudado?.frases.length) return juntar({ enviando: false, conflito: mudado, velha: true });
       // What the window does not show goes back as it is now.

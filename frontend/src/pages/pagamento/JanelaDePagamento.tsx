@@ -71,7 +71,7 @@ const INICIO: Estado = { fase: null, aConferir: null, abriu: null };
 /**
  * How an order is paid, wherever it comes from. The window knows the `total` and hands over the parts: `receber` does the rest, which may be to register the order and then pay it, and closes the window (`open`) when it ends.
  * What it throws decides what comes next. With a status from 400 to 499 nothing was received: its sentence is shown and the person chooses again. With any other, nobody knows: the window only offers to call `receber` again with the same parts, so each step of it has to be one that the API recognizes when repeated.
- * Without an open register, which whoever uses it may already know (`caixaFechado`) or the API may say, the same window opens it and comes back. After `onClose` what is behind the window may be old, so it is fetched again.
+ * Without an open register, which whoever uses it may already know (`caixaFechado`) or the API may say, the same window opens it and comes back. It stays there until the person answers, even if another device opens the register meanwhile: the finger that is on its way to the keypad would choose a form of payment. After `onClose` what is behind the window may be old, so it is fetched again.
  */
 export function JanelaDePagamento({ title, total, open, caixaFechado = false, receber, onClose }: Props) {
   const envio = useEnvio();
@@ -79,7 +79,8 @@ export function JanelaDePagamento({ title, total, open, caixaFechado = false, re
   const mudar = (parte: Partial<Estado>) => setEstado((antes) => ({ ...antes, ...parte }));
   const recomecar = () => { setEstado(INICIO); envio.limpar(); };
   const primeira = total ? 'formas' : 'dividir';
-  const atual = fase ?? (caixaFechado ? 'abrir' : primeira);
+  if (open && caixaFechado && fase === null) mudar({ fase: 'abrir' });
+  const atual = fase ?? primeira;
   const concluir = (partes: Parte[]) => envio.enviar(() => receber(partes).then(recomecar, async (falha) => {
     // The same number says that the register is closed and that the order was already paid. Who knows is the register.
     const fechado = falha instanceof ErroDaApi && falha.status === 409 && (await verCaixa().catch(() => undefined)) === null;

@@ -31,5 +31,5 @@ Notas opcionais das revisões, para resolver juntas no último pedido da fase 2.
 - Na venda, a barra da fila não diz quais pedidos ainda falta receber. A tela da fila diz.
 - Na contagem de estoque, se algo é vendido com a janela aberta, a diferença que a pessoa leu não é a que fica gravada.
 - Quando a resposta de um cadastro se perde, a janela diz "Não foi salvo", e pode ter sido. Tentar de novo não duplica nada.
-- Se a sessão vence no meio de um cancelamento, ou de um pagamento com troco ou dividido, o que estava digitado naquela janela se perde. As outras janelas voltam preenchidas.
+- Se a sessão vence no meio de um cancelamento, de um pagamento com troco ou dividido, ou ao abrir o caixa de dentro do pagamento, o que estava digitado naquela janela se perde. As outras janelas voltam preenchidas.
 - O bloco de produto com o selo "Acabando" precisa de cerca de 170 px: em 1366 px cabem 4 colunas, e não as 5 do `DESIGN.md`.

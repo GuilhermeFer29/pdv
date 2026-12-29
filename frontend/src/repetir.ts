@@ -38,12 +38,12 @@ export function useRepetir<Dados>(buscar: () => Promise<Dados>, intervalo: numbe
 /** What a screen says while it shows an old answer, or `null` when it has the last one. */
 export const dizerParada = (desde: number | null, oQue: string) => desde && `${oQue} está parada há ${formatarEspera(new Date(desde).toISOString(), Date.now()).replace(/^0/, 'menos de 1')}: o sistema não responde. Ela volta a andar sozinha.`;
 
-/** The path of useCadastro for a screen that follows the store by itself. Nothing in it goes away while the new answer is on its way, nor when it does not come: then it says for how long it has been still. */
+/** The path of useCadastro for a screen that follows the store by itself. Nothing in it goes away while the new answer is on its way, nor when it does not come: then it says for how long it has been still, after what was done, which may have the change to give back. */
 export function useAoVivo<Dados>(buscar: () => Promise<Dados>, intervalo: number | null) {
   const { dados, falha, semRespostaDesde, atualizar } = useRepetir(buscar, intervalo);
   const [aviso, avisar] = useState<string | null>(null);
   const parada = dados ? dizerParada(semRespostaDesde, 'Esta tela') : null;
-  const notice = parada ? { tone: 'warning' as const, message: parada } : { tone: 'success' as const, message: aviso, onClose: () => { avisar(null); focarTitulo(); } };
+  const notice = parada && !aviso ? { tone: 'warning' as const, message: parada } : { tone: 'success' as const, message: aviso && [aviso, parada].filter(Boolean).join(' '), onClose: () => { avisar(null); focarTitulo(); } };
   return { dados, atualizar, avisar, pagina: { loading: !dados && !falha, failure: !dados && falha ? { message: falha, onRetry: () => { focarTitulo(); void atualizar(); } } : undefined, notice } };
 }
 

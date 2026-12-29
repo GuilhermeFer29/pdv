@@ -29,15 +29,15 @@ export function JanelaDeMovimento({ tipo, open, onDone, onClose }: Props) {
   const mudar = (parte: Partial<Movimento>) => setMovimento((antes) => ({ ...antes, ...parte, identificador: crypto.randomUUID() }));
   const limpar = () => { envio.limpar(); setMovimento(novo(tipo)); setSemMotivo(0); };
   const valor = formatarDinheiro(movimento.valor_centavos);
-  const mover = () => moverDinheiro(movimento).then(() => { limpar(); onDone(`${feito}: ${valor}.`); });
-  const seSePerder = dizerDuvida(movimento);
-  const envio = useEnvio(lerPendente(tipo) && [mover, seSePerder]);
+  const mover = (qual: Movimento) => moverDinheiro(qual).then(() => { limpar(); onDone(`${feito}: ${valor}.`); });
+  const envio = useEnvio(lerPendente(tipo) && [() => mover(movimento), dizerDuvida(movimento)]);
   const digitado = envio.duvida === null && (movimento.valor_centavos > 0 || movimento.motivo.trim() !== '');
   useRascunho(tipo, () => (digitado && !lerPendente(tipo) ? movimento : null), setMovimento); // what was sent is already kept
   const lancar = () => {
     if (!movimento.valor_centavos) return envio.recusar('Digite o valor no teclado ao lado.');
     if (!movimento.motivo.trim()) return setSemMotivo(semMotivo + 1);
-    return envio.enviar(mover, seSePerder);
+    const deAgora = { ...movimento, quando: undefined }; // the one that was refused is over: this is another send
+    return envio.enviar(() => mover(deAgora), dizerDuvida(deAgora));
   };
   return (
     <MoneyDialog title={titulo} open={open} step={String(semMotivo)} sent={envio} onClose={() => { if (envio.duvida === null) limpar(); onClose(); }}>
