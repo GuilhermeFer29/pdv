@@ -55,3 +55,15 @@
     * { transition: none !important; animation: none !important; }
   }
 }
+
+/* The receipt on the paper of 80 mm, alone and in black. The printer reaches 72 mm of it: with 48 letters in a line, each one has 1.5 mm, which is 0.6 of the size of Chivo Mono.
+   The page has a name, so the other screens go on being printed on the paper of whoever prints them. A longer receipt goes on in the next page, with no gap between them on a roll. */
+@page cupom { size: 80mm 297mm; margin: 0; }
+
+.cupom { display: none; }
+
+@media print {
+  .cupom { display: block; page: cupom; width: 80mm; padding: 4mm; font-size: 2.5mm; color: CanvasText; }
+  body:has(> .cupom) { background: none; }
+  body:has(> .cupom) > :not(.cupom) { display: none; }
+}

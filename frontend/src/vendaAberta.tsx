@@ -45,7 +45,8 @@ function guardar(quem: string, venda: Venda, minha: { current: string | null }):
   if (minha.current && lerGuardada().enviado?.identificador === minha.current) apagar();
   return !aPerder;
 }
-type Aviso = { tone: 'success' | 'warning' | 'failure'; message: string };
+/** `pedido` is the number of the record of the order that was made, whose receipt can be seen. */
+type Aviso = { tone: 'success' | 'warning' | 'failure'; message: string; pedido?: number };
 /** `enviando` is the number of the order that is on its way. The notices are kept by person: nobody reads the ones of someone else. `interrompida` is what `lido`, who is in, left in the browser before the page opened, until that person decides; `aConferir` is the number of a sale that came back from there and had entered. `semLugar`: the browser could not keep the sale. */
 type Estado = { venda: Venda; enviando: string | null; avisos: Record<string, Aviso | null>; lido: string; interrompida: Interrompida | null; aConferir: string | null; semLugar: boolean };
 type Valor = {
@@ -122,16 +123,16 @@ export function ProvedorDeVenda({ children }: { children: ReactNode }) {
     }
   };
   // Asked again after a payment whose answer was lost, the API says whether it entered.
-  const contar = (pedido: Pedido): Aviso => ({ tone: 'success', message: pedido.pagamentos.length ? contarVenda(pedido) : `Pedido ${pedido.numero} enviado para a cozinha. Falta receber ${formatarDinheiro(pedido.total_centavos)}.` });
+  const contar = (pedido: Pedido): Aviso => ({ tone: 'success', pedido: pedido.id, message: pedido.pagamentos.length ? contarVenda(pedido) : `Pedido ${pedido.numero} enviado para a cozinha. Falta receber ${formatarDinheiro(pedido.total_centavos)}.` });
   const receber = (partes: Parte[]) => enviar(async (pedido) => {
     // Who sent it is gone, and nobody else pays in their name.
-    if (lerSessao()?.token !== sessao?.token) return { tone: 'warning', message: `A sua sessão terminou antes do pagamento. ${contar(pedido).message}` };
+    if (lerSessao()?.token !== sessao?.token) return { tone: 'warning', pedido: pedido.id, message: `A sua sessão terminou antes do pagamento. ${contar(pedido).message}` };
     const pago = await pagarPedido(pedido.id, partes).catch((causa) => {
       const { status, message } = lerFalha(causa);
       const falha = new ErroDaApi(`O pedido ${pedido.numero} já foi para a cozinha. ${message}`, status);
       throw RECUSAS.includes(status) ? recusar(falha) : duvidar(falha, semPagamento(pedido.numero));
     });
-    return { tone: 'success', message: contarVenda(pago) };
+    return { tone: 'success', pedido: pago.id, message: contarVenda(pago) };
   });
   const receberDepois = () => enviar(contar);
 
