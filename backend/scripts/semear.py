@@ -178,24 +178,17 @@ async def semear_demonstracao() -> str:
     return "A Lanchonete Modelo de demonstração foi criada. Na tela de entrar, escolha um dos três perfis: não há senha."
 
 
-async def _rodar_demonstracao() -> None:
+async def _rodar(senha: str, demonstracao: bool) -> None:
     try:
-        print(await semear_demonstracao())
+        print(await (semear_demonstracao() if demonstracao else semear(_conferir_usuarios(senha))))
     finally:
         await engine.dispose()
-
-
-async def _rodar(senha: str) -> None:
-    try:
-        print(await semear(_conferir_usuarios(senha)))
-    finally:
-        await engine.dispose()
-    for perfil, email in EMAILS.items():
+    for perfil, email in EMAILS.items() if not demonstracao else ():
         print(f"  {perfil.value}: {email}")
 
 
 if __name__ == "__main__":
     try:
-        asyncio.run(_rodar_demonstracao() if "--demonstracao" in sys.argv[1:] else _rodar(os.environ.get("SENHA_INICIAL", "")))
+        asyncio.run(_rodar(os.environ.get("SENHA_INICIAL", ""), demonstracao=sys.argv[1:] == ["--demonstracao"]))
     except Recusa as recusa:
         raise SystemExit(str(recusa)) from None

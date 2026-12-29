@@ -58,9 +58,7 @@ def _inventar_pedido(sorteio: Random, a_venda: list[ProdutoDoDono], clientes: li
         itens.append({"produto_id": produto.id, "unidades": unidades, "adicionais": [adicional.nome for adicional in adicionais], "remocoes": [remocao for remocao in produto.remocoes if sorteio.random() < 0.1]})
         total += (produto.preco_centavos + sum(adicional.preco_centavos for adicional in adicionais)) * unidades
     tipo = _sortear(sorteio, TIPOS)
-    para_quem: dict[str, object] = {"nome": sorteio.choice(NOMES if tipo is TipoPedido.RETIRADA else ("", *NOMES))}
-    if tipo is TipoPedido.BALCAO:
-        para_quem["mesa"] = sorteio.choice((None, None, *"12345678"))
+    para_quem: dict[str, object] = {"nome": sorteio.choice(NOMES if tipo is TipoPedido.RETIRADA else ("", *NOMES)), "mesa": sorteio.choice((None, None, *"12345678")) if tipo is TipoPedido.BALCAO else None}
     if tipo is TipoPedido.ENTREGA:
         cliente = sorteio.choice(clientes)
         endereco = sorteio.choice(cliente.enderecos)
@@ -126,11 +124,8 @@ def _cancelar(livro: Livro, partes: list[Payment], vendas: list[StockMovement], 
     linhas: list[SQLModel] = [OrderStep(**quem, preparo=Preparo.CANCELADO, criado_em=quando, motivo=motivo, lanche_feito=lanche_feito, autorizado_por=autorizado_por)]
     linhas += [CashMovement(**quem, caixa_id=parte.caixa_id, identificador=uuid4(), tipo=TipoMovimentoCaixa.DEVOLUCAO, forma=parte.forma, valor_centavos=parte.valor_centavos, motivo=motivo, criado_em=quando) for parte in partes]
     livro.gaveta -= sum(parte.valor_centavos for parte in partes if parte.forma is FormaPagamento.DINHEIRO)
-    for venda in vendas:
-        linhas.append(livro.mover(venda.produto_id, TipoMovimento.CANCELAMENTO, -venda.quantidade, quando, motivo))
-        if lanche_feito:
-            linhas.append(livro.mover(venda.produto_id, TipoMovimento.PERDA, venda.quantidade, quando, motivo))
-    return linhas
+    volta = [livro.mover(venda.produto_id, TipoMovimento.CANCELAMENTO, -venda.quantidade, quando, motivo) for venda in vendas]
+    return linhas + volta + ([livro.mover(venda.produto_id, TipoMovimento.PERDA, venda.quantidade, quando, motivo) for venda in vendas] if lanche_feito else [])
 
 
 def _escrever_pedido(livro: Livro, caixa_id: int, entrou: datetime, preparo: Preparo) -> tuple[Order, list[SQLModel]]:
