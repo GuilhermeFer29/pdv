@@ -59,6 +59,9 @@ for (const width of [1366, 1024]) {
 test('só com o teclado o dono cria uma senha para alguém, vendo-a antes de salvar, numa janela que toma o lugar da outra', async ({ page, pessoas }) => {
   await botao(page, 'Bia Lima').press('Enter');
   await daPessoa(page).toHaveText(['Fechar', 'Criar senha nova', 'Desativar acesso']);
+  await botao(janela(page), 'Desativar acesso').press('Enter');
+  await daPessoa(page).toHaveText(['Fechar', 'Não desativar', 'Sim, desativar']); // while it asks, there is nothing else to touch
+  await botao(janela(page), 'Não desativar').press('Enter');
   await botao(janela(page), 'Criar senha nova').press('Enter');
   await expect(janela(page)).toContainText('Anote a senha para passar à pessoa. Onde ela já estiver dentro do sistema, vai precisar entrar de novo.');
   const senha = campo(page, 'Senha nova');
