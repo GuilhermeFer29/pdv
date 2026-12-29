@@ -4,9 +4,9 @@ O x-bacon custa R$ 22,00 e o bacon extra, R$ 5,00; o refrigerante, R$ 7,00; o su
     dia 9:  10h15 balcão   2 x-bacon com bacon extra e 1 refrigerante  6100, no Pix
             23h59 retirada 1 suco                                      1000, em dinheiro, já no dia 10
     dia 10: 0h00  balcão   3 refrigerantes                             2100, em dinheiro
-            19h30 entrega  1 x-bacon e 1 refrigerante                  2900, em débito e crédito; no dia 11, corrigido para crédito
+            19h30 entrega  1 x-bacon e 1 refrigerante, taxa de 750     3650, em débito e crédito; no dia 11, corrigido para crédito
             20h00 balcão   1 x-bacon                                   2200, em dinheiro; no dia 11, cancelado com o lanche feito
-            20h30 balcão   1 suco                                      1000, cancelado sem pagar
+            20h30 entrega  1 suco, taxa de 500                         1500, cancelado sem pagar
     dia 11: 10h45 retirada 1 suco e 1 refrigerante                     1700, a receber
 """
 from datetime import UTC, datetime
@@ -65,7 +65,7 @@ async def tres_dias(client, dono, acertar_relogio) -> dict[str, dict]:
     refri, suco = [(await gravar(client, dono, "produtos", nome=nome, preco_centavos=preco, custo_centavos=custo)).json() for nome, preco, custo in (("Refrigerante", 700, 300), ("Suco", 1000, None))]
     for chave, quantidade in (("pao", 50_000), ("bacon", 1000)):
         await lancar(client, dono, "contagens", cardapio[chave], quantidade)
-    cliente = (await gravar(client, dono, "clientes")).json()["id"]
+    na_casa = {"tipo": "entrega", "cliente_id": (await gravar(client, dono, "clientes")).json()["id"], "endereco": ENDERECO}
     await enviar(client, dono, "caixa/abrir", fundo_centavos=0)
 
     acertar_relogio(9, "10:15")
@@ -82,16 +82,16 @@ async def tres_dias(client, dono, acertar_relogio) -> dict[str, dict]:
 
     acertar_relogio(10, "19:30")
     await enviar(client, dono, "caixa/abrir", fundo_centavos=0)
-    entrega = await vender_itens(client, dono, 2900, (xbacon, 1), (refri, 1), tipo="entrega", cliente_id=cliente, endereco=ENDERECO)
+    entrega = await vender_itens(client, dono, 3650, (xbacon, 1), (refri, 1), **na_casa, taxa_de_entrega_centavos=750)
     acertar_relogio(10, "20:00")
     errado = await vender_itens(client, dono, 2200, (xbacon, 1))
     await pagar(client, dono, errado, ("dinheiro", 2200))
     acertar_relogio(10, "20:30")
-    assert (await cancelar(client, atendente, await vender_itens(client, dono, 1000, (suco, 1)))).status_code == 200
+    assert (await cancelar(client, atendente, await vender_itens(client, dono, 1500, (suco, 1), **na_casa, taxa_de_entrega_centavos=500))).status_code == 200
     acertar_relogio(10, "23:59")
-    await pagar(client, dono, entrega, ("debito", 1900), ("credito", 1000))
+    await pagar(client, dono, entrega, ("debito", 1900), ("credito", 1750))
     acertar_relogio(11, "00:00")
-    assert (await pagar(client, dono, entrega, ("credito", 2900), metodo="PUT")).status_code == 200
+    assert (await pagar(client, dono, entrega, ("credito", 3650), metodo="PUT")).status_code == 200
     await fechar(client, dono)
 
     acertar_relogio(11, "10:45")
@@ -111,30 +111,31 @@ async def test_os_tres_dias_juntos_dao_as_contas_feitas_a_mao(client, dono, tres
     numero = {chave: {"produto_id": produto["id"]} for chave, produto in tres_dias.items()}
     # Igualdade exata: a resposta não traz nada além disto.
     assert visto == {
-        # 6100 + 1000 + 2100 + 2900 + 1700, em cinco pedidos. Cancelados, 2200 + 1000.
-        "resumo": {"vendido_centavos": 13_800, "pedidos": 5, "medio_centavos": 2760, "a_receber_centavos": 1700, "cancelado_centavos": 3200},
-        # O que ficou, 6100 + 3100 + 2900, é o vendido menos o que falta receber.
-        **dinheiro(dinheiro=(1000 + 2100 + 2200, 2200), pix=(6100, 0), credito=(2900, 0)),
-        "tipos": por("tipo", balcao=(2, 8200), retirada=(2, 2700), entrega=(1, 2900)),
-        "horas": [{"hora": hora, "pedidos": pedidos, "vendido_centavos": vendido} for hora, pedidos, vendido in ((0, 1, 2100), (10, 2, 7800), (19, 1, 2900), (23, 1, 1000))],
-        # Com o adicional, os três somam o vendido.
+        # 6100 + 1000 + 2100 + 3650 + 1700, em cinco pedidos. Cancelados, 2200 + 1500: a taxa que valeu é só a da outra entrega.
+        "resumo": {"vendido_centavos": 14_550, "pedidos": 5, "medio_centavos": 2910, "a_receber_centavos": 1700, "cancelado_centavos": 3700, "taxas_de_entrega_centavos": 750},
+        # O que ficou, 6100 + 3100 + 3650, é o vendido menos o que falta receber.
+        **dinheiro(dinheiro=(1000 + 2100 + 2200, 2200), pix=(6100, 0), credito=(3650, 0)),
+        "tipos": por("tipo", balcao=(2, 8200), retirada=(2, 2700), entrega=(1, 3650)),
+        "horas": [{"hora": hora, "pedidos": pedidos, "vendido_centavos": vendido} for hora, pedidos, vendido in ((0, 1, 2100), (10, 2, 7800), (19, 1, 3650), (23, 1, 1000))],
         "produtos": [numero["refri"] | saiu("Refrigerante", 6, 4200), numero["xbacon"] | saiu("X-bacon", 3, 6600), numero["suco"] | saiu("Suco", 2, 2000)],
         "adicionais": [saiu("Bacon extra", 2, 1000)],
-        # Vendido sem os sucos: 13.800 - 2.000. Custo: 3 x-bacon a 900, 1 refrigerante a 300 e 5 a 400.
+        # Vendido sem a taxa e sem os sucos: 14.550 - 750 - 2.000. Custo: 3 x-bacon a 900, 1 refrigerante a 300 e 5 a 400.
         "ganho": {"vendido_centavos": 11_800, "custo_centavos": 5000, "ganho_centavos": 6800},
         "sem_custo": ["Suco"],
         "perdas": [numero[chave] | {"nome": nome, "unidade": unidade, "motivo": motivo, "quantidade": quantidade} for chave, nome, unidade, motivo, quantidade in (("bacon", "Bacon", "kg", "Veio errado", 50), ("pao", "Pão", "un", "Mofou", 3000), ("pao", "Pão", "un", "Veio errado", 1000))],
-        "cancelamentos": [{"dia": "2026-03-10", "numero": numero_do_dia, "total_centavos": total, "motivo": motivo, "cancelado_por": quem} for numero_do_dia, total, motivo, quem in ((4, 1000, "Desistiu", "atendente Lanchonete A"), (3, 2200, "Veio errado", "dono Lanchonete A"))],
+        "cancelamentos": [{"dia": "2026-03-10", "numero": numero_do_dia, "total_centavos": total, "motivo": motivo, "cancelado_por": quem} for numero_do_dia, total, motivo, quem in ((4, 1500, "Desistiu", "atendente Lanchonete A"), (3, 2200, "Veio errado", "dono Lanchonete A"))],
     }
+    # Os produtos, 4200 + 6600 + 2000, os adicionais, 1000, e as taxas, 750, somam o vendido.
+    assert sum(linha["vendido_centavos"] for linha in visto["produtos"] + visto["adicionais"]) + visto["resumo"]["taxas_de_entrega_centavos"] == visto["resumo"]["vendido_centavos"]
 
 
 @pytest.mark.parametrize(("dia", "resumo", "formas", "horas", "ganho", "perdas", "cancelados"), [
     # O suco do fim do dia foi vendido no dia 9 e pago no dia 10.
-    ("09", (7100, 2, 3550, 0, 0), {"pix": (6100, 0)}, [10, 23], (6100, 2100, 4000), [("Pão", 2000)], []),
+    ("09", (7100, 2, 3550, 0, 0, 0), {"pix": (6100, 0)}, [10, 23], (6100, 2100, 4000), [("Pão", 2000)], []),
     # A correção da entrega, já no dia 11, troca a forma e não o dia em que o dinheiro entrou.
-    ("10", (5000, 2, 2500, 0, 3200), {"dinheiro": (5300, 0), "credito": (2900, 0)}, [0, 19], (5000, 2500, 2500), [("Pão", 1000)], [4, 3]),
+    ("10", (5750, 2, 2875, 0, 3700, 750), {"dinheiro": (5300, 0), "credito": (3650, 0)}, [0, 19], (5000, 2500, 2500), [("Pão", 1000)], [4, 3]),
     # O lanche do dia 10 foi cancelado no dia 11: o dinheiro e o pão saem no 11, e o pedido continua no 10.
-    ("11", (1700, 1, 1700, 1700, 0), {"dinheiro": (0, 2200)}, [10], (700, 400, 300), [("Bacon", 50), ("Pão", 1000)], []),
+    ("11", (1700, 1, 1700, 1700, 0, 0), {"dinheiro": (0, 2200)}, [10], (700, 400, 300), [("Bacon", 50), ("Pão", 1000)], []),
 ])
 async def test_cada_dia_vai_da_meia_noite_a_meia_noite_de_brasilia(client, dono, tres_dias, dia, resumo, formas, horas, ganho, perdas, cancelados):
     visto = await relatorio(client, dono, f"2026-03-{dia}")
@@ -159,7 +160,7 @@ async def test_dia_sem_nada_vem_zerado_e_faz_as_mesmas_consultas_de_um_periodo_c
     await relatorio(client, dono, "2026-03-09", "2026-03-11")
 
     assert vazio == {
-        "resumo": {"vendido_centavos": 0, "pedidos": 0, "medio_centavos": 0, "a_receber_centavos": 0, "cancelado_centavos": 0}, **dinheiro(), "tipos": por("tipo", **dict.fromkeys(TIPOS, (0, 0))),
+        "resumo": {"vendido_centavos": 0, "pedidos": 0, "medio_centavos": 0, "a_receber_centavos": 0, "cancelado_centavos": 0, "taxas_de_entrega_centavos": 0}, **dinheiro(), "tipos": por("tipo", **dict.fromkeys(TIPOS, (0, 0))),
         "horas": [], "produtos": [], "adicionais": [], "ganho": None, "sem_custo": [], "perdas": [], "cancelamentos": [],
     }
     assert len(comandos) == 2 * do_vazio
@@ -223,7 +224,7 @@ async def test_uma_loja_nao_entra_na_conta_da_outra(client, dono, outra_loja, ac
 
     minha = await relatorio(client, dono, "2026-03-09")
     assert await relatorio(client, outra_loja, "2026-03-09") == da_outra
-    assert (tuple(minha["resumo"].values()), minha["recebido"]["ficou_centavos"], minha["adicionais"]) == ((5400, 1, 5400, 0, 2200), 5400, [saiu("Bacon extra", 2, 1000)])
+    assert (tuple(minha["resumo"].values()), minha["recebido"]["ficou_centavos"], minha["adicionais"]) == ((5400, 1, 5400, 0, 2200, 0), 5400, [saiu("Bacon extra", 2, 1000)])
     assert [len(minha[campo]) for campo in ("horas", "produtos", "sem_custo", "perdas", "cancelamentos")] == [1] * 5 and minha["perdas"][0]["quantidade"] == 1000
     assert minha["cancelamentos"][0]["cancelado_por"] == "dono Lanchonete A"
 

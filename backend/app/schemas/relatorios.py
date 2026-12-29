@@ -7,12 +7,14 @@ from app.models import FormaPagamento, TipoPedido, Unidade
 
 
 class ResumoSaida(BaseModel):
-    # Os pedidos não cancelados, pagos ou não, no dia em que entraram.
+    # Os pedidos não cancelados, pagos ou não, no dia em que entraram, com a taxa de entrega.
     vendido_centavos: int
     pedidos: int
     medio_centavos: int
     a_receber_centavos: int
     cancelado_centavos: int
+    # A parte do vendido que não é de produto nem de adicional.
+    taxas_de_entrega_centavos: int
 
 
 class RecebidoSaida(BaseModel):
@@ -46,12 +48,12 @@ class AdicionalDoPeriodoSaida(BaseModel):
 
 
 class ProdutoDoPeriodoSaida(AdicionalDoPeriodoSaida):
-    # Sem os adicionais, que têm a lista deles: as duas juntas somam o vendido.
+    # O valor não conta os adicionais, que têm a lista deles.
     produto_id: int
 
 
 class GanhoSaida(BaseModel):
-    # Só dos itens com custo, com os adicionais deles.
+    # Só dos itens com custo, com os adicionais deles. A taxa de entrega fica fora: costuma ir para quem entrega.
     vendido_centavos: int
     custo_centavos: int
     ganho_centavos: int

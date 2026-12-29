@@ -7,7 +7,7 @@ interface Saida { nome: string; unidades: number; vendido_centavos: number }
 
 /** The sums of a period, all made by the API: money in cents, what was sold in whole units and what was lost in thousandths. */
 export interface Relatorio {
-  resumo: Contagem & { medio_centavos: number; a_receber_centavos: number; cancelado_centavos: number };
+  resumo: Contagem & { medio_centavos: number; a_receber_centavos: number; cancelado_centavos: number; taxas_de_entrega_centavos: number };
   recebido: Dinheiro;
   formas: (Dinheiro & { forma: 'dinheiro' | 'pix' | 'debito' | 'credito' })[];
   tipos: (Contagem & { tipo: 'balcao' | 'retirada' | 'entrega' })[];

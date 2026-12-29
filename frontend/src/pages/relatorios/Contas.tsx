@@ -44,7 +44,7 @@ function OQueSaiu({ produtos, adicionais, tipos, horas }: Relatorio) {
       <Lista title="Produtos que saíram" empty="Nenhum produto vendido neste período." rows={[...produtos].sort((um, outro) => outro[ordem] - um[ordem])} rowKey={({ produto_id }) => produto_id}
         before={<ChoiceField label="Mostrar primeiro" options={ORDENS} value={ordem} onChange={setOrdem} />} columns={[{ header: 'Produto', ...NOME }, QUANTIDADE, VENDIDO]} />
       <Lista title="Adicionais que saíram" empty="Nenhum adicional vendido neste período." rows={adicionais} rowKey={({ nome }) => nome} columns={[{ header: 'Adicional', ...NOME }, QUANTIDADE, VENDIDO]}>
-        O valor dos adicionais está só aqui. Somado ao dos produtos, dá o total vendido.
+        O valor dos adicionais está só aqui. Os produtos, os adicionais e as taxas de entrega somam o vendido.
       </Lista>
       <Lista title="Por tipo de pedido" empty="" rows={tipos} rowKey={({ tipo }) => tipo} columns={[{ header: 'Tipo', cell: ({ tipo }) => TIPOS[tipo] }, { header: 'Pedidos', cell: ({ pedidos }) => pedidos, numeric: true }, VENDIDO]} />
       <Lista title="Por hora do dia" empty="" rows={horas} rowKey={({ hora }) => hora}
@@ -68,7 +68,7 @@ const Ganho = ({ ganho, sem_custo }: Relatorio) => (
   <Card title="Quanto ganhou">
     <div className="grid gap-md">
       {ganho && <Numeros valores={{ 'Vendido dos produtos com custo': formatarDinheiro(ganho.vendido_centavos), 'Custo desses produtos': formatarDinheiro(ganho.custo_centavos), Ganhou: formatarDinheiro(ganho.ganho_centavos) }} />}
-      <p className="text-text-muted">{ganho ? 'Ganhou é o vendido menos o custo dos produtos. Salário, aluguel e outras contas da loja não entram. O adicional não tem custo no cadastro: o valor dele entra inteiro no ganho.' : 'Nenhum produto vendido neste período tinha custo no cadastro.'}</p>
+      <p className="text-text-muted">{ganho ? 'Ganhou é o vendido menos o custo dos produtos. A taxa de entrega fica fora, porque costuma ir para quem entrega. Salário, aluguel e outras contas da loja também não entram. O adicional não tem custo no cadastro: o valor dele entra inteiro no ganho.' : 'Nenhum produto vendido neste período tinha custo no cadastro.'}</p>
       <Notice tone="warning" message={escreverSemCusto(sem_custo)} />
     </div>
   </Card>
@@ -82,7 +82,7 @@ export function Contas(contas: Relatorio) {
     <>
       <Card title="Resumo">
         {vendeu
-          ? <Numeros valores={{ Vendido: formatarDinheiro(resumo.vendido_centavos), Pedidos: String(resumo.pedidos), 'Valor médio por pedido': formatarDinheiro(resumo.medio_centavos), 'Falta receber': formatarDinheiro(resumo.a_receber_centavos), Cancelado: formatarDinheiro(resumo.cancelado_centavos) }} />
+          ? <Numeros valores={{ Vendido: formatarDinheiro(resumo.vendido_centavos), 'Taxas de entrega, já no vendido': formatarDinheiro(resumo.taxas_de_entrega_centavos), Pedidos: String(resumo.pedidos), 'Valor médio por pedido': formatarDinheiro(resumo.medio_centavos), 'Falta receber': formatarDinheiro(resumo.a_receber_centavos), Cancelado: formatarDinheiro(resumo.cancelado_centavos) }} />
           : <p>Nenhuma venda neste período. Escolha outro período para ver os números.</p>}
       </Card>
       <Lista title="Como pagaram" empty="Nenhum dinheiro entrou nem saiu neste período." rows={semDinheiro ? [] : [...formas, { forma: 'total' as const, ...recebido }]} rowKey={({ forma }) => forma}

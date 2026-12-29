@@ -41,18 +41,19 @@ async def _contar_pedidos(session: AsyncSession, loja_id: int, de: date, ate: da
     """O vendido e o cancelado contam no dia em que o pedido entrou, mesmo que ele tenha sido pago ou cancelado depois."""
     pedido = _so_da_loja(Order, loja_id, Order.dia.between(de, ate))
     vale = pedido.preparo != Preparo.CANCELADO
-    vendido, quantos = func.sum(pedido.total_centavos).label("vendido_centavos"), func.count().label("pedidos")
+    total = pedido.total_centavos
 
-    def somar(*condicoes: ColumnElement[bool]) -> ColumnElement[int]:
-        return func.coalesce(func.sum(pedido.total_centavos).filter(*condicoes), 0)
+    def somar(valor: ColumnElement[int], *condicoes: ColumnElement[bool]) -> ColumnElement[int]:
+        return func.coalesce(func.sum(valor).filter(*condicoes), 0)
 
     # Uma linha por tipo e, sem tipo, a do total, que vem mesmo quando não há pedido nenhum.
     por_tipo = select(
-        pedido.tipo, somar(vale).label("vendido_centavos"), func.count().filter(vale).label("pedidos"), func.round(func.coalesce(func.avg(pedido.total_centavos).filter(vale), 0)).label("medio_centavos"),
-        somar(vale, pedido.pagamento == Pagamento.A_RECEBER).label("a_receber_centavos"), somar(~vale).label("cancelado_centavos"),
+        pedido.tipo, somar(total, vale).label("vendido_centavos"), func.count().filter(vale).label("pedidos"), func.round(func.coalesce(func.avg(total).filter(vale), 0)).label("medio_centavos"),
+        somar(total, vale, pedido.pagamento == Pagamento.A_RECEBER).label("a_receber_centavos"), somar(total, ~vale).label("cancelado_centavos"),
+        somar(pedido.taxa_de_entrega_centavos, vale).label("taxas_de_entrega_centavos"),
     ).group_by(func.rollup(pedido.tipo))
     tipos = {linha.tipo: linha for linha in (await session.exec(por_tipo)).all()}
-    por_hora = select(func.extract("hour", func.timezone(BRASILIA.key, pedido.criado_em)).label("hora"), quantos, vendido).where(vale).group_by("hora").order_by("hora")
+    por_hora = select(func.extract("hour", func.timezone(BRASILIA.key, pedido.criado_em)).label("hora"), func.count().label("pedidos"), func.sum(total).label("vendido_centavos")).where(vale).group_by("hora").order_by("hora")
     passo, pessoa = _so_da_loja(OrderStep, loja_id, OrderStep.preparo == Preparo.CANCELADO), _so_da_loja(User, loja_id)
     cancelados = select(pedido.dia, pedido.numero, pedido.total_centavos, passo.motivo, pessoa.nome.label("cancelado_por"))
     cancelados = cancelados.join(passo, passo.pedido_id == pedido.id).join(pessoa, pessoa.id == passo.usuario_id).order_by(pedido.dia.desc(), pedido.numero.desc())

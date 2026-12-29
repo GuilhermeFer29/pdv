@@ -4,20 +4,20 @@ import { abrirComSessao, aviso, DONO, EU, FORA_DO_AR, SESSAO, test as base, type
 
 // The three days of backend/tests/test_relatorios.py, as the API answers them.
 const RELATORIO = {
-  resumo: { vendido_centavos: 13_800, pedidos: 5, medio_centavos: 2760, a_receber_centavos: 1700, cancelado_centavos: 3200 },
-  recebido: { recebido_centavos: 14_300, devolvido_centavos: 2200, ficou_centavos: 12_100 },
-  formas: [['dinheiro', 5300, 2200, 3100], ['pix', 6100, 0, 6100], ['debito', 0, 0, 0], ['credito', 2900, 0, 2900]].map(([forma, recebido_centavos, devolvido_centavos, ficou_centavos]) => ({ forma, recebido_centavos, devolvido_centavos, ficou_centavos })),
-  tipos: [['balcao', 2, 8200], ['retirada', 2, 2700], ['entrega', 1, 2900]].map(([tipo, pedidos, vendido_centavos]) => ({ tipo, pedidos, vendido_centavos })),
-  horas: [[0, 1, 2100], [10, 2, 7800], [19, 1, 2900], [23, 1, 1000]].map(([hora, pedidos, vendido_centavos]) => ({ hora, pedidos, vendido_centavos })),
+  resumo: { vendido_centavos: 14_550, pedidos: 5, medio_centavos: 2910, a_receber_centavos: 1700, cancelado_centavos: 3700, taxas_de_entrega_centavos: 750 },
+  recebido: { recebido_centavos: 15_050, devolvido_centavos: 2200, ficou_centavos: 12_850 },
+  formas: [['dinheiro', 5300, 2200, 3100], ['pix', 6100, 0, 6100], ['debito', 0, 0, 0], ['credito', 3650, 0, 3650]].map(([forma, recebido_centavos, devolvido_centavos, ficou_centavos]) => ({ forma, recebido_centavos, devolvido_centavos, ficou_centavos })),
+  tipos: [['balcao', 2, 8200], ['retirada', 2, 2700], ['entrega', 1, 3650]].map(([tipo, pedidos, vendido_centavos]) => ({ tipo, pedidos, vendido_centavos })),
+  horas: [[0, 1, 2100], [10, 2, 7800], [19, 1, 3650], [23, 1, 1000]].map(([hora, pedidos, vendido_centavos]) => ({ hora, pedidos, vendido_centavos })),
   produtos: [[7, 'Refrigerante', 6, 4200], [3, 'X-bacon', 3, 6600], [8, 'Suco', 2, 2000]].map(([produto_id, nome, unidades, vendido_centavos]) => ({ produto_id, nome, unidades, vendido_centavos })),
   adicionais: [{ nome: 'Bacon extra', unidades: 2, vendido_centavos: 1000 }],
   ganho: { vendido_centavos: 11_800, custo_centavos: 5000, ganho_centavos: 6800 } as object | null,
   sem_custo: ['Suco'],
   perdas: [{ produto_id: 41, nome: 'Bacon', unidade: 'kg', motivo: 'Veio errado', quantidade: 50 }, { produto_id: 40, nome: 'Pão', unidade: 'un', motivo: 'Mofou', quantidade: 3000 }, { produto_id: 40, nome: 'Pão', unidade: 'un', motivo: 'Veio errado', quantidade: 1000 }],
-  cancelamentos: [{ dia: '2026-03-10', numero: 4, total_centavos: 1000, motivo: 'Desistiu', cancelado_por: 'Ana Souza' }, { dia: '2026-03-09', numero: 4, total_centavos: 2200, motivo: 'Veio errado', cancelado_por: 'Davi Reis' }],
+  cancelamentos: [{ dia: '2026-03-10', numero: 4, total_centavos: 1500, motivo: 'Desistiu', cancelado_por: 'Ana Souza' }, { dia: '2026-03-09', numero: 4, total_centavos: 2200, motivo: 'Veio errado', cancelado_por: 'Davi Reis' }],
 };
 const VAZIO: typeof RELATORIO = {
-  resumo: { vendido_centavos: 0, pedidos: 0, medio_centavos: 0, a_receber_centavos: 0, cancelado_centavos: 0 }, recebido: { recebido_centavos: 0, devolvido_centavos: 0, ficou_centavos: 0 },
+  resumo: { vendido_centavos: 0, pedidos: 0, medio_centavos: 0, a_receber_centavos: 0, cancelado_centavos: 0, taxas_de_entrega_centavos: 0 }, recebido: { recebido_centavos: 0, devolvido_centavos: 0, ficou_centavos: 0 },
   formas: RELATORIO.formas.map(({ forma }) => ({ forma, recebido_centavos: 0, devolvido_centavos: 0, ficou_centavos: 0 })), tipos: RELATORIO.tipos.map(({ tipo }) => ({ tipo, pedidos: 0, vendido_centavos: 0 })),
   horas: [], produtos: [], adicionais: [], ganho: null, sem_custo: [], perdas: [], cancelamentos: [],
 };
@@ -96,18 +96,18 @@ for (const width of [1366, 1024]) {
 test('cada bloco mostra as contas que a API fez, com o dinheiro e as quantidades escritos por extenso', async ({ page }) => {
   await abrir(page);
   await expect(page.getByRole('heading', { level: 2 })).toHaveText(['Resumo', 'Como pagaram', 'Produtos que saíram', 'Adicionais que saíram', 'Por tipo de pedido', 'Por hora do dia', 'Quanto ganhou', 'Perdas do estoque', 'Pedidos cancelados']);
-  await expect(numeros(bloco(page, 'Resumo'))).toHaveText(['VendidoR$ 138,00', 'Pedidos5', 'Valor médio por pedidoR$ 27,60', 'Falta receberR$ 17,00', 'CanceladoR$ 32,00']);
-  await expect(linhas(page, 'Como pagaram')).toHaveText(['DinheiroR$ 53,00R$ 22,00R$ 31,00', 'PixR$ 61,00R$ 0,00R$ 61,00', 'DébitoR$ 0,00R$ 0,00R$ 0,00', 'CréditoR$ 29,00R$ 0,00R$ 29,00', 'TotalR$ 143,00R$ 22,00R$ 121,00']);
+  await expect(numeros(bloco(page, 'Resumo'))).toHaveText(['VendidoR$ 145,50', 'Taxas de entrega, já no vendidoR$ 7,50', 'Pedidos5', 'Valor médio por pedidoR$ 29,10', 'Falta receberR$ 17,00', 'CanceladoR$ 37,00']);
+  await expect(linhas(page, 'Como pagaram')).toHaveText(['DinheiroR$ 53,00R$ 22,00R$ 31,00', 'PixR$ 61,00R$ 0,00R$ 61,00', 'DébitoR$ 0,00R$ 0,00R$ 0,00', 'CréditoR$ 36,50R$ 0,00R$ 36,50', 'TotalR$ 150,50R$ 22,00R$ 128,50']);
   await expect(bloco(page, 'Como pagaram').getByRole('paragraph')).toHaveText('O vendido e o cancelado contam no dia em que o pedido entrou. O dinheiro conta no dia em que foi recebido ou devolvido. Por isso os números podem ser diferentes.');
   await expect(linhas(page, 'Adicionais que saíram')).toHaveText(['Bacon extra2 unR$ 10,00']);
-  await expect(linhas(page, 'Por tipo de pedido')).toHaveText(['Balcão2R$ 82,00', 'Retirada2R$ 27,00', 'Entrega1R$ 29,00']);
-  await expect(linhas(page, 'Por hora do dia')).toHaveText(['0h às 1h1R$ 21,00', '10h às 11h2R$ 78,00', '19h às 20h1R$ 29,00', '23h às 0h1R$ 10,00']);
+  await expect(linhas(page, 'Por tipo de pedido')).toHaveText(['Balcão2R$ 82,00', 'Retirada2R$ 27,00', 'Entrega1R$ 36,50']);
+  await expect(linhas(page, 'Por hora do dia')).toHaveText(['0h às 1h1R$ 21,00', '10h às 11h2R$ 78,00', '19h às 20h1R$ 36,50', '23h às 0h1R$ 10,00']);
   // The bar of the busiest hour is full, and the others are in proportion.
   expect(await page.locator('progress').evaluateAll((barras) => barras.map((barra) => (barra as HTMLProgressElement).position))).toEqual([0.5, 1, 0.5, 0.5]);
   await expect(numeros(bloco(page, 'Quanto ganhou'))).toHaveText(['Vendido dos produtos com custoR$ 118,00', 'Custo desses produtosR$ 50,00', 'GanhouR$ 68,00']);
-  await expect(bloco(page, 'Quanto ganhou')).toContainText('O adicional não tem custo no cadastro: o valor dele entra inteiro no ganho.');
+  await expect(bloco(page, 'Quanto ganhou')).toContainText('A taxa de entrega fica fora, porque costuma ir para quem entrega. Salário, aluguel e outras contas da loja também não entram. O adicional não tem custo no cadastro: o valor dele entra inteiro no ganho.');
   await expect(linhas(page, 'Perdas do estoque')).toHaveText(['BaconVeio errado0,050 kg', 'PãoMofou3 un', 'PãoVeio errado1 un']);
-  await expect(linhas(page, 'Pedidos cancelados')).toHaveText(['Pedido 4 de 10/03/2026DesistiuAna SouzaR$ 10,00', 'Pedido 4 de 09/03/2026Veio erradoDavi ReisR$ 22,00']);
+  await expect(linhas(page, 'Pedidos cancelados')).toHaveText(['Pedido 4 de 10/03/2026DesistiuAna SouzaR$ 15,00', 'Pedido 4 de 09/03/2026Veio erradoDavi ReisR$ 22,00']);
   // Nothing opens here, so no row looks like a button.
   await expect(page.getByRole('main').getByRole('button')).toHaveCount(0);
 
@@ -219,7 +219,7 @@ test('enquanto o novo período não chega a tela não mostra os números do ante
   await expect(page.getByText('Nenhuma venda')).toHaveCount(0);
   periodos.respostas[SEMANA] = { json: RELATORIO };
   await page.getByRole('button', { name: 'Tentar de novo' }).click();
-  await expect(numeros(bloco(page, 'Resumo'))).toHaveCount(5);
+  await expect(numeros(bloco(page, 'Resumo'))).toHaveCount(6);
   await expect(aviso(page)).toHaveCount(0);
   await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
 });
