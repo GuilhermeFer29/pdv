@@ -62,20 +62,54 @@ async def _numeros_das_tabelas(migrado) -> dict[str, int]:
         return {nome: numero for nome, numero in tabelas}
 
 
+# O que já estava no banco quando a venda ganhou adicionais, cliente e entrega.
+ANTES_DA_VENDA = (
+    "INSERT INTO lojas (id, nome, minutos_atraso, criado_em) VALUES (1, 'A', 15, now())",
+    "INSERT INTO usuarios (id, loja_id, nome, email, senha_hash, perfil, ativo) VALUES (1, 1, 'Dono', 'dono@teste.dev', 'x', 'DONO', true)",
+    "INSERT INTO produtos (id, loja_id, nome, preco_centavos, unidade, tipo, estoque_minimo, vendavel, ativo, remocoes) VALUES (1, 1, 'Suco', 700, 'UN', 'UNIDADE', 0, true, true, '[]')",
+    "INSERT INTO pedidos (id, loja_id, identificador, resumo, dia, numero, tipo, nome, preparo, pagamento, total_centavos, usuario_id, criado_em) VALUES (1, 1, gen_random_uuid(), 'x', '2026-03-10', 1, 'BALCAO', 'Ana', 'NA_FILA', 'A_RECEBER', 700, 1, now())",
+    "INSERT INTO itens_do_pedido (id, loja_id, pedido_id, produto_id, nome, preco_centavos, unidades, remocoes, observacao) VALUES (1, 1, 1, 1, 'Suco', 700, 1, '[\"sem gelo\"]', '')",
+    "INSERT INTO movimentos_de_estoque (id, loja_id, produto_id, tipo, quantidade, motivo, usuario_id, criado_em) VALUES (1, 1, 1, 'ENTRADA', 5000, '', 1, now())",
+)
+
+
+async def _linhas_gravadas(engine) -> list[dict]:
+    """O pedido, o item e o movimento de `ANTES_DA_VENDA`, como estão no banco agora."""
+    async with engine.connect() as conn:
+        return [dict((await conn.execute(text(f"SELECT * FROM {tabela}"))).mappings().one()) for tabela in ("pedidos", "itens_do_pedido", "movimentos_de_estoque")]
+
+
 @pytest_asyncio.fixture(scope="module")
-async def migrado(criar_banco):
-    """O banco vazio que recebeu só as migrações."""
+async def vazio(criar_banco):
+    """O banco que só recebe migrações, ainda sem nenhuma."""
     admin = create_async_engine(URL, isolation_level="AUTOCOMMIT")
     async with admin.connect() as conn:
         await conn.execute(text(f'DROP DATABASE IF EXISTS "{BANCO_MIGRADO}"'))
         await conn.execute(text(f'CREATE DATABASE "{BANCO_MIGRADO}"'))
-        subida = _alembic("upgrade", "head")
-        assert subida.returncode == 0, subida.stderr
         engine = create_async_engine(URL_MIGRADO)
         yield engine
         await engine.dispose()
         await conn.execute(text(f'DROP DATABASE "{BANCO_MIGRADO}"'))
     await admin.dispose()
+
+
+@pytest_asyncio.fixture(scope="module")
+async def antes_da_venda(vazio) -> list[dict]:
+    """Sobe até o pedido 23 e grava uma venda daquele tempo."""
+    subida = _alembic("upgrade", "8b5498892fd2")
+    assert subida.returncode == 0, subida.stderr
+    async with vazio.begin() as conn:
+        for comando in ANTES_DA_VENDA:
+            await conn.execute(text(comando))
+    return await _linhas_gravadas(vazio)
+
+
+@pytest_asyncio.fixture(scope="module")
+async def migrado(vazio, antes_da_venda):
+    """O mesmo banco, com todas as migrações."""
+    subida = _alembic("upgrade", "head")
+    assert subida.returncode == 0, subida.stderr
+    return vazio
 
 
 async def test_as_migracoes_criam_o_mesmo_banco_que_os_modelos(migrado):
@@ -124,6 +158,11 @@ async def test_voltar_uma_versao_e_recusado_e_nada_se_perde(migrado):
     assert volta.returncode != 0
     assert RECUSA in volta.stderr + volta.stdout
     assert await _numeros_das_tabelas(migrado) == antes
+
+
+async def test_a_migracao_da_venda_nao_mexe_no_que_ja_estava_gravado(migrado, antes_da_venda):
+    novos = [{"cliente_id": None, "telefone": None, "endereco": None}, {"adicionais": []}, {"pedido_id": None}]
+    assert await _linhas_gravadas(migrado) == [linha | campos for linha, campos in zip(antes_da_venda, novos, strict=True)]
 
 
 def test_toda_migracao_recusa_voltar_ate_a_proxima_a_ser_criada(tmp_path):

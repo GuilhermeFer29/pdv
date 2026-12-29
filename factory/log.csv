@@ -25,3 +25,6 @@ id,order,risk,rounds,review,merged,undone
 28,28-fabrica-agil,high,3,5,yes,no
 23,23-pedido,high,1,5,yes,no
 24,24-sessao-que-dura,high,2,5,yes,no
+27,27-pecas-de-formulario,medium,3,5,yes,no
+29,29-dados-de-exemplo,high,1,5,yes,no
+31,31-venda-na-api,high,1,5,yes,no

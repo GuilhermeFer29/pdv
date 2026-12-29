@@ -1,5 +1,7 @@
 """Regras do estoque. O saldo nunca é guardado nem editado: é sempre a soma do livro de movimentos."""
+from collections import Counter, defaultdict
 from collections.abc import Collection, Iterable
+from dataclasses import dataclass
 
 from fastapi import HTTPException, status
 from sqlalchemy import func
@@ -8,9 +10,10 @@ from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 from sqlmodel.sql.expression import Select
 
-from app.deps import Contexto, buscar_da_loja, da_loja
-from app.models import Category, Product, StockMovement, TipoMovimento, TipoProduto
+from app.deps import MAIOR_ID, Contexto, buscar_da_loja, da_loja
+from app.models import Addon, Category, Product, RecipeItem, StockMovement, TipoMovimento, TipoProduto, Unidade
 from app.schemas.estoque import EntradaDados, SaldoSaida
+from app.schemas.pedidos import ItemDoPedidoDados
 
 # Quantos movimentos a lista devolve, dos mais recentes para os mais antigos.
 MOVIMENTOS_NA_LISTA = 100
@@ -26,6 +29,16 @@ def categoria_controla(produto: Product, desligadas: Collection[int | None]) -> 
 def controla_estoque(produto: Product, desligadas: Collection[int | None]) -> bool:
     """O único lugar que decide se o produto tem estoque próprio: ele é vendido por unidade, e a categoria dele controla estoque."""
     return produto.tipo is TipoProduto.UNIDADE and categoria_controla(produto, desligadas)
+
+
+def gasto_de_uma_unidade(produto: Product, receita: Iterable[RecipeItem]) -> dict[int, int]:
+    """Quanto uma unidade vendida tira de cada produto do estoque. O composto não tem prateleira própria: ele gasta os ingredientes."""
+    return {produto.id: UMA_UNIDADE} if produto.tipo is TipoProduto.UNIDADE else {item.ingrediente_id: item.quantidade for item in receita}
+
+
+def _so_controlados(gasto: dict[int, int], saldos: dict[int, int], produtos: dict[int, Product], desligadas: Collection[int | None]) -> dict[int, int]:
+    """Do gasto, o que limita a venda e entra no livro. O que nunca teve movimento, ou é de uma categoria que não controla estoque, vende sem limite e sem linha."""
+    return {numero: quantidade for numero, quantidade in gasto.items() if numero in saldos and controla_estoque(produtos[numero], desligadas)}
 
 
 async def segurar_desligadas(session: AsyncSession, loja_id: int, produtos: Iterable[Product]) -> set[int]:
@@ -66,12 +79,12 @@ async def listar_com_saldo(session: AsyncSession, loja_id: int) -> tuple[list[Pr
 
 
 def calcular_disponivel(produto: Product, gasto: dict[int, int], saldos: dict[int, int], produtos: dict[int, Product], desligadas: Collection[int | None]) -> tuple[int | None, str]:
-    """Quantas unidades inteiras do produto ainda dá para vender, e a situação. `gasto` é quanto uma unidade vendida tira de cada produto do estoque."""
+    """Quantas unidades inteiras do produto ainda dá para vender, e a situação. `gasto` é o de uma unidade vendida."""
     if not categoria_controla(produto, desligadas):
         return None, "ok"
-    # O que nunca teve movimento, ou é de uma categoria que não controla estoque, não limita nem avisa. Sem nenhum controlado, vende sem limite.
-    controlados = [numero for numero in gasto if numero in saldos and controla_estoque(produtos[numero], desligadas)]
-    disponivel = min((max(saldos[numero], 0) // gasto[numero] for numero in controlados), default=None)
+    # Quem não é controlado também não avisa. Sem nenhum controlado, vende sem limite.
+    controlados = _so_controlados(gasto, saldos, produtos, desligadas)
+    disponivel = min((max(saldos[numero], 0) // quantidade for numero, quantidade in controlados.items()), default=None)
     if disponivel == 0:
         return disponivel, "esgotado"
     return disponivel, "acabando" if any(saldos[numero] <= produtos[numero].estoque_minimo for numero in controlados) else "ok"
@@ -124,3 +137,69 @@ async def lancar(session: AsyncSession, contexto: Contexto, tipo: TipoMovimento,
     session.add(movimento)
     await session.commit()
     return movimento
+
+
+@dataclass(frozen=True)
+class CadastroDaVenda:
+    """O cadastro que um pedido usa, parado até o fim da gravação: os produtos vendidos e os que eles gastam, e, por produto vendido, a receita e os adicionais pelo nome."""
+
+    produtos: dict[int, Product]
+    receitas: defaultdict[int, list[RecipeItem]]
+    adicionais: defaultdict[int, dict[str, Addon]]
+
+
+async def _ler_receitas(session: AsyncSession, loja_id: int, itens: list[ItemDoPedidoDados]) -> tuple[defaultdict[int, list[RecipeItem]], defaultdict[int, dict[str, Addon]], set[int]]:
+    """As receitas e os adicionais dos produtos vendidos, e o número de todo produto envolvido: os vendidos, os da receita e os dos adicionais escolhidos."""
+    vendidos = {item.produto_id for item in itens if 0 < item.produto_id <= MAIOR_ID}
+    receitas, adicionais = defaultdict(list), defaultdict(dict)
+    for linha in (await session.exec(da_loja(RecipeItem, loja_id).where(RecipeItem.produto_id.in_(vendidos)))).all():
+        receitas[linha.produto_id].append(linha)
+    for linha in (await session.exec(da_loja(Addon, loja_id).where(Addon.produto_id.in_(vendidos)))).all():
+        adicionais[linha.produto_id][linha.nome] = linha
+    # O nome que o produto não tem é recusado depois, já com a trava.
+    escolhidos = [adicionais[item.produto_id][nome] for item in itens for nome in item.adicionais if nome in adicionais[item.produto_id]]
+    gastos = [linha.ingrediente_id for linha in (*escolhidos, *(linha for receita in receitas.values() for linha in receita))]
+    return receitas, adicionais, vendidos | {numero for numero in gastos if numero is not None}
+
+
+async def segurar_venda(session: AsyncSession, loja_id: int, itens: list[ItemDoPedidoDados]) -> CadastroDaVenda:
+    """Trava todos os produtos envolvidos numa passada só, na ordem do número e com a mesma trava de quem altera o cadastro ou lança no estoque: nem o preço nem o saldo mudam entre a conta e o registro."""
+    while True:
+        *_, travados = await _ler_receitas(session, loja_id, itens)
+        async with session.begin_nested() as tentativa:
+            travar = da_loja(Product, loja_id).where(Product.id.in_(travados)).order_by(Product.id).with_for_update(key_share=True)
+            produtos = {produto.id: produto for produto in (await session.exec(travar, execution_options={"populate_existing": True})).all()}
+            # A receita pode ter mudado entre a leitura e a trava. A de agora já não muda.
+            receitas, adicionais, envolvidos = await _ler_receitas(session, loja_id, itens)
+            if envolvidos <= travados:
+                return CadastroDaVenda(produtos, receitas, adicionais)
+            # Travar agora só o ingrediente novo sairia da ordem do número, e duas gravações ficariam presas uma à espera da outra: solta todos e recomeça.
+            await tentativa.rollback()
+
+
+def _escrever_quantidade(milesimos: int, unidade: Unidade) -> str:
+    inteiro, resto = divmod(milesimos, UMA_UNIDADE)
+    return f"{inteiro},{resto:03} {unidade.value}" if resto or unidade is not Unidade.UN else f"{inteiro} {unidade.value}"
+
+
+async def calcular_baixa(session: AsyncSession, loja_id: int, itens: list[ItemDoPedidoDados], cadastro: CadastroDaVenda) -> dict[int, int]:
+    """Quanto o pedido inteiro tira de cada produto controlado. Recusa o pedido se algum não basta. Só com o cadastro travado por `segurar_venda`."""
+    desligadas = await segurar_desligadas(session, loja_id, cadastro.produtos.values())
+    gasto = Counter()
+    for item in itens:
+        produto = cadastro.produtos[item.produto_id]
+        # O produto de uma categoria que não controla estoque não gasta nada, nem os ingredientes que controlam.
+        if not categoria_controla(produto, desligadas):
+            continue
+        escolhidos = [cadastro.adicionais[produto.id][nome] for nome in item.adicionais]
+        dos_adicionais = [(adicional.ingrediente_id, adicional.quantidade) for adicional in escolhidos if adicional.ingrediente_id is not None]
+        for numero, quantidade in (*gasto_de_uma_unidade(produto, cadastro.receitas[produto.id]).items(), *dos_adicionais):
+            gasto[numero] += quantidade * item.unidades
+    saldos = await somar_livro(session, loja_id, gasto.keys())
+    baixa = _so_controlados(gasto, saldos, cadastro.produtos, desligadas)
+    for numero, quantidade in baixa.items():
+        if quantidade > saldos[numero]:
+            falta, resta = cadastro.produtos[numero], max(saldos[numero], 0)
+            detalhe = f"Falta estoque de {falta.nome} para este pedido. Resta: {_escrever_quantidade(resta, falta.unidade)}"
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=detalhe)
+    return baixa
