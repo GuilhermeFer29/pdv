@@ -137,6 +137,12 @@ async def pagar(client, quem: Acesso, pedido_id: int, *partes: tuple, metodo: st
     return await enviar(client, quem, f"pedidos/{pedido_id}/pagamento", metodo, partes=linhas)
 
 
+async def fechar(client, quem: Acesso, contado: int = 0, caixa_id: int | None = None):
+    """Fecha o caixa aberto da loja ou, com o número, o que o teste disser."""
+    numero = (await ver(client, quem, "caixa"))["id"] if caixa_id is None else caixa_id
+    return await enviar(client, quem, "caixa/fechar", caixa_id=numero, contado_centavos=contado)
+
+
 async def plantar_movimento(quem: Acesso, produto: dict, tipo: str, quantidade: int) -> None:
     """Escreve direto no livro, em nome de `quem`, uma linha que a API não grava: de venda, de cancelamento, ou de uma loja com o produto de outra."""
     async with app_database.async_session_maker() as session:

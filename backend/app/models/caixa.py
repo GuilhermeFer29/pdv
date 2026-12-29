@@ -1,8 +1,9 @@
 """O caixa, as sangrias e os suprimentos dele, e os pagamentos dos pedidos. Nenhuma linha é apagada, e um caixa fechado não muda mais."""
 from datetime import datetime
 from enum import StrEnum
+from uuid import UUID
 
-from sqlalchemy import BigInteger, Index, text
+from sqlalchemy import BigInteger, Index, UniqueConstraint, text
 from sqlmodel import Field, SQLModel
 
 from app.models.base import agora, coluna_de_data
@@ -51,10 +52,13 @@ class CashRegister(SQLModel, table=True):
 
 class CashMovement(SQLModel, table=True):
     __tablename__ = "movimentos_de_caixa"
+    __table_args__ = (UniqueConstraint("loja_id", "identificador"),)
 
     id: int | None = Field(default=None, primary_key=True)
     loja_id: int = Field(foreign_key="lojas.id", index=True)
     caixa_id: int = Field(foreign_key="caixas.id", index=True)
+    # Criado no aparelho que enviou, para o reenvio não valer duas vezes.
+    identificador: UUID
     tipo: TipoMovimentoCaixa
     # Sempre positivo: quem diz se entrou ou saiu é o tipo.
     valor_centavos: int = Field(sa_type=BigInteger)

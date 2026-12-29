@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Response, status
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.database import get_session
@@ -20,8 +20,11 @@ async def abrir_caixa(dados: AbrirDados, contexto: Contexto = Depends(exigir_bal
 
 
 @router.post("/caixa/movimentos", response_model=MovimentoDeCaixaSaida, status_code=status.HTTP_201_CREATED)
-async def movimentar_caixa(dados: MovimentoDeCaixaDados, contexto: Contexto = Depends(exigir_balcao), session: AsyncSession = Depends(get_session)) -> MovimentoDeCaixaSaida:
-    return await regras.movimentar(session, contexto, dados)
+async def movimentar_caixa(dados: MovimentoDeCaixaDados, resposta: Response, contexto: Contexto = Depends(exigir_balcao), session: AsyncSession = Depends(get_session)) -> MovimentoDeCaixaSaida:
+    movimento, novo = await regras.movimentar(session, contexto, dados)
+    if not novo:
+        resposta.status_code = status.HTTP_200_OK
+    return movimento
 
 
 @router.post("/caixa/fechar", response_model=FechamentoSaida)

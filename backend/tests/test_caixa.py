@@ -1,24 +1,28 @@
 """O caixa: abrir, sangria, suprimento e fechar. Valores em centavos. Enquanto ele está aberto, nenhuma resposta diz quanto deveria ter na gaveta."""
 from datetime import UTC, datetime
+from uuid import uuid4
 
 import pytest
 from sqlmodel import select
 
 from app import database as app_database
 from app.models import CashMovement, CashRegister, FormaPagamento, Payment, Perfil, Store, TipoMovimentoCaixa
-from tests.ajudas import FALTA, criar_acesso, em_fila, enviar, pagar, vender, ver
+from tests.ajudas import FALTA, criar_acesso, em_fila, enviar, fechar, pagar, vender, ver
 
-FECHADO = "O caixa já está fechado. O dono vê o resultado na lista de fechamentos"
+FECHADO = "Este caixa já foi fechado com outro valor contado, e nada mudou. O dono vê o resultado na lista de fechamentos"
+REPETIDO = "Esse identificador já é de outra sangria ou suprimento, e nada foi gravado. Confira o valor e lance de novo"
 SEM_CAIXA = "O caixa está fechado, e nada foi gravado. Abra o caixa e lance de novo"
 SEM_DINHEIRO = "A sangria não foi gravada: não há esse dinheiro na gaveta. Confira o valor e lance de novo"
 VALORES = (-1, 1.5, 1000.0, "1000", True, None, FALTA, 10**15, 10**30)
+MOVIMENTO = {"identificador": str(uuid4()), "tipo": "suprimento", "valor_centavos": 1, "motivo": "Troco"}
 # Cada rota: um corpo que ela aceita, o esperado no fechamento só com ele, e o que cada campo recusa. O texto pessoal nunca volta na resposta.
 RECUSADOS = {
     "caixa/abrir": ({"fundo_centavos": 7}, 7, {"fundo_centavos": VALORES, "loja_id": (1,)}),
-    "caixa/movimentos": ({"tipo": "suprimento", "valor_centavos": 1, "motivo": "Troco"}, 1001, {
+    "caixa/movimentos": (MOVIMENTO, 1001, {
+        "identificador": ("", "x", 7, None, FALTA),
         "tipo": ("", "venda", None, FALTA), "valor_centavos": (0, *VALORES), "motivo": ("", "   ", "Zefa" * 51, "Zefa\x00", "Zefa\ud800", 7, None, FALTA), "usuario_id": (1,),
     }),
-    "caixa/fechar": ({"contado_centavos": 0}, 1000, {"contado_centavos": VALORES, "esperado_centavos": (0,)}),
+    "caixa/fechar": ({"caixa_id": 1, "contado_centavos": 0}, 1000, {"caixa_id": ("1", 1.0, True, None, FALTA), "contado_centavos": VALORES, "esperado_centavos": (0,)}),
 }
 
 
@@ -27,12 +31,8 @@ async def abrir(client, quem, fundo: int = 0) -> int:
     return (await enviar(client, quem, "caixa/abrir", fundo_centavos=fundo)).json()["id"]
 
 
-async def mover(client, quem, tipo: str, valor: int, motivo: str = "Banco"):
-    return await enviar(client, quem, "caixa/movimentos", tipo=tipo, valor_centavos=valor, motivo=motivo)
-
-
-async def fechar(client, quem, contado: int = 0):
-    return await enviar(client, quem, "caixa/fechar", contado_centavos=contado)
+async def mover(client, quem, tipo: str, valor: int, motivo: str = "Banco", identificador: str | None = None):
+    return await enviar(client, quem, "caixa/movimentos", identificador=identificador or str(uuid4()), tipo=tipo, valor_centavos=valor, motivo=motivo)
 
 
 async def test_abre_um_caixa_so_e_a_consulta_diz_quem_abriu_quando_e_com_quanto(client, dono):
@@ -99,47 +99,63 @@ async def test_sangria_vai_ate_o_dinheiro_da_gaveta_e_a_recusa_nao_diz_quanto_ha
     assert (fechado["esperado_centavos"], fechado["diferenca_centavos"], fechado["sangrias_centavos"]) == (-2200, 2200, 3500)
 
 
-async def test_movimento_guarda_o_motivo_quem_fez_e_quando(client, dono):
-    atendente, antes = await criar_acesso("Lanchonete A", Perfil.ATENDENTE, dono.loja_id), datetime.now(UTC)
-    caixa = await abrir(client, dono, 1000)
+async def test_movimento_guarda_o_motivo_quem_fez_e_quando_soma_ate_o_maior_valor_e_so_entra_com_o_caixa_aberto(client, dono):
+    atendente, antes, maior = await criar_acesso("Lanchonete A", Perfil.ATENDENTE, dono.loja_id), datetime.now(UTC), 10**15 - 1
+    recusas = [await mover(client, dono, tipo, 100) for tipo in ("suprimento", "sangria")]
+    caixa = await abrir(client, dono, maior)
 
-    feitos = [(await mover(client, atendente, "sangria", 400, "  Pão ")).json(), (await mover(client, dono, "suprimento", 700, "x" * 200)).json()]
+    feitos = [(await mover(client, atendente, "sangria", 400, "  Pão ")).json(), (await mover(client, dono, "suprimento", maior, "x" * 200)).json(), (await mover(client, dono, "sangria", maior)).json()]
 
-    esperados = [("sangria", 400, "Pão", "atendente Lanchonete A"), ("suprimento", 700, "x" * 200, "dono Lanchonete A")]
-    assert feitos == [{"id": numero, "tipo": tipo, "valor_centavos": valor, "motivo": motivo, "registrado_por": quem, "criado_em": feito["criado_em"]} for numero, (feito, (tipo, valor, motivo, quem)) in enumerate(zip(feitos, esperados, strict=True), start=1)]
+    fechado = (await fechar(client, dono)).json()
+    recusas += [await mover(client, dono, tipo, 100) for tipo in ("suprimento", "sangria")]
+    assert [(resposta.status_code, resposta.json()) for resposta in recusas] == [(409, {"detail": SEM_CAIXA})] * 4
+    assert [fechado[campo] for campo in ("esperado_centavos", "diferenca_centavos", "suprimentos_centavos", "sangrias_centavos")] == [maior - 400, 400 - maior, maior, maior + 400]
+    esperados = [("sangria", 400, "Pão", atendente, "atendente"), ("suprimento", maior, "x" * 200, dono, "dono"), ("sangria", maior, "Banco", dono, "dono")]
+    assert feitos == [{"id": numero, "tipo": tipo, "valor_centavos": valor, "motivo": motivo, "registrado_por": f"{perfil} Lanchonete A", "criado_em": feitos[numero - 1]["criado_em"]} for numero, (tipo, valor, motivo, _, perfil) in enumerate(esperados, start=1)]
     async with app_database.async_session_maker() as session:
         guardados = (await session.exec(select(CashMovement).order_by(CashMovement.id))).all()
-    assert [(linha.caixa_id, linha.tipo, linha.valor_centavos, linha.motivo, linha.usuario_id) for linha in guardados] == [(caixa, "sangria", 400, "Pão", atendente.usuario_id), (caixa, "suprimento", 700, "x" * 200, dono.usuario_id)]
+    assert [(linha.caixa_id, linha.tipo, linha.valor_centavos, linha.motivo, linha.usuario_id) for linha in guardados] == [(caixa, tipo, valor, motivo, quem.usuario_id) for tipo, valor, motivo, quem, _ in esperados]
     assert all(antes <= linha.criado_em <= datetime.now(UTC) for linha in guardados)
 
 
-async def test_sem_caixa_aberto_nao_ha_movimento_nem_fechamento(client, dono):
-    async def conferir():
-        recusas = [await mover(client, dono, "suprimento", 100), await mover(client, dono, "sangria", 100), await fechar(client, dono)]
-        assert [(resposta.status_code, resposta.json()["detail"]) for resposta in recusas] == [(409, SEM_CAIXA), (409, SEM_CAIXA), (409, FECHADO)]
+async def test_o_movimento_reenviado_entra_uma_vez_so_e_responde_ate_com_o_caixa_ja_fechado(client, dono, outra_loja):
+    atendente, numero, caixa = await criar_acesso("Lanchonete A", Perfil.ATENDENTE, dono.loja_id), str(uuid4()), {"id": await abrir(client, dono, 1000)}
 
-    await conferir()
-    await abrir(client, dono)
-    fechado = (await fechar(client, dono)).json()
-    # Depois de fechado, o caixa não recebe mais nada nem fecha de novo.
-    await conferir()
-    assert await ver(client, dono, "caixas") == [fechado]
+    # Ao mesmo tempo: a segunda é a mesma sangria; a terceira é outra, e não há mais dinheiro para ela.
+    feito, *repetidos, demais = await em_fila(caixa, *[mover(client, dono, "sangria", 600, identificador=enviado) for enviado in (numero, numero, None)], tabela=CashRegister)
+    outros = [await mover(client, dono, *outro, numero) for outro in (("suprimento", 600, "Banco"), ("sangria", 300, "Banco"), ("sangria", 600, "Pão"))]
+    assert (await fechar(client, dono)).json()["esperado_centavos"] == 400
+    repetidos.append(await mover(client, atendente, "sangria", 600, " Banco ", numero))
+    await abrir(client, dono, 1000)
+    repetidos.append(await mover(client, dono, "sangria", 600, identificador=numero))
+
+    assert (feito.status_code, demais.status_code) == (201, 422) and [(resposta.status_code, resposta.json()) for resposta in repetidos] == [(200, feito.json())] * 3
+    assert [(resposta.status_code, resposta.json()) for resposta in outros] == [(409, {"detail": REPETIDO})] * 3
+    assert (await fechar(client, dono)).json()["esperado_centavos"] == 1000
+    # O identificador que uma loja já usou é livre para a outra.
+    await abrir(client, outra_loja, 1000)
+    assert (await mover(client, outra_loja, "sangria", 600, identificador=numero)).status_code == 201
+
+
+async def test_o_fechamento_reenviado_devolve_o_guardado_e_nao_fecha_o_caixa_seguinte(client, dono, outra_loja):
+    atendente, caixa = await criar_acesso("Lanchonete A", Perfil.ATENDENTE, dono.loja_id), await abrir(client, dono, 100)
+    fechado, seguinte = (await fechar(client, dono, 90)).json(), await abrir(client, dono, 700)
+
+    repetido, outro = [await fechar(client, atendente, contado, caixa) for contado in (90, 700)]
+    # O de outra loja recebe a mesma resposta do que não existe, ou de um número que nem cabe no banco.
+    alheios = [await fechar(client, quem, 90, numero) for quem, numero in ((outra_loja, caixa), (outra_loja, seguinte), (dono, 999_999), (dono, 0), (dono, 10**30))]
+
+    assert (repetido.status_code, repetido.json(), outro.status_code, outro.json()) == (200, fechado, 409, {"detail": FECHADO})
+    assert [(resposta.status_code, resposta.json()) for resposta in alheios] == [(404, {"detail": "Caixa não encontrado"})] * 5
+    assert (await ver(client, dono, "caixa"))["id"] == seguinte and await ver(client, dono, "caixas") == [fechado]
 
 
 async def test_abrir_ou_fechar_duas_vezes_ao_mesmo_tempo_so_vale_uma(client, dono):
     abertos = await em_fila({"id": dono.loja_id}, *[enviar(client, dono, "caixa/abrir", fundo_centavos=fundo) for fundo in (100, 200)], tabela=Store)
     assert [resposta.status_code for resposta in abertos] == [201, 409] and (await ver(client, dono, "caixa"))["fundo_centavos"] == 100
 
-    fechados = await em_fila(abertos[0].json(), fechar(client, dono, 100), fechar(client, dono, 999), tabela=CashRegister)
-    assert [resposta.status_code for resposta in fechados] == [200, 409] and await ver(client, dono, "caixas") == [fechados[0].json()]
-
-
-async def test_duas_sangrias_ao_mesmo_tempo_nao_tiram_mais_do_que_ha_na_gaveta(client, dono):
-    caixa = {"id": await abrir(client, dono, 1000)}
-
-    respostas = await em_fila(caixa, *[mover(client, dono, "sangria", 600) for _ in range(2)], tabela=CashRegister)
-
-    assert [resposta.status_code for resposta in respostas] == [201, 422] and (await fechar(client, dono)).json()["esperado_centavos"] == 400
+    fechados = await em_fila(abertos[0].json(), *[fechar(client, dono, contado) for contado in (100, 999, 100)], tabela=CashRegister)
+    assert [resposta.status_code for resposta in fechados] == [200, 409, 200] and await ver(client, dono, "caixas") == [fechados[0].json()]
 
 
 @pytest.mark.parametrize("entra", [True, False])
@@ -167,9 +183,8 @@ async def test_dono_e_atendente_usam_o_caixa_so_o_dono_ve_os_fechamentos_e_a_coz
     quem = dono if perfil is Perfil.DONO else await criar_acesso("Lanchonete A", perfil, dono.loja_id)
     desativado = await criar_acesso("Lanchonete A", Perfil.DONO, dono.loja_id, ativo=False)
     pedido, parte = await vender(client, dono, 700), {"partes": [{"forma": "pix", "valor_centavos": 700}]}
-    movimento = {"tipo": "suprimento", "valor_centavos": 1, "motivo": "Troco"}
-    rotas = [("POST", "caixa/abrir", {"fundo_centavos": 0}), ("GET", "caixa", {}), ("POST", "caixa/movimentos", movimento), ("POST", f"pedidos/{pedido}/pagamento", parte)]
-    rotas += [("PUT", f"pedidos/{pedido}/pagamento", parte), ("POST", "caixa/fechar", {"contado_centavos": 0}), ("GET", "caixas", {})]
+    rotas = [("POST", "caixa/abrir", {"fundo_centavos": 0}), ("GET", "caixa", {}), ("POST", "caixa/movimentos", MOVIMENTO), ("POST", f"pedidos/{pedido}/pagamento", parte)]
+    rotas += [("PUT", f"pedidos/{pedido}/pagamento", parte), ("POST", "caixa/fechar", {"caixa_id": 1, "contado_centavos": 0}), ("GET", "caixas", {})]
 
     for metodo, rota, corpo in rotas:
         assert [(await client.request(metodo, f"/api/{rota}", json=corpo, headers=cabecalho)).status_code for cabecalho in ({}, desativado.cabecalho)] == [401, 401], rota
@@ -180,14 +195,14 @@ async def test_cada_loja_tem_o_seu_caixa_e_nada_de_uma_entra_na_conta_da_outra(c
     caixa, pedido, alheio = await abrir(client, dono, 1000), await vender(client, dono, 700), await vender(client, outra_loja, 900)
     # Para a outra loja não há caixa aberto: nem para ver, nem para receber, mover ou fechar.
     assert await ver(client, outra_loja, "caixa") is None
-    recusas = [await pagar(client, outra_loja, alheio, ("dinheiro", 900)), await mover(client, outra_loja, "suprimento", 100), await fechar(client, outra_loja)]
-    assert [resposta.status_code for resposta in recusas] == [409] * 3
+    recusas = [await pagar(client, outra_loja, alheio, ("dinheiro", 900)), await mover(client, outra_loja, "suprimento", 100), await fechar(client, outra_loja, 0, caixa)]
+    assert [resposta.status_code for resposta in recusas] == [409, 409, 404]
     assert await abrir(client, outra_loja, 50) != caixa and (await ver(client, dono, "caixa"))["fundo_centavos"] == 1000
     await pagar(client, dono, pedido, ("dinheiro", 700))
     # Linhas de outra loja neste caixa só existiriam por defeito.
     async with app_database.async_session_maker() as session:
         fixos = {"loja_id": outra_loja.loja_id, "caixa_id": caixa, "usuario_id": outra_loja.usuario_id, "valor_centavos": 5000}
-        session.add_all([Payment(**fixos, pedido_id=alheio, forma=FormaPagamento.DINHEIRO), CashMovement(**fixos, tipo=TipoMovimentoCaixa.SUPRIMENTO, motivo="x")])
+        session.add_all([Payment(**fixos, pedido_id=alheio, forma=FormaPagamento.DINHEIRO), CashMovement(**fixos, identificador=uuid4(), tipo=TipoMovimentoCaixa.SUPRIMENTO, motivo="x")])
         await session.commit()
 
     fechado = (await fechar(client, dono, 1700)).json()
@@ -222,13 +237,3 @@ async def test_recusa_o_que_vem_fora_do_formato_e_nada_e_gravado(client, dono, r
     aceito = await enviar(client, dono, rota, **certo)
     fechado = aceito if rota == "caixa/fechar" else await fechar(client, dono)
     assert (aceito.is_success, fechado.json()["esperado_centavos"]) == (True, esperado)
-
-
-async def test_os_maiores_valores_somam_sem_estourar(client, dono):
-    maior = 10**15 - 1
-    await abrir(client, dono, maior)
-    assert [(await mover(client, dono, tipo, maior)).status_code for tipo in ("suprimento", "suprimento", "sangria")] == [201] * 3
-
-    fechado = (await fechar(client, dono, maior)).json()
-
-    assert (fechado["esperado_centavos"], fechado["diferenca_centavos"], fechado["suprimentos_centavos"]) == (2 * maior, -maior, 2 * maior)

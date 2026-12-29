@@ -6,7 +6,7 @@ from sqlmodel import select
 
 from app import database as app_database
 from app.models import Order, Payment, Perfil
-from tests.ajudas import FALTA, criar_acesso, em_fila, enviar, pagar, vender, ver
+from tests.ajudas import FALTA, criar_acesso, em_fila, enviar, fechar, pagar, vender, ver
 
 CAIXA_FECHADO = "O caixa está fechado, e o pagamento não foi gravado. Abra o caixa e receba de novo"
 JA_PAGO = "Este pedido já foi pago de outra forma, e nada mudou. Se a forma está errada, corrija o pagamento"
@@ -24,10 +24,6 @@ def saida(forma: str, valor: int, recebido: int | None = None, troco: int | None
 @pytest.fixture
 async def caixa(client, dono) -> dict:
     return (await enviar(client, dono, "caixa/abrir", fundo_centavos=0)).json()
-
-
-async def fechar(client, quem) -> dict:
-    return (await enviar(client, quem, "caixa/fechar", contado_centavos=0)).json()
 
 
 async def linhas_do_pagamento() -> list[Payment]:
@@ -94,7 +90,7 @@ async def test_o_mesmo_pagamento_de_novo_devolve_o_registrado_e_um_diferente_e_r
     repetidos = [await pagar(client, dono, pedido, *partes), await pagar(client, atendente, pedido, *reversed(partes))]
     outros = [(("pix", 2900),), (("dinheiro", 1000), ("pix", 1900)), (("dinheiro", 1000, 5000), ("pix", 1900)), (*partes, ("pix", 1900)), (("dinheiro", 1000, 2000),), ()]
     recusas = [await pagar(client, dono, pedido, *outro) for outro in outros]
-    fechado = await fechar(client, dono)
+    fechado = (await fechar(client, dono)).json()
     repetidos.append(await pagar(client, dono, pedido, *partes))
 
     assert [(resposta.status_code, resposta.json()) for resposta in repetidos] == [(200, pago.json())] * 3
@@ -131,14 +127,14 @@ async def test_a_correcao_troca_a_forma_e_a_anterior_fica_marcada_com_quem_troco
     assert (trocada.forma, trocada.valor_centavos, trocada.recebido_centavos, trocada.usuario_id, trocada.trocado_por) == ("dinheiro", 2900, 3000, dono.usuario_id, atendente.usuario_id)
     assert antes <= trocada.trocado_em <= datetime.now(UTC)
     assert [(linha.forma, linha.valor_centavos, linha.caixa_id, linha.usuario_id, linha.trocado_por, linha.trocado_em) for linha in novas] == [("credito", 2000, caixa["id"], atendente.usuario_id, None, None), ("dinheiro", 900, caixa["id"], atendente.usuario_id, None, None)]
-    fechado = await fechar(client, dono)
+    fechado = (await fechar(client, dono)).json()
     assert (fechado["credito_centavos"], fechado["dinheiro_centavos"]) == (2000, 900)
 
 
 async def test_depois_que_o_caixa_do_pedido_fecha_o_pagamento_nao_muda_mais_nem_com_outro_aberto(client, dono, caixa):
     pedido = await vender(client, dono, 700)
     pago = (await pagar(client, dono, pedido, ("dinheiro", 700))).json()
-    fechado = await fechar(client, dono)
+    fechado = (await fechar(client, dono)).json()
 
     recusas = [await pagar(client, dono, pedido, ("pix", 700), metodo="PUT")]
     await enviar(client, dono, "caixa/abrir", fundo_centavos=0)
@@ -146,7 +142,7 @@ async def test_depois_que_o_caixa_do_pedido_fecha_o_pagamento_nao_muda_mais_nem_
 
     assert [(resposta.status_code, resposta.json()) for resposta in recusas] == [(409, {"detail": CAIXA_DELE_FECHADO})] * 2
     assert await ver(client, dono, f"pedidos/{pedido}") == pago and await ver(client, dono, "caixas") == [fechado]
-    assert (await fechar(client, dono))["pix_centavos"] == 0
+    assert (await fechar(client, dono)).json()["pix_centavos"] == 0
 
 
 @pytest.mark.parametrize(("primeira", "segunda", "situacoes", "vale"), [
@@ -163,7 +159,7 @@ async def test_duas_gravacoes_no_mesmo_pedido_ao_mesmo_tempo_deixam_um_so_pagame
 
     assert [resposta.status_code for resposta in respostas] == situacoes
     assert (await ver(client, dono, f"pedidos/{pedido}"))["pagamentos"] == [saida(vale, 700)]
-    fechado = await fechar(client, dono)
+    fechado = (await fechar(client, dono)).json()
     assert {forma: fechado[f"{forma}_centavos"] for forma in ("dinheiro", "pix", "debito", "credito")} == {"dinheiro": 0, "pix": 0, "debito": 0, "credito": 0} | {vale: 700}
 
 
@@ -190,7 +186,7 @@ async def test_vai_ate_dez_partes_e_os_valores_passam_do_que_cabe_na_coluna_comu
     total, entregue = 99_999_999 * 999, 10**15 - 1
     pago = await pagar(client, dono, caro, ("dinheiro", total, entregue))
     assert (pago.status_code, pago.json()["pagamentos"]) == (201, [saida("dinheiro", total, entregue, entregue - total)])
-    fechado = await fechar(client, dono)
+    fechado = (await fechar(client, dono)).json()
     assert (fechado["dinheiro_centavos"], fechado["pix_centavos"], fechado["diferenca_centavos"]) == (total, 1100, -total)
 
 
@@ -205,4 +201,4 @@ async def test_o_pedido_de_outra_loja_nao_existe_para_quem_recebe(client, dono, 
             assert (recusa.status_code, recusa.json()) == (404, {"detail": "Pedido não encontrado"}), numero
     pago = (await pagar(client, dono, pedido, ("pix", 700))).json()
     assert [(await pagar(client, outra_loja, pedido, (forma, 700), metodo=metodo)).status_code for forma, metodo in (("pix", "POST"), ("debito", "PUT"))] == [404, 404]
-    assert await ver(client, dono, f"pedidos/{pedido}") == pago and (await fechar(client, outra_loja))["pix_centavos"] == 0
+    assert await ver(client, dono, f"pedidos/{pedido}") == pago and (await fechar(client, outra_loja)).json()["pix_centavos"] == 0

@@ -2,10 +2,10 @@
 from fastapi import HTTPException, status
 from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
-from sqlmodel import select
+from sqlmodel import SQLModel, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from app.deps import Contexto, da_loja
+from app.deps import Contexto, buscar_da_loja, da_loja
 from app.models import CashMovement, CashRegister, FormaPagamento, Order, Pagamento, Payment, TipoMovimentoCaixa, User
 from app.models.base import agora
 from app.schemas.caixa import AbrirDados, CaixaSaida, FecharDados, FechamentoSaida, MovimentoDeCaixaDados, MovimentoDeCaixaSaida
@@ -15,6 +15,13 @@ FECHAMENTOS_NA_LISTA = 30
 
 def conflito(motivo: str) -> HTTPException:
     return HTTPException(status_code=status.HTTP_409_CONFLICT, detail=motivo)
+
+
+async def segurar[Modelo: SQLModel](session: AsyncSession, modelo: type[Modelo], registro_id: int, loja_id: int, nao_achou: str) -> Modelo:
+    """Um registro da loja, preso até o fim da gravação e lido depois da trava: quem chega junto encontra o que o primeiro deixou."""
+    registro = await buscar_da_loja(session, modelo, registro_id, loja_id, nao_achou)
+    await session.refresh(registro, with_for_update={"key_share": True})
+    return registro
 
 
 async def segurar_aberto(session: AsyncSession, loja_id: int) -> CashRegister | None:
@@ -62,33 +69,41 @@ def _na_gaveta(caixa: CashRegister, totais: dict[str, int]) -> int:
     return caixa.fundo_centavos + totais[FormaPagamento.DINHEIRO] + totais[TipoMovimentoCaixa.SUPRIMENTO] - totais[TipoMovimentoCaixa.SANGRIA]
 
 
-async def movimentar(session: AsyncSession, contexto: Contexto, dados: MovimentoDeCaixaDados) -> MovimentoDeCaixaSaida:
+async def movimentar(session: AsyncSession, contexto: Contexto, dados: MovimentoDeCaixaDados) -> tuple[MovimentoDeCaixaSaida, bool]:
+    """Devolve o movimento e se ele é novo. O mesmo movimento enviado de novo devolve o que já foi registrado, mesmo com o caixa já fechado."""
+    # Procurado só depois da trava: o mesmo movimento enviado duas vezes ao mesmo tempo espera aqui e encontra o primeiro.
     caixa = await segurar_aberto(session, contexto.loja_id)
-    if caixa is None:
-        raise conflito("O caixa está fechado, e nada foi gravado. Abra o caixa e lance de novo")
-    if dados.tipo is TipoMovimentoCaixa.SANGRIA and dados.valor_centavos > _na_gaveta(caixa, await _somar(session, caixa)):
-        # Sem dizer quanto há: quem fecha conta antes de ver.
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="A sangria não foi gravada: não há esse dinheiro na gaveta. Confira o valor e lance de novo")
-    movimento = CashMovement(loja_id=contexto.loja_id, caixa_id=caixa.id, usuario_id=contexto.usuario.id, **dados.model_dump())
-    session.add(movimento)
+    movimento = (await session.exec(da_loja(CashMovement, contexto.loja_id).where(CashMovement.identificador == dados.identificador))).first()
+    if novo := movimento is None:
+        if caixa is None:
+            raise conflito("O caixa está fechado, e nada foi gravado. Abra o caixa e lance de novo")
+        if dados.tipo is TipoMovimentoCaixa.SANGRIA and dados.valor_centavos > _na_gaveta(caixa, await _somar(session, caixa)):
+            # Sem dizer quanto há: quem fecha conta antes de ver.
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="A sangria não foi gravada: não há esse dinheiro na gaveta. Confira o valor e lance de novo")
+        movimento = CashMovement(loja_id=contexto.loja_id, caixa_id=caixa.id, usuario_id=contexto.usuario.id, **dados.model_dump())
+        session.add(movimento)
+    elif (movimento.tipo, movimento.valor_centavos, movimento.motivo) != (dados.tipo, dados.valor_centavos, dados.motivo):
+        raise conflito("Esse identificador já é de outra sangria ou suprimento, e nada foi gravado. Confira o valor e lance de novo")
     await session.commit()
-    return MovimentoDeCaixaSaida.model_validate(movimento.model_dump() | {"registrado_por": contexto.usuario.nome})
+    quem = (await session.exec(da_loja(User, contexto.loja_id).where(User.id == movimento.usuario_id))).one()
+    return MovimentoDeCaixaSaida.model_validate(movimento.model_dump() | {"registrado_por": quem.nome}), novo
 
 
 async def fechar(session: AsyncSession, contexto: Contexto, dados: FecharDados) -> FechamentoSaida:
-    """Guarda na linha do caixa a conta inteira, como está agora. Daqui em diante ela não muda mais."""
-    caixa = await segurar_aberto(session, contexto.loja_id)
-    if caixa is None:
-        raise conflito("O caixa já está fechado. O dono vê o resultado na lista de fechamentos")
-    totais = await _somar(session, caixa)
-    a_receber = da_loja(Order, contexto.loja_id).where(Order.pagamento == Pagamento.A_RECEBER).subquery()
-    esperado = _na_gaveta(caixa, totais)
-    caixa.sqlmodel_update({f"{forma}_centavos": totais[forma] for forma in FormaPagamento} | {
-        "sangrias_centavos": totais[TipoMovimentoCaixa.SANGRIA], "suprimentos_centavos": totais[TipoMovimentoCaixa.SUPRIMENTO],
-        "contado_centavos": dados.contado_centavos, "esperado_centavos": esperado, "diferenca_centavos": dados.contado_centavos - esperado,
-        "pedidos_a_receber": (await session.exec(select(func.count()).select_from(a_receber))).one(),
-        "fechado_por": contexto.usuario.id, "fechado_em": agora(),
-    })
+    """Guarda na linha do caixa a conta inteira, como está agora. Daqui em diante ela não muda mais: o mesmo fechamento enviado de novo só devolve o que foi guardado."""
+    caixa = await segurar(session, CashRegister, dados.caixa_id, contexto.loja_id, "Caixa não encontrado")
+    if caixa.fechado_em is None:
+        totais = await _somar(session, caixa)
+        a_receber = da_loja(Order, contexto.loja_id).where(Order.pagamento == Pagamento.A_RECEBER).subquery()
+        esperado = _na_gaveta(caixa, totais)
+        caixa.sqlmodel_update({f"{forma}_centavos": totais[forma] for forma in FormaPagamento} | {
+            "sangrias_centavos": totais[TipoMovimentoCaixa.SANGRIA], "suprimentos_centavos": totais[TipoMovimentoCaixa.SUPRIMENTO],
+            "contado_centavos": dados.contado_centavos, "esperado_centavos": esperado, "diferenca_centavos": dados.contado_centavos - esperado,
+            "pedidos_a_receber": (await session.exec(select(func.count()).select_from(a_receber))).one(),
+            "fechado_por": contexto.usuario.id, "fechado_em": agora(),
+        })
+    elif caixa.contado_centavos != dados.contado_centavos:
+        raise conflito("Este caixa já foi fechado com outro valor contado, e nada mudou. O dono vê o resultado na lista de fechamentos")
     await session.commit()
     return (await _montar(session, contexto.loja_id, FechamentoSaida, caixa))[0]
 

@@ -5,12 +5,12 @@ from collections.abc import Iterable
 from fastapi import HTTPException, status
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from app.deps import Contexto, buscar_da_loja
+from app.deps import Contexto
 from app.models import CashRegister, FormaPagamento, Order, Pagamento, Payment
 from app.models.base import agora
 from app.schemas.caixa import PagamentoDados, ParteDados
 from app.schemas.pedidos import PedidoSaida
-from app.services.caixa import conflito, segurar_aberto
+from app.services.caixa import conflito, segurar, segurar_aberto
 from app.services.pedidos import partes_que_valem, ver_pedido
 
 
@@ -20,13 +20,6 @@ def _recusar(motivo: str) -> HTTPException:
 
 def _reais(centavos: int) -> str:
     return f"R$ {centavos // 100:,}".replace(",", ".") + f",{centavos % 100:02}"
-
-
-async def _segurar_pedido(session: AsyncSession, loja_id: int, pedido_id: int) -> Order:
-    """O pedido da loja, preso até o fim da gravação e lido depois da trava: quem chega junto encontra o que o primeiro deixou."""
-    pedido = await buscar_da_loja(session, Order, pedido_id, loja_id, "Pedido não encontrado")
-    await session.refresh(pedido, with_for_update={"key_share": True})
-    return pedido
 
 
 def _conferir(pedido: Order, partes: list[ParteDados]) -> None:
@@ -53,7 +46,7 @@ def _gravar(session: AsyncSession, contexto: Contexto, pedido: Order, caixa: Cas
 
 async def receber(session: AsyncSession, contexto: Contexto, pedido_id: int, dados: PagamentoDados) -> tuple[PedidoSaida, bool]:
     """Devolve o pedido e se foi pago agora. O mesmo pagamento enviado de novo devolve o que já foi registrado, mesmo com o caixa já fechado."""
-    pedido = await _segurar_pedido(session, contexto.loja_id, pedido_id)
+    pedido = await segurar(session, Order, pedido_id, contexto.loja_id, "Pedido não encontrado")
     if novo := pedido.pagamento is Pagamento.A_RECEBER:
         _conferir(pedido, dados.partes)
         caixa = await segurar_aberto(session, contexto.loja_id)
@@ -70,7 +63,7 @@ async def receber(session: AsyncSession, contexto: Contexto, pedido_id: int, dad
 
 async def corrigir(session: AsyncSession, contexto: Contexto, pedido_id: int, dados: PagamentoDados) -> PedidoSaida:
     """Troca as partes do pagamento enquanto o caixa em que elas entraram está aberto. As anteriores ficam marcadas, e não são apagadas."""
-    pedido = await _segurar_pedido(session, contexto.loja_id, pedido_id)
+    pedido = await segurar(session, Order, pedido_id, contexto.loja_id, "Pedido não encontrado")
     if pedido.pagamento is not Pagamento.PAGO:
         raise conflito("Este pedido ainda não foi pago, e não há o que corrigir. Receba o pagamento")
     anteriores = await partes_que_valem(session, pedido)

@@ -1,6 +1,7 @@
 """O que entra e o que sai nas rotas do caixa e do pagamento. Dinheiro sempre em centavos inteiros."""
 from datetime import datetime
 from typing import Annotated
+from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -22,12 +23,15 @@ class AbrirDados(_Entrada):
 
 
 class MovimentoDeCaixaDados(_Entrada):
+    identificador: UUID
     tipo: TipoMovimentoCaixa
     valor_centavos: CentavosMaisQueZero
     motivo: Aparado = Field(min_length=1, max_length=200)
 
 
 class FecharDados(_Entrada):
+    # O caixa que a pessoa contou: o fechamento reenviado não fecha o seguinte.
+    caixa_id: int = Field(strict=True)
     contado_centavos: Centavos
 
 
