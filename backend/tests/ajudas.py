@@ -143,6 +143,11 @@ async def fechar(client, quem: Acesso, contado: int = 0, caixa_id: int | None = 
     return await enviar(client, quem, "caixa/fechar", caixa_id=numero, contado_centavos=contado)
 
 
+async def cancelar(client, quem: Acesso, pedido_id: int, lanche_feito: object = False, motivo: object = "Desistiu", **campos):
+    """Cancela o pedido. Em `campos` vão a senha e o e-mail do dono, quando o teste os manda."""
+    return await enviar(client, quem, f"pedidos/{pedido_id}/cancelar", motivo=motivo, lanche_feito=lanche_feito, **campos)
+
+
 async def plantar_movimento(quem: Acesso, produto: dict, tipo: str, quantidade: int) -> None:
     """Escreve direto no livro, em nome de `quem`, uma linha que as rotas do estoque não gravam: de venda, de cancelamento, ou de uma loja com o produto de outra."""
     async with app_database.async_session_maker() as session:

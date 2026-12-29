@@ -203,3 +203,14 @@ async def calcular_baixa(session: AsyncSession, loja_id: int, itens: list[ItemDo
             detalhe = f"Falta estoque de {falta.nome} para este pedido. Resta: {_escrever_quantidade(resta, falta.unidade)}"
             raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=detalhe)
     return baixa
+
+
+async def desfazer_venda(session: AsyncSession, contexto: Contexto, pedido_id: int, motivo: str, lanche_feito: bool) -> None:
+    """Devolve ao livro o que o pedido tirou, lido do próprio livro: a receita e a categoria podem ter mudado depois. O lanche já feito não volta à prateleira: a perda tira de novo, e fica separada das vendas. Quem chama já segura o pedido, e é quem grava."""
+    do_pedido = da_loja(StockMovement, contexto.loja_id).where(StockMovement.pedido_id == pedido_id, StockMovement.tipo == TipoMovimento.VENDA)
+    vendas = (await session.exec(do_pedido.order_by(StockMovement.produto_id))).all()
+    # A mesma trava de quem lança e de quem vende: a contagem feita ao mesmo tempo ou vem antes, ou já conta com o que voltou.
+    await session.exec(da_loja(Product, contexto.loja_id).where(Product.id.in_([venda.produto_id for venda in vendas])).order_by(Product.id).with_for_update(key_share=True))
+    quem = {"loja_id": contexto.loja_id, "usuario_id": contexto.usuario.id, "pedido_id": pedido_id, "motivo": motivo}
+    for tipo, sinal in ((TipoMovimento.CANCELAMENTO, -1), (TipoMovimento.PERDA, 1)) if lanche_feito else ((TipoMovimento.CANCELAMENTO, -1),):
+        session.add_all([StockMovement(produto_id=venda.produto_id, tipo=tipo, quantidade=sinal * venda.quantidade, **quem) for venda in vendas])

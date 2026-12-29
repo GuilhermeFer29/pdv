@@ -6,7 +6,7 @@ from fastapi import HTTPException, status
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.deps import Contexto
-from app.models import CashRegister, FormaPagamento, Order, Pagamento, Payment
+from app.models import CashRegister, FormaPagamento, Order, Pagamento, Payment, Preparo
 from app.models.base import agora
 from app.schemas.caixa import PagamentoDados, ParteDados
 from app.schemas.pedidos import PedidoSaida
@@ -48,6 +48,8 @@ async def receber(session: AsyncSession, contexto: Contexto, pedido_id: int, dad
     """Devolve o pedido e se foi pago agora. O mesmo pagamento enviado de novo devolve o que já foi registrado, mesmo com o caixa já fechado."""
     pedido = await segurar(session, Order, pedido_id, contexto.loja_id, "Pedido não encontrado")
     if novo := pedido.pagamento is Pagamento.A_RECEBER:
+        if pedido.preparo is Preparo.CANCELADO:
+            raise conflito("Este pedido foi cancelado, e o pagamento não foi gravado. Se o cliente já entregou o dinheiro, devolva, e registre um pedido novo se ele ainda quiser")
         _conferir(pedido, dados.partes)
         caixa = await segurar_aberto(session, contexto.loja_id)
         if caixa is None:
@@ -64,6 +66,8 @@ async def receber(session: AsyncSession, contexto: Contexto, pedido_id: int, dad
 async def corrigir(session: AsyncSession, contexto: Contexto, pedido_id: int, dados: PagamentoDados) -> PedidoSaida:
     """Troca as partes do pagamento enquanto o caixa em que elas entraram está aberto. As anteriores ficam marcadas, e não são apagadas."""
     pedido = await segurar(session, Order, pedido_id, contexto.loja_id, "Pedido não encontrado")
+    if pedido.preparo is Preparo.CANCELADO:
+        raise conflito("Este pedido foi cancelado, e o pagamento dele não muda mais. O que foi recebido já voltou ao cliente na forma em que estava")
     if pedido.pagamento is not Pagamento.PAGO:
         raise conflito("Este pedido ainda não foi pago, e não há o que corrigir. Receba o pagamento")
     anteriores = (await partes_que_valem(session, contexto.loja_id, pedido.id))[pedido.id]

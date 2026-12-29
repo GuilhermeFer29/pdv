@@ -20,6 +20,8 @@ class TipoMovimentoCaixa(StrEnum):
     # A sangria tira dinheiro da gaveta; o suprimento põe.
     SANGRIA = "sangria"
     SUPRIMENTO = "suprimento"
+    # Escrita pelo pedido cancelado, e não por alguém: o que ele tinha recebido volta ao cliente.
+    DEVOLUCAO = "devolucao"
 
 
 class CashRegister(SQLModel, table=True):
@@ -48,6 +50,11 @@ class CashRegister(SQLModel, table=True):
     sangrias_centavos: int | None = Field(default=None, sa_type=BigInteger)
     suprimentos_centavos: int | None = Field(default=None, sa_type=BigInteger)
     pedidos_a_receber: int | None = None
+    # O que voltou ao cliente em cada forma. Zero até o fechamento, e nos caixas que fecharam antes de existir devolução.
+    devolvido_dinheiro_centavos: int = Field(default=0, sa_type=BigInteger)
+    devolvido_pix_centavos: int = Field(default=0, sa_type=BigInteger)
+    devolvido_debito_centavos: int = Field(default=0, sa_type=BigInteger)
+    devolvido_credito_centavos: int = Field(default=0, sa_type=BigInteger)
 
 
 class CashMovement(SQLModel, table=True):
@@ -63,6 +70,9 @@ class CashMovement(SQLModel, table=True):
     # Sempre positivo: quem diz se entrou ou saiu é o tipo.
     valor_centavos: int = Field(sa_type=BigInteger)
     motivo: str = Field(max_length=200)
+    # Só na devolução: como o dinheiro voltou e o pedido cancelado.
+    forma: FormaPagamento | None = None
+    pedido_id: int | None = Field(default=None, foreign_key="pedidos.id")
     usuario_id: int = Field(foreign_key="usuarios.id")
     criado_em: datetime = Field(default_factory=agora, sa_column=coluna_de_data())
 

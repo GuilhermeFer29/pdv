@@ -1,6 +1,6 @@
 """O que entra e o que sai nas rotas do caixa e do pagamento. Dinheiro sempre em centavos inteiros."""
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -24,7 +24,8 @@ class AbrirDados(_Entrada):
 
 class MovimentoDeCaixaDados(_Entrada):
     identificador: UUID
-    tipo: TipoMovimentoCaixa
+    # A devolução não se lança à mão: ela nasce do cancelamento.
+    tipo: Literal[TipoMovimentoCaixa.SANGRIA, TipoMovimentoCaixa.SUPRIMENTO]
     valor_centavos: CentavosMaisQueZero
     motivo: Aparado = Field(min_length=1, max_length=200)
 
@@ -84,3 +85,8 @@ class FechamentoSaida(CaixaSaida):
     sangrias_centavos: int
     suprimentos_centavos: int
     pedidos_a_receber: int
+    # O recebido de cada forma continua inteiro: aqui está o quanto dele voltou ao cliente.
+    devolvido_dinheiro_centavos: int
+    devolvido_pix_centavos: int
+    devolvido_debito_centavos: int
+    devolvido_credito_centavos: int

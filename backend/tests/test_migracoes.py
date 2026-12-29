@@ -73,10 +73,20 @@ ANTES_DA_VENDA = (
 )
 
 
-async def _linhas_gravadas(engine) -> list[dict]:
-    """O pedido, o item e o movimento de `ANTES_DA_VENDA`, como estão no banco agora."""
+# O que já estava no banco quando o caixa ganhou a devolução: um caixa fechado, com uma sangria.
+ANTES_DA_DEVOLUCAO = (
+    "INSERT INTO caixas (id, loja_id, fundo_centavos, aberto_por, aberto_em, fechado_por, fechado_em, contado_centavos, esperado_centavos) VALUES (1, 1, 1000, 1, now(), 1, now(), 900, 900)",
+    "INSERT INTO movimentos_de_caixa (id, loja_id, caixa_id, identificador, tipo, valor_centavos, motivo, usuario_id, criado_em) VALUES (1, 1, 1, gen_random_uuid(), 'SANGRIA', 100, 'Banco', 1, now())",
+)
+
+
+async def _linhas_gravadas(engine, *tabelas: str) -> list[dict]:
+    """A única linha de cada tabela, como está no banco agora."""
     async with engine.connect() as conn:
-        return [dict((await conn.execute(text(f"SELECT * FROM {tabela}"))).mappings().one()) for tabela in ("pedidos", "itens_do_pedido", "movimentos_de_estoque")]
+        return [dict((await conn.execute(text(f"SELECT * FROM {tabela}"))).mappings().one()) for tabela in tabelas]
+
+
+DA_VENDA, DO_CAIXA = ("pedidos", "itens_do_pedido", "movimentos_de_estoque"), ("caixas", "movimentos_de_caixa")
 
 
 @pytest_asyncio.fixture(scope="module")
@@ -101,11 +111,22 @@ async def antes_da_venda(vazio) -> list[dict]:
     async with vazio.begin() as conn:
         for comando in ANTES_DA_VENDA:
             await conn.execute(text(comando))
-    return await _linhas_gravadas(vazio)
+    return await _linhas_gravadas(vazio, *DA_VENDA)
 
 
 @pytest_asyncio.fixture(scope="module")
-async def migrado(vazio, antes_da_venda):
+async def antes_da_devolucao(vazio, antes_da_venda) -> list[dict]:
+    """Sobe até o pedido 32 e grava um caixa daquele tempo."""
+    subida = _alembic("upgrade", "c41e7d90ab36")
+    assert subida.returncode == 0, subida.stderr
+    async with vazio.begin() as conn:
+        for comando in ANTES_DA_DEVOLUCAO:
+            await conn.execute(text(comando))
+    return await _linhas_gravadas(vazio, *DO_CAIXA)
+
+
+@pytest_asyncio.fixture(scope="module")
+async def migrado(vazio, antes_da_devolucao):
     """O mesmo banco, com todas as migrações."""
     subida = _alembic("upgrade", "head")
     assert subida.returncode == 0, subida.stderr
@@ -162,7 +183,12 @@ async def test_voltar_uma_versao_e_recusado_e_nada_se_perde(migrado):
 
 async def test_a_migracao_da_venda_nao_mexe_no_que_ja_estava_gravado(migrado, antes_da_venda):
     novos = [{"cliente_id": None, "telefone": None, "endereco": None}, {"adicionais": []}, {"pedido_id": None}]
-    assert await _linhas_gravadas(migrado) == [linha | campos for linha, campos in zip(antes_da_venda, novos, strict=True)]
+    assert await _linhas_gravadas(migrado, *DA_VENDA) == [linha | campos for linha, campos in zip(antes_da_venda, novos, strict=True)]
+
+
+async def test_a_migracao_do_cancelamento_nao_mexe_no_que_ja_estava_gravado(migrado, antes_da_devolucao):
+    novos = [{f"devolvido_{forma}_centavos": 0 for forma in ("dinheiro", "pix", "debito", "credito")}, {"forma": None, "pedido_id": None}]
+    assert await _linhas_gravadas(migrado, *DO_CAIXA) == [linha | campos for linha, campos in zip(antes_da_devolucao, novos, strict=True)]
 
 
 def test_toda_migracao_recusa_voltar_ate_a_proxima_a_ser_criada(tmp_path):
