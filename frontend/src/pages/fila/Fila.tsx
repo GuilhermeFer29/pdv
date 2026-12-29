@@ -42,9 +42,9 @@ export function Fila() {
     avisar(depois);
     irPara(id === null ? {} : { pedido: String(id) }, { replace: true });
   };
-  // Neither of them moves the list. After the window, which may have given its place to the one of the payment, the focus goes back to the row or, if that is gone, to the title. The title also takes it when the row that has it goes away.
+  // After the window, which may have given its place to the one of the payment, the focus goes back to the row or, if that is gone, to the title. The title also takes it when the row that has it goes away, and never moves the list.
   const linha = useRef<HTMLElement>(null);
-  useEffect(() => { if (aberto === null) (linha.current?.isConnected ? linha.current.focus({ preventScroll: true }) : focarTitulo({ preventScroll: true })); }, [aberto]);
+  useEffect(() => { if (aberto === null) (linha.current?.isConnected ? linha.current.focus() : focarTitulo({ preventScroll: true })); }, [aberto]);
   useEffect(() => { if (document.activeElement === document.body) focarTitulo({ preventScroll: true }); }, [dados]);
 
   const espera = desde && formatarEspera(desde, Date.now());
