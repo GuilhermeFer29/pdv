@@ -35,7 +35,8 @@ for (const width of [1366, 1024]) {
     await tocar(page, [RECEBER, 'Dinheiro com troco', '6', '0', '0', '0', '00']);
     await insistir(page, 'Concluir');
     await expect(botao(janela(page), 'Concluir')).toBeVisible(); // the third touch was in "Corrigir o valor"
-    await insistir(page, 'Voltar');
+    await tocar(page, ['Voltar', 'Dividir', 'Pix']);
+    await insistir(page, 'Voltar'); // where the forms of one touch could be
     for (const nome of ['Dinheiro', 'Pix', 'Débito', 'Crédito']) {
       await tocar(page, ['Fechar', RECEBER, 'Dividir', '3', '1', '00', 'Pix']);
       await insistir(page, nome);

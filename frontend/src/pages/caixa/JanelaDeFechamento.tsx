@@ -8,7 +8,6 @@ import { formatarDinheiro, formatarMomento } from '../../formato';
 import { FORMAS } from '../../pagamento';
 
 type Linha = readonly [nome: string, valor: number | string];
-
 /** Names at the left and values at the right. A number is money, in cents. */
 export function Linhas({ linhas }: { linhas: readonly Linha[] }) {
   return <dl>{linhas.map(([nome, valor]) => <div key={nome} className="flex items-baseline justify-between gap-lg border-b border-border py-sm"><dt>{nome}</dt><dd className="t-number">{typeof valor === 'number' ? formatarDinheiro(valor) : valor}</dd></div>)}</dl>;

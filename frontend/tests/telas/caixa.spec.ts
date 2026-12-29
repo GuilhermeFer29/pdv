@@ -77,10 +77,12 @@ test('uma sangria sem resposta vai de novo igual depois de fechar a janela, sair
   await abrir(page, DONO);
   await expect(janela(page)).toHaveCount(0);
   await abrir(page);
-  await ler(page, { duvida, porque });
+  await tocar(page, ['Fechar', SUPRIMENTO], { valores: { Valor: 'R$ 0,00' } });
+  await tocar(page, ['Fechar', SANGRIA], { duvida, porque });
   // Refused, it did not enter: the content is still there and, unchanged, keeps its number.
   loja.desvios['caixa/movimentos'] = recusa(409, 'O caixa está fechado, e nada foi gravado.');
   await tocar(page, 'Tentar de novo', { errado: 'O caixa está fechado, e nada foi gravado.' });
+  expect(await page.evaluate(() => sessionStorage.length), 'recusada, não fica pendente').toBe(0);
   loja.desvios = {};
   await tocar(page, 'Tirar R$ 50,00 do caixa', { certo: 'Sangria registrada: R$ 50,00.' });
   expect(loja.enviados).toEqual(Array(4).fill(loja.enviados[0]));
