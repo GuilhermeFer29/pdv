@@ -1,18 +1,24 @@
 """Regras do pedido. O valor é sempre calculado aqui, com o preço do cadastro no instante do registro."""
 import hashlib
+from collections import defaultdict
+from collections.abc import Sequence
+from datetime import timedelta
 from zoneinfo import ZoneInfo
 
 from fastapi import HTTPException, status
-from sqlmodel import select
+from sqlmodel import func, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from app.deps import MAIOR_ID, Contexto, buscar_da_loja, da_loja
-from app.models import Order, OrderItem, Product, Store, TipoPedido, User
+from app.deps import Contexto, buscar_da_loja, da_loja
+from app.models import Customer, Order, OrderItem, Product, StockMovement, Store, TipoMovimento, TipoPedido, User
 from app.models.base import agora
 from app.schemas.pedidos import PedidoDados, PedidoSaida
+from app.services.estoque import CadastroDaVenda, calcular_baixa, segurar_venda
 
 # O dia do pedido é o de Brasília, esteja o servidor onde estiver.
 BRASILIA = ZoneInfo("America/Sao_Paulo")
+ULTIMOS_DO_CLIENTE = 5
+MAIS_VENDIDOS, PERIODO_DOS_MAIS_VENDIDOS = 12, timedelta(days=30)
 
 
 class TotalDiferente(Exception):
@@ -33,29 +39,43 @@ def _resumir(dados: PedidoDados) -> str:
 
 
 def _valor(item: OrderItem) -> int:
-    return item.preco_centavos * item.unidades
+    return (item.preco_centavos + sum(adicional["preco_centavos"] for adicional in item.adicionais)) * item.unidades
 
 
-async def _montar(session: AsyncSession, pedido: Order) -> PedidoSaida:
-    itens = (await session.exec(da_loja(OrderItem, pedido.loja_id).where(OrderItem.pedido_id == pedido.id).order_by(OrderItem.id))).all()
-    quem = (await session.exec(da_loja(User, pedido.loja_id).where(User.id == pedido.usuario_id))).one()
-    linhas = [item.model_dump() | {"total_centavos": _valor(item)} for item in itens]
-    return PedidoSaida.model_validate(pedido.model_dump() | {"registrado_por": quem.nome, "itens": linhas})
+async def _montar(session: AsyncSession, loja_id: int, pedidos: Sequence[Order]) -> list[PedidoSaida]:
+    """Duas consultas, seja um pedido ou vários: os itens e quem registrou."""
+    itens = defaultdict(list)
+    dos_pedidos = da_loja(OrderItem, loja_id).where(OrderItem.pedido_id.in_([pedido.id for pedido in pedidos]))
+    for item in (await session.exec(dos_pedidos.order_by(OrderItem.id))).all():
+        itens[item.pedido_id].append(item.model_dump() | {"total_centavos": _valor(item)})
+    quem = {usuario.id: usuario.nome for usuario in (await session.exec(da_loja(User, loja_id).where(User.id.in_({pedido.usuario_id for pedido in pedidos})))).all()}
+    return [PedidoSaida.model_validate(pedido.model_dump() | {"registrado_por": quem[pedido.usuario_id], "itens": itens[pedido.id]}) for pedido in pedidos]
 
 
 async def ver_pedido(session: AsyncSession, loja_id: int, pedido_id: int) -> PedidoSaida:
-    return await _montar(session, await buscar_da_loja(session, Order, pedido_id, loja_id, "Pedido não encontrado"))
+    pedido = await buscar_da_loja(session, Order, pedido_id, loja_id, "Pedido não encontrado")
+    return (await _montar(session, loja_id, [pedido]))[0]
 
 
-async def _conferir_itens(session: AsyncSession, loja_id: int, dados: PedidoDados) -> list[OrderItem]:
-    """Recusa o que não pode ser vendido e copia do cadastro o nome e o preço de cada item."""
-    # Trava os produtos até o fim da gravação, na ordem do número, com a mesma trava de quem altera o cadastro: o preço não muda entre a conta e o registro.
-    cabem = sorted({item.produto_id for item in dados.itens if 0 < item.produto_id <= MAIOR_ID})
-    travar = da_loja(Product, loja_id).where(Product.id.in_(cabem)).order_by(Product.id).with_for_update(key_share=True)
-    produtos = {produto.id: produto for produto in (await session.exec(travar)).all()}
+async def listar_ultimos_do_cliente(session: AsyncSession, loja_id: int, cliente_id: int) -> list[PedidoSaida]:
+    cliente = await buscar_da_loja(session, Customer, cliente_id, loja_id, "Cliente não encontrado")
+    ultimos = da_loja(Order, loja_id).where(Order.cliente_id == cliente.id).order_by(Order.id.desc()).limit(ULTIMOS_DO_CLIENTE)
+    return await _montar(session, loja_id, (await session.exec(ultimos)).all())
+
+
+async def listar_mais_vendidos(session: AsyncSession, loja_id: int) -> list[int]:
+    """Os números dos produtos à venda que mais saíram, em unidades. No empate, vem antes o de menor número."""
+    vendidos = da_loja(OrderItem, loja_id).join(Order, Order.id == OrderItem.pedido_id).join(Product, Product.id == OrderItem.produto_id)
+    vendidos = vendidos.where(Order.criado_em >= agora() - PERIODO_DOS_MAIS_VENDIDOS, Product.ativo, Product.vendavel).group_by(OrderItem.produto_id)
+    vendidos = vendidos.order_by(func.sum(OrderItem.unidades).desc(), OrderItem.produto_id).limit(MAIS_VENDIDOS)
+    return list((await session.exec(vendidos.with_only_columns(OrderItem.produto_id))).all())
+
+
+def _conferir_itens(loja_id: int, dados: PedidoDados, cadastro: CadastroDaVenda) -> list[OrderItem]:
+    """Recusa o que não pode ser vendido e copia do cadastro o nome e o preço de cada item e dos adicionais."""
     itens = []
     for posicao, item in enumerate(dados.itens, start=1):
-        produto = produtos.get(item.produto_id)
+        produto = cadastro.produtos.get(item.produto_id)
         if produto is None:
             # O produto de outra loja recebe o mesmo 404 de um que não existe.
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"O produto do item {posicao} não foi encontrado")
@@ -64,40 +84,51 @@ async def _conferir_itens(session: AsyncSession, loja_id: int, dados: PedidoDado
         if not set(item.remocoes) <= set(produto.remocoes):
             # Sem repetir a observação enviada: pode ser um texto pessoal.
             raise _recusar(f"{produto.nome} não tem essa observação pronta")
-        itens.append(OrderItem(loja_id=loja_id, nome=produto.nome, preco_centavos=produto.preco_centavos, **item.model_dump()))
+        do_produto = cadastro.adicionais[produto.id]
+        if not set(item.adicionais) <= do_produto.keys():
+            raise _recusar(f"{produto.nome} não tem esse adicional")
+        adicionais = [{"nome": nome, "preco_centavos": do_produto[nome].preco_centavos} for nome in item.adicionais]
+        itens.append(OrderItem(loja_id=loja_id, nome=produto.nome, preco_centavos=produto.preco_centavos, adicionais=adicionais, **item.model_dump(exclude={"adicionais"})))
     return itens
 
 
 async def _criar(session: AsyncSession, contexto: Contexto, dados: PedidoDados, resumo: str) -> Order:
     """Só com a loja travada: é a trava que faz o número do dia não se repetir nem pular."""
-    itens = await _conferir_itens(session, contexto.loja_id, dados)
+    cliente = None if dados.cliente_id is None else await buscar_da_loja(session, Customer, dados.cliente_id, contexto.loja_id, "Cliente não encontrado")
+    cadastro = await segurar_venda(session, contexto.loja_id, dados.itens)
+    itens = _conferir_itens(contexto.loja_id, dados, cadastro)
     total = sum(_valor(item) for item in itens)
     if total != dados.total_centavos:
         # Solta as travas antes de responder.
         await session.rollback()
         raise TotalDiferente(total)
+    baixa = await calcular_baixa(session, contexto.loja_id, dados.itens, cadastro)
     # A hora é lida depois das travas: quem esperou na virada da meia-noite entra no dia em que foi registrado.
     instante = agora()
     dia = instante.astimezone(BRASILIA).date()
     ultimo = (await session.exec(da_loja(Order, contexto.loja_id).where(Order.dia == dia).order_by(Order.numero.desc()).limit(1))).first()
     pedido = Order(
         loja_id=contexto.loja_id, usuario_id=contexto.usuario.id, resumo=resumo, dia=dia, numero=ultimo.numero + 1 if ultimo else 1, criado_em=instante,
-        **dados.model_dump(exclude={"itens"}),
+        nome=dados.nome or (cliente.nome if cliente else ""), telefone=cliente.telefone if cliente else None, **dados.model_dump(exclude={"itens", "nome"}),
     )
     session.add(pedido)
-    # O pedido ganha o seu número de registro, que os itens guardam.
+    # O pedido ganha o seu número de registro, que os itens e o livro do estoque guardam.
     await session.flush()
     for item in itens:
         item.pedido_id = pedido.id
-    session.add_all(itens)
+    quem = {"loja_id": contexto.loja_id, "usuario_id": contexto.usuario.id, "pedido_id": pedido.id}
+    session.add_all(itens + [StockMovement(produto_id=numero, tipo=TipoMovimento.VENDA, quantidade=-quantidade, motivo="", **quem) for numero, quantidade in baixa.items()])
     await session.flush()
     return pedido
 
 
 async def registrar_pedido(session: AsyncSession, contexto: Contexto, dados: PedidoDados) -> tuple[PedidoSaida, bool]:
     """Devolve o pedido e se ele é novo. O mesmo pedido enviado de novo devolve o que já foi registrado, mesmo que o cadastro tenha mudado depois."""
-    if dados.tipo is TipoPedido.ENTREGA:
-        raise _recusar("Entrega precisa de cliente e endereço")
+    faltam = [campo for campo, valor in (("cliente", dados.cliente_id), ("endereço", dados.endereco)) if valor is None]
+    if dados.tipo is TipoPedido.ENTREGA and faltam:
+        raise _recusar(f"Entrega precisa de {' e '.join(faltam)}")
+    if dados.endereco is not None and dados.tipo is not TipoPedido.ENTREGA:
+        raise _recusar("Endereço é só para pedido de entrega")
     if dados.mesa is not None and dados.tipo is not TipoPedido.BALCAO:
         raise _recusar("Mesa é só para pedido de balcão")
     # Um pedido por vez em cada loja, da busca do identificador até a gravação: o mesmo pedido enviado duas vezes ao mesmo tempo espera aqui e encontra o primeiro.
@@ -109,7 +140,7 @@ async def registrar_pedido(session: AsyncSession, contexto: Contexto, dados: Ped
         pedido = await _criar(session, contexto, dados, resumo)
     elif pedido.resumo != resumo:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Esse identificador já é de outro pedido")
-    saida = await _montar(session, pedido)
+    saida = (await _montar(session, contexto.loja_id, [pedido]))[0]
     # Grava o pedido novo; no repetido, só solta a trava antes de responder.
     await session.commit()
     return saida, novo

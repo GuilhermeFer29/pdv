@@ -8,7 +8,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from app.deps import MAIOR_ID, Contexto, buscar_da_loja, da_loja
 from app.models import Addon, Category, Perfil, Product, RecipeItem, TipoProduto
 from app.schemas.produtos import CategoriaDados, ProdutoDados, ProdutoDoDono, ProdutoSaida
-from app.services.estoque import UMA_UNIDADE, calcular_disponivel, controla_estoque, listar_com_saldo, segurar_desligadas, somar_livro
+from app.services.estoque import calcular_disponivel, controla_estoque, gasto_de_uma_unidade, listar_com_saldo, segurar_desligadas, somar_livro
 
 
 async def listar_categorias(session: AsyncSession, loja_id: int) -> list[Category]:
@@ -29,9 +29,8 @@ async def salvar_categoria(session: AsyncSession, loja_id: int, dados: Categoria
 
 
 def _montar[Saida: ProdutoSaida](saida: type[Saida], produto: Product, receita: list[RecipeItem], adicionais: list[Addon], saldos: dict[int, int], produtos: dict[int, Product], desligadas: set[int | None]) -> Saida:
-    # O composto não tem prateleira própria: ele gasta os ingredientes. O adicional é escolha de quem compra, e não entra na conta.
-    gasto = {produto.id: UMA_UNIDADE} if produto.tipo is TipoProduto.UNIDADE else {item.ingrediente_id: item.quantidade for item in receita}
-    disponivel, situacao = calcular_disponivel(produto, gasto, saldos, produtos, desligadas)
+    # O adicional é escolha de quem compra, e não entra na conta.
+    disponivel, situacao = calcular_disponivel(produto, gasto_de_uma_unidade(produto, receita), saldos, produtos, desligadas)
     calculados = {"controla_estoque": controla_estoque(produto, desligadas), "disponivel": disponivel, "situacao": situacao, "receita": receita, "adicionais": adicionais}
     return saida.model_validate(produto.model_dump() | calculados, from_attributes=True)
 
@@ -66,6 +65,9 @@ async def _conferir_ingredientes(session: AsyncSession, loja_id: int, dados: Pro
         raise _recusar("O mesmo ingrediente não aparece duas vezes na receita")
     if any((adicional.ingrediente_id is None) != (adicional.quantidade is None) for adicional in dados.adicionais):
         raise _recusar("No adicional, ingrediente e quantidade vêm juntos: os dois ou nenhum")
+    # É pelo nome que o pedido escolhe o adicional.
+    if len({adicional.nome.lower() for adicional in dados.adicionais}) != len(dados.adicionais):
+        raise _recusar("Dois adicionais do mesmo produto não têm o mesmo nome")
     usados = {*na_receita, *(adicional.ingrediente_id for adicional in dados.adicionais if adicional.ingrediente_id is not None)}
     if produto_id in usados:
         raise _recusar("Um produto não é ingrediente dele mesmo")

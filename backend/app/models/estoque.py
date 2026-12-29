@@ -12,8 +12,9 @@ class TipoMovimento(StrEnum):
     ENTRADA = "entrada"
     PERDA = "perda"
     CONTAGEM = "contagem"
-    # Os dois da fase 2, quando o pedido passar a baixar o estoque.
+    # Escrita pelo pedido que entra, e não por alguém.
     VENDA = "venda"
+    # Ainda sem uso: vem com o cancelamento do pedido.
     CANCELAMENTO = "cancelamento"
 
 
@@ -30,4 +31,6 @@ class StockMovement(SQLModel, table=True):
     motivo: str = Field(max_length=200)
     # Quem lançou: vem da sessão, nunca do pedido.
     usuario_id: int = Field(foreign_key="usuarios.id")
+    # Só na venda: o pedido que gastou.
+    pedido_id: int | None = Field(default=None, foreign_key="pedidos.id", index=True)
     criado_em: datetime = Field(default_factory=agora, sa_column=coluna_de_data())
