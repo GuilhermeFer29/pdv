@@ -283,4 +283,13 @@ test('o rodapé da página fica no lugar e o fim do conteúdo aparece inteiro ac
   await page.mouse.wheel(0, 5000);
   await expect.poll(async () => (await ladosDe(ultimo)).bottom - (await ladosDe(rodape)).top, 'fim do conteúdo acima do rodapé').toBeLessThanOrEqual(0);
   await expect(botao(rodape, 'Salvar categoria')).toBeInViewport({ ratio: 1 });
+  // What went wrong is seen from the end of a long form and from its start, between the content and the button that was touched, and covers neither.
+  await botao(rodape, 'Salvar categoria').click();
+  const [naoSalvou, conteudo] = [aviso(page, 'alert', 'A categoria não foi salva'), nova.locator('header').locator('../..')];
+  for (const onde of ['fim', 'começo']) {
+    await conteudo.evaluate((el, noFim) => { el.scrollTop = noFim ? el.scrollHeight : 0; }, onde === 'fim');
+    await expect(naoSalvou, onde).toBeInViewport({ ratio: 1 });
+    const [doConteudo, doAviso] = [await ladosDe(conteudo), await ladosDe(naoSalvou)];
+    expect([doConteudo.bottom <= doAviso.top, doAviso.bottom <= (await ladosDe(rodape)).top], onde).toEqual([true, true]);
+  }
 });
