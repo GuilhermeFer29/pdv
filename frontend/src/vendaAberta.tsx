@@ -10,6 +10,7 @@ import { contarVenda } from './pagamento';
 import { useSessao } from './sessao';
 import { alterar, calcularTotal, interromper, lerRegistrado, montarPedido, paraQuem, retomar, trocarPrecos, type Interrompida, type Venda } from './venda';
 
+const foiCancelado = ({ preparo }: Pedido & { preparo?: string }) => preparo === 'cancelado'; // in another device, after it was registered here
 const RECUSAS = [404, 409, 422]; // the API looked at what was sent and did not keep it. After any other answer nobody knows
 const nova = (): Venda => ({ identificador: crypto.randomUUID(), tipo: 'balcao', nome: '', mesa: '', cliente: null, endereco: null, taxa: '', quando: Date.now(), linhas: [], envio: null });
 const JA_ENTROU = 'Esse identificador já é de outro pedido'; // the number is in the API, with other data
@@ -123,8 +124,9 @@ export function ProvedorDeVenda({ children }: { children: ReactNode }) {
     }
   };
   // Asked again after a payment whose answer was lost, the API says whether it entered.
-  const contar = (pedido: Pedido): Aviso => ({ tone: 'success', pedido: pedido.id, message: pedido.pagamentos.length ? contarVenda(pedido) : `Pedido ${pedido.numero} enviado para a cozinha. Falta receber ${formatarDinheiro(pedido.total_centavos)}.` });
+  const contar = (pedido: Pedido): Aviso => (foiCancelado(pedido) ? { tone: 'warning', message: `O pedido ${pedido.numero} foi cancelado em outro aparelho: não está na cozinha, e não há o que receber.` } : { tone: 'success', pedido: pedido.id, message: pedido.pagamentos.length ? contarVenda(pedido) : `Pedido ${pedido.numero} enviado para a cozinha. Falta receber ${formatarDinheiro(pedido.total_centavos)}.` });
   const receber = (partes: Parte[]) => enviar(async (pedido) => {
+    if (foiCancelado(pedido)) return contar(pedido);
     // Who sent it is gone, and nobody else pays in their name.
     if (lerSessao()?.token !== sessao?.token) return { tone: 'warning', pedido: pedido.id, message: `A sua sessão terminou antes do pagamento. ${contar(pedido).message}` };
     const pago = await pagarPedido(pedido.id, partes).catch((causa) => {
@@ -137,7 +139,7 @@ export function ProvedorDeVenda({ children }: { children: ReactNode }) {
   const receberDepois = () => enviar(contar);
 
   // A sale that came back and had already entered goes again at once, as it was: the API recognizes it, and then only the payment is left. While there is no answer it cannot change.
-  const conferir = useEffectEvent(() => { void enviar((pedido) => (pedido.pagamentos.length ? contar(pedido) : null)).catch(lerFalha); });
+  const conferir = useEffectEvent(() => { void enviar((pedido) => (pedido.pagamentos.length || foiCancelado(pedido) ? contar(pedido) : null)).catch(lerFalha); });
   useEffect(() => { if (aConferir) conferir(); }, [aConferir]);
   // The API is asked about what was sent and had no answer, before anything can change. What did not enter comes back by the catalog of today, like what was never sent, and nothing goes to the kitchen until the person sends it. The number is still the same, so the API never takes a second order for it.
   // What entered comes back as it went, and `conferir` finds it. A delivery cannot, because its address is not in the browser, so it is over here.

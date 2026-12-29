@@ -1,4 +1,5 @@
 import type { Parte } from '../../api/caixa';
+import { ErroDaApi } from '../../api/cliente';
 import { corrigirPagamento, marcarPedido, receberPedido, type PedidoInteiro } from '../../api/fila';
 import { lerFalha } from '../../cadastro';
 import { Button } from '../../components/Button';
@@ -7,7 +8,7 @@ import { Notice } from '../../components/Notice';
 import { useEnvio } from '../../envio';
 import { formatarDinheiro } from '../../formato';
 import { contarPagamento } from '../../pagamento';
-import { contarCancelamento, foiPagoAssim } from '../../pedido';
+import { contarCancelamento, dizerDevolucao, foiPagoAssim } from '../../pedido';
 import { useSessao } from '../../sessao';
 import { JanelaDoCupom } from '../cupom/JanelaDoCupom';
 import { JanelaDePagamento } from '../pagamento/JanelaDePagamento';
@@ -32,6 +33,9 @@ export function JanelaDoPedido({ id, onChange, onClose }: Props) {
     onClose(`Pedido ${pedido!.numero} ${como}.`);
   }, `Não sabemos se o ${qual} ficou ${como}.`);
   const cancelar = (enviar: () => Promise<PedidoInteiro>) => envio.enviar(async () => {
+    // Of an owner the API asks no password, so nothing else would stop who read that there is nothing to give back.
+    const lido = dono ? await reler() : undefined;
+    if (lido && lido.preparo !== 'cancelado' && dizerDevolucao(lido) !== dizerDevolucao(pedido!)) throw new ErroDaApi(`O pagamento do ${qual} mudou agora em outro aparelho, e ele não foi cancelado. Veja o que devolver e cancele de novo.`, 409);
     const agora = await mudar(enviar, ({ preparo }) => preparo === 'cancelado');
     await esperar(onChange());
     juntar({ aviso: contarCancelamento(agora) });
