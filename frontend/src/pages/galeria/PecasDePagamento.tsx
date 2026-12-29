@@ -13,19 +13,17 @@ import { JanelaDePagamento } from '../pagamento/JanelaDePagamento';
 /** The payment of an order that does not exist yet, as in the sale: one action registers it and pays it, and what fails in each part says so. */
 function Venda() {
   const [identificador] = useState(() => crypto.randomUUID());
-  const [aberta, setAberta] = useState(false);
-  const [recebidas, setRecebidas] = useState('nenhuma');
+  const [venda, setVenda] = useState('nenhuma');
   const explicar = (frase: string) => ({ message, status }: ErroDaApi) => { throw new ErroDaApi(`${frase} ${message}`, status); };
   const receber = async (partes: Parte[]) => {
-    const pedido = await api<Pedido>('/pedidos', { corpo: { identificador, total_centavos: 5100 } }).catch(explicar('O pedido não foi confirmado.'));
-    setRecebidas(contarPagamento(await pagarPedido(pedido.id, partes).catch(explicar(`O pedido ${pedido.numero} já está registrado.`))));
-    setAberta(false);
+    const { id, numero } = await api<Pedido>('/pedidos', { corpo: { identificador, total_centavos: 5100 } }).catch(explicar('O pedido não foi confirmado.'));
+    setVenda(contarPagamento(await pagarPedido(id, partes).catch(explicar(`O pedido ${numero} já está registrado.`))));
   };
   return (
     <Card title="Pagamento">
-      <Button onClick={() => setAberta(true)}>Receber a venda</Button>
-      <p className="t-label text-text-muted">Vendas recebidas: {recebidas}</p>
-      <JanelaDePagamento title="Receber a venda" total={5100} open={aberta} receber={receber} onClose={() => setAberta(false)} />
+      <Button onClick={() => setVenda('aberta')}>Receber a venda</Button>
+      <p className="t-label text-text-muted">Venda: {venda}</p>
+      <JanelaDePagamento title="Receber a venda" total={5100} open={venda === 'aberta'} receber={receber} onClose={() => setVenda('nenhuma')} />
     </Card>
   );
 }

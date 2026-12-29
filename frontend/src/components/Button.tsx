@@ -1,4 +1,4 @@
-import type { ComponentProps } from 'react';
+import type { ButtonHTMLAttributes } from 'react';
 
 type Variant = 'primary' | 'receive' | 'secondary' | 'option' | 'danger';
 
@@ -11,7 +11,7 @@ const VARIANTS: Record<Variant, string> = {
   danger: 'h-touch px-md t-button bg-danger text-on-danger active:bg-danger-pressed',
 };
 
-type Props = Omit<ComponentProps<'button'>, 'className'> & { variant?: Variant };
+type Props = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'className'> & { variant?: Variant };
 
 export function Button({ variant = 'secondary', type = 'button', ...rest }: Props) {
   return <button type={type} className={`inline-flex min-w-touch items-center justify-center rounded-md disabled:opacity-50 ${VARIANTS[variant]}`} {...rest} />;

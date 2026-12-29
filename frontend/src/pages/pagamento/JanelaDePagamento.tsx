@@ -1,4 +1,4 @@
-import { useRef, useState, type MouseEvent } from 'react';
+import { useState } from 'react';
 import { verCaixa, type Forma, type Parte } from '../../api/caixa';
 import { ErroDaApi } from '../../api/cliente';
 import { AmountDisplay } from '../../components/AmountDisplay';
@@ -14,10 +14,9 @@ import { AbrirCaixa } from '../caixa/AbrirCaixa';
 const TODAS = Object.keys(FORMAS) as Forma[];
 type DaFase = { total: number; conferir: (partes: Parte[]) => void; recusar: (frase: string | null) => void; voltar: () => void };
 
-/** Cash with change. A note that is touched is what the customer handed over, and gives the focus to the green button, so Enter finishes. */
+/** Cash with change. A note that is touched is what the customer handed over, and the next key starts another value. */
 function Troco({ total, conferir, recusar, voltar }: DaFase) {
   const [{ digitado, nota }, setValor] = useState({ digitado: 0, nota: 0 });
-  const verde = useRef<HTMLButtonElement>(null);
   const recebido = digitado || nota;
   const falta = total - recebido;
   const mudar = (valor: { digitado: number; nota: number }) => { recusar(null); setValor(valor); };
@@ -25,8 +24,8 @@ function Troco({ total, conferir, recusar, voltar }: DaFase) {
   return (
     <AmountEntry label="Recebido" cents={digitado} shown={recebido} onChange={(centavos) => mudar({ digitado: centavos, nota: 0 })} onEnter={concluir}>
       <AmountDisplay label={falta > 0 ? 'Falta' : 'Troco'} cents={Math.abs(falta)} />
-      <div className="grid grid-cols-3 gap-sm">{sugerirNotas(total).map((valor) => <Button key={valor} onClick={() => { mudar({ digitado: 0, nota: valor }); verde.current?.focus(); }}>{formatarDinheiro(valor)}</Button>)}</div>
-      <Button ref={verde} variant="receive" onClick={concluir}>Concluir</Button>
+      <div className="grid grid-cols-3 gap-sm">{sugerirNotas(total).map((valor) => <Button key={valor} onClick={() => mudar({ digitado: 0, nota: valor })}>{formatarDinheiro(valor)}</Button>)}</div>
+      <Button variant="receive" onClick={concluir}>Concluir</Button>
       <Button onClick={voltar}>Voltar</Button>
     </AmountEntry>
   );
@@ -44,11 +43,6 @@ function Divisao({ total, conferir, recusar, voltar }: DaFase) {
     if (valor > falta && forma !== 'dinheiro') return recusar(`Falta só ${formatarDinheiro(falta)}, e apenas o dinheiro tem troco. Digite um valor até esse.`);
     trocar([...partes, { forma, valor_centavos: Math.min(valor, falta), ...(valor > falta && { recebido_centavos: valor }) }]);
   };
-  // The button goes away with its line, so the focus goes to the content of the window, where the digits still type.
-  const tirar = (evento: MouseEvent<HTMLButtonElement>, qual: number) => {
-    evento.currentTarget.closest<HTMLElement>('[tabindex]')?.focus();
-    trocar(partes.filter((_, i) => i !== qual));
-  };
   return (
     <AmountEntry label="Valor desta parte" cents={digitado} shown={valor} onChange={setDigitado} onEnter={() => (falta ? recusar('Escolha a forma desta parte.') : conferir(partes))}>
       <p role="status" className={`t-section ${falta ? 'text-danger' : ''}`}>{falta ? `Falta ${formatarDinheiro(falta)}` : 'Não falta nada.'}</p>
@@ -57,11 +51,11 @@ function Divisao({ total, conferir, recusar, voltar }: DaFase) {
           <li key={i} className="flex items-center gap-md">
             <span className="min-w-0 flex-1 t-item">{FORMAS[forma]}{recebido_centavos && <span className="block t-label text-text-muted">Recebido {formatarDinheiro(recebido_centavos)}, troco {formatarDinheiro(recebido_centavos - valor_centavos)}</span>}</span>
             <span className="t-number">{formatarDinheiro(valor_centavos)}</span>
-            <Button aria-label={`Tirar ${FORMAS[forma]} de ${formatarDinheiro(valor_centavos)}`} onClick={(evento) => tirar(evento, i)}>Tirar</Button>
+            <Button aria-label={`Tirar ${FORMAS[forma]} de ${formatarDinheiro(valor_centavos)}`} onClick={() => trocar(partes.filter((_, outra) => outra !== i))}>Tirar</Button>
           </li>
         ))}
       </ul>
-      {falta ? <div className="grid grid-cols-2 gap-sm">{TODAS.map((forma) => <Button key={forma} variant="option" onClick={() => juntar(forma)}>{FORMAS[forma]}</Button>)}</div> : <Button autoFocus variant="receive" onClick={() => conferir(partes)}>Concluir</Button>}
+      {falta ? <div className="grid grid-cols-2 gap-sm">{TODAS.map((forma) => <Button key={forma} variant="option" onClick={() => juntar(forma)}>{FORMAS[forma]}</Button>)}</div> : <Button variant="receive" onClick={() => conferir(partes)}>Concluir</Button>}
       {total > 0 && <Button onClick={voltar}>Voltar</Button>}
     </AmountEntry>
   );

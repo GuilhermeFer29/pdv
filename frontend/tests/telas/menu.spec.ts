@@ -69,6 +69,7 @@ test('quem sai pelo botão começa na primeira tela ao entrar de novo, e quem te
   await chamar(page, '/clientes');
   await expect(aviso(page)).toBeVisible();
   await expect(outra).toHaveURL('/entrar?voltar=/nada');
+  api.respostas['/api/clientes'] = { json: [] }; // the first screen asks for them
   await entrar(page);
   for (const aba of [page, outra]) await expect(aba).toHaveURL('/nada');
   await sair(page).click();

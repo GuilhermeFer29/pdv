@@ -8,7 +8,7 @@ type Props = { title: string; open: boolean; step?: string; sent: Envio; onClose
 
 /**
  * A window that sends money. While it sends, nothing in it answers and it does not close. When the answer is lost it only offers to send the same thing again. What the API refused stays above the content, which is as it was.
- * The focus goes to the content itself, or to its field with an error, at each new `step` and each time something comes of a send: a barcode reader, which presses Enter wherever the focus is, never presses a button by accident. For the same reason, an Enter held down counts once.
+ * After each touch in a button, each new `step` and each send, the focus goes to the content itself, or to its field with an error. There Enter finishes what is being typed, and a barcode reader, which presses Enter wherever the focus is, never presses a button by accident. An Enter held down counts once.
  * Whoever closes it gives the focus back to what opened it or, if that is gone, to the title of the screen. The content only exists while the window is open.
  */
 export function MoneyDialog({ title, open, step, sent: { enviando, recusa, duvida, repetir }, onClose, children }: Props) {
@@ -20,7 +20,8 @@ export function MoneyDialog({ title, open, step, sent: { enviando, recusa, duvid
   }, [open, step, enviando, duvida]);
   return (
     <Dialog wide title={title} open={open} onClose={() => { if (open && !enviando) onClose(); }}>
-      <div ref={ref} tabIndex={-1} onKeyDownCapture={(event) => { if (event.key === 'Enter' && event.repeat) event.preventDefault(); }} className="grid min-w-0 gap-lg outline-none">
+      <div ref={ref} tabIndex={-1} className="grid min-w-0 gap-lg outline-none"
+        onClick={({ target }) => { if ((target as Element).closest('button')) ref.current?.focus(); }} onKeyDownCapture={(event) => { if (event.key === 'Enter' && event.repeat) event.preventDefault(); }}>
         <Notice tone="failure" message={recusa} />
         <Notice tone="warning" message={duvida} action={repetir && !enviando ? { label: 'Tentar de novo', onClick: repetir } : undefined} />
         <div hidden={duvida !== null} inert={enviando || duvida !== null} className="grid gap-lg">{open && children}</div>
