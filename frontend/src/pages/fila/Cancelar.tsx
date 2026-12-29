@@ -48,7 +48,7 @@ export function Cancelar({ pedido, dono, cancelar, voltar }: Props) {
           {pedeEmail && <TextField label="E-mail do dono, se a loja tem mais de um" type="email" autoComplete="off" maxLength={254} value={email} onChange={(evento) => mudar({ email: evento.target.value })} />}
         </div>
       )}
-      <div className="flex flex-wrap justify-end gap-sm">
+      <div className="flex flex-wrap justify-between gap-sm">
         <Button onClick={voltar}>Voltar ao pedido</Button>
         <Button variant="danger" onClick={enviar}>Cancelar pedido {pedido.numero}</Button>
       </div>

@@ -17,7 +17,8 @@ import { Detalhes } from './Detalhes';
 
 type Props = { id: number | null; onChange: () => Promise<void>; onClose: (aviso?: string) => void };
 
-/** One order, whole, and what can be done with it now. Each step takes the place of the one before in this window. The payment, which has its own, opens when this one closes and gives its place back with the result. */
+/** One order, whole, and what can be done with it now. Each step takes the place of the one before in this window. The payment, which has its own, opens when this one closes and gives its place back with the result.
+ * A finger that goes on touching the same point never pays, cancels or delivers: what does it stands beside the button that led there, whatever the height of the window. The window of the payment does it at the left, so the order is delivered at the right, and its correction is asked there too. */
 export function JanelaDoPedido({ id, onChange, onClose }: Props) {
   const dono = useSessao().sessao?.perfil === 'dono';
   const envio = useEnvio();
@@ -27,7 +28,7 @@ export function JanelaDoPedido({ id, onChange, onClose }: Props) {
   useEffect(() => envio.limpar(), [id]);
 
   const marcar = (como: 'pronto' | 'entregue') => envio.enviar(async () => {
-    await mudar(() => marcarPedido(id!, como), ({ preparo }) => preparo === como);
+    await mudar(() => marcarPedido(pedido!.id, como), ({ preparo }) => preparo === como);
     await onChange();
     onClose(`Pedido ${pedido!.numero} ${como}.`);
   }, `Não sabemos se o ${qual} ficou ${como}.`);
@@ -38,7 +39,7 @@ export function JanelaDoPedido({ id, onChange, onClose }: Props) {
   }, `Não sabemos se o ${qual} foi cancelado.`);
   const pagar = async (partes: Parte[]) => {
     try {
-      const pago = await mudar(() => (corrigindo ? corrigirPagamento : receberPedido)(id!, partes), (agora) => foiPagoAssim(agora, partes));
+      const pago = await mudar(() => (corrigindo ? corrigirPagamento : receberPedido)(pedido!.id, partes), (agora) => foiPagoAssim(agora, partes));
       await Promise.all([onChange(), reler()]);
       juntar({ passo: 'ver', aviso: corrigindo ? `Pagamento do ${qual} corrigido.` : contarPagamento(pago) });
     } catch (causa) {
@@ -58,12 +59,11 @@ export function JanelaDoPedido({ id, onChange, onClose }: Props) {
         {!pedido && !falha && <p>Carregando…</p>}
         {pedido && cabe && passo === 'ver' && (
           <>
-            <Detalhes {...pedido} />
+            <Detalhes pedido={pedido}>{cabe.corrigir && <div><Button onClick={() => irPara('corrigir')}>Corrigir forma de pagamento</Button></div>}</Detalhes>
             <div className="sticky -bottom-xl -mx-xl grid gap-md border-t border-border bg-surface px-xl py-md">
               <p className="flex items-baseline justify-between"><span className="t-section">Total</span><span className="t-number-lg">{total}</span></p>
               <div className="flex flex-wrap items-center gap-sm empty:hidden">
                 {cabe.cancelar && <span className="mr-auto"><Button onClick={() => irPara('cancelar')}>Cancelar {qual}</Button></span>}
-                {cabe.corrigir && <Button onClick={() => irPara('corrigir')}>Corrigir forma de pagamento</Button>}
                 {cabe.pronto && <Button variant={cabe.receber ? 'option' : 'receive'} onClick={() => marcar('pronto')}>Pronto</Button>}
                 {cabe.entregar && <Button variant={cabe.receber || cabe.pronto ? 'option' : 'receive'} onClick={() => (cabe.receber ? irPara('entregar') : marcar('entregue'))}>Entregue</Button>}
                 {cabe.receber && receber}
@@ -74,9 +74,9 @@ export function JanelaDoPedido({ id, onChange, onClose }: Props) {
         {passo === 'entregar' && (
           <>
             <p>O {qual} ainda não foi pago: falta receber {total}. Entregar assim mesmo? Ele continua em Pedidos a receber, no Caixa.</p>
-            <div className="flex flex-wrap items-center justify-end gap-sm">
+            <div className="flex flex-wrap items-center gap-sm">
               <Button onClick={() => irPara('ver')}>Voltar ao pedido</Button>
-              <Button onClick={() => marcar('entregue')}>Entregar sem receber</Button>
+              <span className="mr-auto"><Button onClick={() => marcar('entregue')}>Entregar sem receber</Button></span>
               {receber}
             </div>
           </>

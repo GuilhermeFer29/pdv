@@ -27,6 +27,5 @@ export function useRepetir<Dados>(buscar: () => Promise<Dados>, ms: number) {
     document.addEventListener('visibilitychange', perguntar);
     return () => { clearInterval(relogio); document.removeEventListener('visibilitychange', perguntar); };
   }, [atualizar, ms]);
-  const { dados, falha, desde }: Omit<Estado<Dados>, 'buscar'> = estado.buscar === buscar ? estado : {};
-  return { dados, falha, desde, atualizar };
+  return { ...((estado.buscar === buscar ? estado : {}) as Omit<Estado<Dados>, 'buscar'>), atualizar };
 }

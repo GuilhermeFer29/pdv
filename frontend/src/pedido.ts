@@ -5,12 +5,11 @@ import { formatarDinheiro } from './formato';
 export const TIPOS = { balcao: 'Balcão', retirada: 'Retirada', entrega: 'Entrega' };
 const SITUACOES = { na_fila: 'em preparo', pronto: 'pronto', entregue: 'entregue', cancelado: 'cancelado' };
 const NA_FORMA: Record<Forma, string> = { dinheiro: 'em dinheiro', pix: 'em Pix', debito: 'no débito', credito: 'no crédito' };
-type Item = PedidoInteiro['itens'][number];
 
 /** For whom the order is: the name, the table or both. */
 export const dizerPara = ({ nome, mesa }: Pick<PedidoInteiro, 'nome' | 'mesa'>) => [nome, mesa && `Mesa ${mesa}`].filter(Boolean).join(' · ') || 'Sem nome';
 /** What to leave out, which the registration of the product already writes with "sem", what to add and what was written by hand. */
-export const dizerComo = ({ remocoes, adicionais, observacao }: Pick<Item, 'remocoes' | 'adicionais' | 'observacao'>) => [...remocoes, ...adicionais.map(({ nome }) => `mais ${nome}`), observacao].filter(Boolean).join(' · ');
+export const dizerComo = ({ remocoes, adicionais, observacao }: Pick<PedidoInteiro['itens'][number], 'remocoes' | 'adicionais' | 'observacao'>) => [...remocoes, ...adicionais.map(({ nome }) => `mais ${nome}`), observacao].filter(Boolean).join(' · ');
 /** How the order is now, to go after "está": "em preparo e a receber". */
 export const dizerSituacao = ({ preparo, pagamento }: Pick<PedidoInteiro, 'preparo' | 'pagamento'>) => `${SITUACOES[preparo]}${preparo === 'cancelado' ? '' : pagamento === 'pago' ? ' e pago' : ' e a receber'}`;
 

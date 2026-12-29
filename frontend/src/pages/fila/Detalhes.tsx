@@ -18,8 +18,8 @@ const Valor = ({ nome, centavos, children }: { nome: string; centavos: number; c
   <p className="flex items-baseline justify-between gap-md"><span>{nome}{children && <span className="block t-label text-text-muted">{children}</span>}</span><span className="t-number">{formatarDinheiro(centavos)}</span></p>
 );
 
-/** The whole order, only to read: the total stays in the foot of the window, with what can be done. */
-export function Detalhes(pedido: PedidoInteiro) {
+/** The whole order, only to read, with what goes below its payment (`children`). The total stays in the foot of the window. */
+export function Detalhes({ pedido, children }: { pedido: PedidoInteiro; children: ReactNode }) {
   const { tipo, telefone, endereco, itens, taxa_de_entrega_centavos, pagamento, pagamentos, cancelamento, criado_em, registrado_por } = pedido;
   return (
     <div className="grid gap-lg wrap-anywhere">
@@ -50,6 +50,7 @@ export function Detalhes(pedido: PedidoInteiro) {
             {pagamentos.map(({ forma, valor_centavos, recebido_centavos, troco_centavos }, i) => (
               <Valor key={i} nome={FORMAS[forma]} centavos={valor_centavos}>{recebido_centavos !== null && `Recebido ${formatarDinheiro(recebido_centavos)}, troco ${formatarDinheiro(troco_centavos ?? 0)}`}</Valor>
             ))}
+            {children}
           </Parte>
           <p className="t-label text-text-muted">Registrado por {registrado_por} em {formatarMomento(criado_em)}</p>
         </div>
