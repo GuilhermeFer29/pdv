@@ -138,6 +138,8 @@ for (const width of [1366, 1024]) {
     await cartao(page, 103).getByText('Lanche 50').scrollIntoViewIfNeeded();
     await expect(cartao(page, 103).getByText('Lanche 50')).toBeInViewport();
     await conferir(page);
+    // At the end of the items, the finger does not take the whole list to the next row.
+    await expect(cartao(page, 103).getByRole('list')).toHaveCSS('overscroll-behavior-y', 'contain');
     await tocar(page, 103, 'Pronto', 'Desfazer');
     expect(cozinha.enviados).toEqual(['1103/pronto']);
   });
@@ -233,6 +235,19 @@ test('com a lista rolada, o toque que já vinha não marca o pedido que veio par
   await page.clock.setSystemTime(AGORA);
   await tocarAli();
   expect(cozinha.enviados).toEqual(['1109/pronto', '1105/pronto']);
+});
+
+test('o pedido que chega ao fim da fila não tira da vista os mais antigos, mesmo depois de um toque fora dos botões', async ({ page, cozinha }) => {
+  cozinha.fila = Array.from({ length: 12 }, (_, i) => pedido(101 + i, 1, [item('Misto quente', 1, i ? {} : { observacao: 'bem passado '.repeat(40) })]));
+  await abrir(page);
+  await expect(page.getByText('Role para ver')).toHaveText('Item comprido. Role para ver tudo.');
+  await cartao(page, 102).getByText('Misto quente').tap(); // nothing has the focus now
+  expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
+  cozinha.fila.push(pedido(113, 0, [item('Suco')]));
+  await passar(page, 3000);
+  await expect(cartoes(page)).toHaveCount(13);
+  expect(await lista(page).evaluate((el) => el.scrollTop)).toBe(0);
+  await expect(fora(page)).toHaveText('Mais 9 pedidos embaixo');
 });
 
 test('com vários marcados, o "Desfazer" que vem para debaixo do dedo não desfaz outro pedido', async ({ page, cozinha }) => {

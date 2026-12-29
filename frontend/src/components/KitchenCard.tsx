@@ -31,7 +31,7 @@ export function KitchenCard({ number, label, status, tone, edge, items, cover, m
         </div>
       </header>
       {cover ? <div className="my-lg grid flex-1 content-start">{cover}</div> : (
-        <ul ref={list} tabIndex={long ? 0 : undefined} className="my-lg grid min-h-0 flex-1 content-start gap-lg overflow-y-auto">
+        <ul ref={list} tabIndex={long ? 0 : undefined} className="my-lg grid min-h-0 flex-1 content-start gap-lg overflow-y-auto overscroll-contain">
           {items.map(({ nome, unidades, remocoes, adicionais, observacao }, i) => (
             <li key={i} className="grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-md t-kitchen-item wrap-anywhere">
               <span className="min-w-touch t-number-lg">{unidades}x</span>
@@ -47,7 +47,7 @@ export function KitchenCard({ number, label, status, tone, edge, items, cover, m
           ))}
         </ul>
       )}
-      {long && <p className="pb-md t-kitchen-note">{items.length} itens. Role para ver todos.</p>}
+      {long && <p className="pb-md t-kitchen-note">{items.length === 1 ? 'Item comprido. Role para ver tudo.' : `${items.length} itens. Role para ver todos.`}</p>}
       {message && <p role="alert" className="pb-md t-kitchen-note text-kitchen-danger">{message}</p>}
       <div className="grid h-touch-lg shrink-0 items-center">{footer}</div>
     </article>

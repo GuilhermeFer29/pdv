@@ -35,8 +35,8 @@ export function CartaoDoPedido({ cartao: { pedido, passo, novo, enviando, falha 
   const { cartao, seFirme } = useFirme(passo);
   useDepois(passo === 'pronto' && !enviando, PARA_DESFAZER, () => tirar(id));
   useDepois(novo, NOVIDADE, () => envelhecer(id));
-  // The button that had the focus is gone. The title takes it, and not the next button: Enter pressed twice would undo it.
-  useEffect(() => { if (document.activeElement === document.body) titulo.current?.focus(); }, [passo, enviando]);
+  // The button that had the focus is gone. The title takes it, and not the next button: Enter pressed twice would undo it. Without scrolling: a card that has just arrived at the end would take the screen there.
+  useEffect(() => { if (document.activeElement === document.body) titulo.current?.focus({ preventScroll: true }); }, [passo, enviando]);
 
   const espera = [`${minutos} min`, atrasado && 'atrasado', novo && 'novo'].filter(Boolean).join(', ');
   const tom = atrasado ? 'late' : 'resting';
