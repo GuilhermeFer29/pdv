@@ -1,4 +1,5 @@
 """O que entra e o que sai nas rotas da loja e dos usuários."""
+from datetime import datetime
 from typing import Annotated
 
 from email_validator import EmailNotValidError, validate_email
@@ -32,6 +33,12 @@ class LojaDados(BaseModel):
 class LojaSaida(BaseModel):
     nome: str
     minutos_atraso: int
+
+
+class BackupSaida(BaseModel):
+    ultima: datetime | None
+    # Passou de dois dias, ou nunca houve cópia.
+    atrasado: bool
 
 
 class UsuarioCriar(BaseModel):

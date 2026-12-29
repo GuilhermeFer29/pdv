@@ -1,7 +1,7 @@
 import { expect, test as base, type Page, type Request } from '@playwright/test';
 import { abrirTela } from './regras';
 
-export const EU = { nome: 'Ana Souza', perfil: 'cozinha', loja: 'Lanchonete da Praça' }; // the kitchen has no screen yet, so it stays at the address of the site itself
+export const EU = { nome: 'Ana Souza', perfil: 'novo', loja: 'Lanchonete da Praça' }; // a profile that has no screen yet, so it stays at the address of the site itself
 export const SESSAO = { ...EU, token: 'cabeca.corpo-de_teste.assinatura' };
 export const DONO = { ...SESSAO, nome: 'Davi Reis', perfil: 'dono' };
 export const [EMAIL, SENHA] = ['ana@lanchonete.com.br', 'segredo-da-ana'];
@@ -30,6 +30,7 @@ export const test = base.extend<{ api: Api }>({
       await (resposta ? rota.fulfill(resposta) : rota.abort());
     });
     await usar({ respostas, pedidos, segurar });
+    await Promise.all(context.pages().map((aba) => aba.goto('about:blank'))); // a screen that asks by itself would send its last question to the API of this machine
   }, { auto: true }],
 });
 

@@ -22,7 +22,7 @@ export function Estoque() {
   const visiveis = mostrar === 'tudo' ? secoes : secoes.map((secao) => ({ ...secao, itens: secao.itens.filter(({ situacao }) => situacao !== 'ok') })).filter(({ itens }) => itens.length > 0);
 
   const { valores, erros, abrir, mudar, janela } = useFicha<FichaDeLancamento, DadosDoLancamento>(tela, {
-    conferir: conferirLancamento, lista: [], listar: async () => [],
+    conferir: conferirLancamento, lista: [], listar: async () => [], rascunho: 'estoque',
     salvar: ({ tipo, lancamento }) => lancarNoEstoque(tipo, lancamento),
     contar: (nome, _, { tipo, unidade, lancamento }) => `${LANCAMENTOS[tipo].palavra} de ${formatarQuantidade(lancamento.quantidade, unidade)} em ${nome}.`,
     // To count again changes nothing. An entry or a loss written twice would.

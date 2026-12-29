@@ -54,6 +54,14 @@ async def criar_usuario(session: AsyncSession, loja_id: int, dados: UsuarioCriar
     return usuario
 
 
+async def criar_loja(session: AsyncSession, dados: LojaDados, dono: UsuarioCriar) -> User:
+    """A loja e o dono dela, os dois ou nenhum. Nenhuma tela chama: é de quem instala o sistema."""
+    loja = Store(**dados.model_dump())
+    session.add(loja)
+    await session.flush()
+    return await criar_usuario(session, loja.id, dono)
+
+
 async def desativar_usuario(session: AsyncSession, contexto: Contexto, usuario_id: int) -> User:
     if usuario_id == contexto.usuario.id:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Você não pode desativar o seu próprio acesso")

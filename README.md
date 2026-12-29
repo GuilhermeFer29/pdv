@@ -2,6 +2,10 @@
 
 Ponto de venda que roda no navegador, para comércio de bairro. API em FastAPI, banco PostgreSQL e site em React. O que vai ser construído está no [PLANO.md](PLANO.md), as regras de tela no [DESIGN.md](DESIGN.md) e o jeito de trabalhar no [AGENTS.md](AGENTS.md).
 
+## Instalar numa loja
+
+`./instalar.sh` põe tudo no ar com Docker: o sistema, o banco e o backup de todo dia. O passo a passo, para quem não programa, está em [docs/instalar.md](docs/instalar.md). O que segue é só para desenvolver.
+
 ## Subir na sua máquina
 
 Precisa de Docker, de [uv](https://docs.astral.sh/uv/), que cuida do Python, e de Node.js com npm. Rode tudo a partir da pasta do projeto:
@@ -40,3 +44,9 @@ As tabelas só mudam por migração. Rode `uv run alembic upgrade head`, em `bac
 ```
 
 Precisam do banco no ar. Os da API usam um banco só deles, `pdv_teste`. Os de tela usam o Chromium de `/usr/bin/chromium-browser`.
+
+```bash
+(cd frontend && npm run test:completo)
+```
+
+Este é um dia inteiro da loja contra a API de verdade, do cadastro ao relatório: uma vez só com o dedo e outra só com o teclado. Fica fora dos comandos de cima porque monta o site e sobe a API, numa porta livre e num banco só dele, `pdv_teste_completo`. Outro banco vai em `PDV_TEST_DB`, sempre com o nome começando em `pdv_teste`. Nada é apagado: cada rodada cria as suas lojas.

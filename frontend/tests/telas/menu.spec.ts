@@ -9,7 +9,7 @@ const abriu = async (page: Page, nome: string) => {
   await expect(titulo(page), nome).toBeFocused();
 };
 
-test.beforeEach(({ api }) => ['/api/categorias', '/api/produtos', '/api/estoque/saldos', '/api/clientes'].forEach((lista) => { api.respostas[lista] = { json: [] }; }));
+test.beforeEach(({ api }) => ['/api/categorias', '/api/produtos', '/api/estoque/saldos', '/api/clientes', '/api/fila'].forEach((lista) => { api.respostas[lista] = { json: [] }; }));
 
 for (const width of [1366, 1024]) {
   test(`em ${width} px, o menu fica à esquerda, a tela ocupa o resto, e as telas sem dados cumprem as regras do design`, async ({ page }) => {
@@ -25,7 +25,7 @@ for (const width of [1366, 1024]) {
 }
 
 test('depois de entrar, cada perfil vê no menu só as telas que usa e começa na primeira, com o foco no título', async ({ page, api }) => {
-  for (const [perfil, telas, primeira] of [['dono', ['Estoque', 'Clientes', 'Produtos', 'Loja', 'Relatórios'], 'Estoque'], ['atendente', ['Estoque', 'Clientes'], 'Estoque'], ['cozinha', [], 'Olá, Davi Reis']] as const) {
+  for (const [perfil, telas, primeira] of [['dono', ['Venda', 'Fila', 'Estoque', 'Clientes', 'Caixa', 'Cozinha', 'Produtos', 'Loja', 'Relatórios'], 'Venda'], ['atendente', ['Venda', 'Fila', 'Estoque', 'Clientes', 'Caixa', 'Cozinha'], 'Venda'], ['cozinha', [], 'Cozinha'], ['novo', [], 'Olá, Davi Reis']] as const) {
     api.respostas['/api/entrar'] = { json: { ...DONO, perfil } };
     await abrirTela(page, '/');
     await entrar(page);
@@ -36,7 +36,8 @@ test('depois de entrar, cada perfil vê no menu só as telas que usa e começa n
 });
 
 test('quem abre a tela que o seu perfil não usa lê que ela é do dono, e a API não é chamada', async ({ page, api }) => {
-  for (const [perfil, caminho, frase] of [['atendente', '/produtos', 'Esta tela é do dono'], ['atendente', '/loja', 'Esta tela é do dono'], ['atendente', '/relatorios', 'Esta tela é do dono'], ['cozinha', '/relatorios', 'Esta tela é do dono'], ['cozinha', '/clientes', 'Esta tela é do dono e do atendente'], ['cozinha', '/estoque', 'Esta tela é do dono e do atendente']] as const) {
+  test.slow(); // each case opens the site twice
+  for (const [perfil, caminho, frase] of [['atendente', '/produtos', 'Esta tela é do dono'], ['atendente', '/loja', 'Esta tela é do dono'], ['atendente', '/relatorios', 'Esta tela é do dono'], ['cozinha', '/relatorios', 'Esta tela é do dono'], ['cozinha', '/venda', 'Esta tela é do dono e do atendente'], ['cozinha', '/fila', 'Esta tela é do dono e do atendente'], ['cozinha', '/clientes', 'Esta tela é do dono e do atendente'], ['cozinha', '/estoque', 'Esta tela é do dono e do atendente'], ['cozinha', '/caixa', 'Esta tela é do dono e do atendente']] as const) {
     api.respostas['/api/eu'] = { json: { ...EU, perfil } };
     await abrirComSessao(page, caminho, { ...SESSAO, perfil });
     await abriu(page, frase);
@@ -55,7 +56,7 @@ test('um endereço que não existe diz isso e leva de volta, e a cada troca de t
   await abriu(page, 'Este endereço não existe');
   await page.keyboard.press('Tab');
   await page.locator(':focus', { hasText: 'Voltar para o começo' }).press('Enter');
-  await abriu(page, 'Estoque');
+  await abriu(page, 'Venda');
   await page.goBack();
   await abriu(page, 'Este endereço não existe');
 });
@@ -75,5 +76,5 @@ test('quem sai pelo botão começa na primeira tela ao entrar de novo, e quem te
   await sair(page).click();
   for (const aba of [page, outra]) await expect(aba).toHaveURL('/entrar');
   await entrar(outra);
-  for (const aba of [page, outra]) await expect(aba).toHaveURL('/estoque');
+  for (const aba of [page, outra]) await expect(aba).toHaveURL('/venda');
 });

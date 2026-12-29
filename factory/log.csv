@@ -34,3 +34,12 @@ id,order,risk,rounds,review,merged,undone
 41,41-taxa-de-entrega,high,3,5,yes,no
 34,34-clientes-e-loja,high,1,5,yes,no
 39,39-relatorios,high,2,5,yes,no
+35,35-estoque-e-receita,high,2,5,yes,no
+36,36-tela-do-caixa,high,2,5,yes,no
+44,44-tela-da-cozinha,high,3,5,yes,no
+37,37-tela-de-venda,high,3,5,yes,no
+38,38-tela-da-fila,high,2,5,yes,no
+40,40-cupom,high,1,5,yes,no
+47,47-instalacao-e-backup,high,3,5,yes,no
+43,43-venda-com-entrega,high,3,5,yes,no
+46,46-ajustes-das-telas,high,2,5,yes,no
