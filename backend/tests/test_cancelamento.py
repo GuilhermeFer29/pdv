@@ -56,7 +56,7 @@ async def saldos(client, quem) -> dict[str, int]:
 
 async def livro(client, quem, pedido: int) -> list[tuple]:
     """O que o pedido escreveu no estoque, na ordem em que entrou."""
-    return [(linha["tipo"], linha["produto_id"], linha["quantidade"], linha["motivo"], linha["usuario_id"]) for linha in reversed(await ver(client, quem, "estoque/movimentos")) if linha["pedido_id"] == pedido]
+    return [(linha["tipo"], linha["produto_id"], linha["quantidade"], linha["motivo"], linha["registrado_por"]) for linha in reversed(await ver(client, quem, "estoque/movimentos")) if linha["pedido_id"] == pedido]
 
 
 def recusas(respostas: list) -> list[tuple[int, str]]:
@@ -75,8 +75,8 @@ async def test_sem_o_lanche_feito_volta_o_que_o_pedido_tirou_mesmo_com_a_receita
     cancelado = await cancelar(client, atendente, pedido, False, "  Cliente desistiu ")
 
     pao, bacon = cardapio["pao"]["id"], cardapio["bacon"]["id"]
-    assert await livro(client, dono, pedido) == [("venda", pao, -2000, "", dono.usuario_id), ("venda", bacon, -100, "", dono.usuario_id), ("cancelamento", pao, 2000, "Cliente desistiu", atendente.usuario_id), ("cancelamento", bacon, 100, "Cliente desistiu", atendente.usuario_id)]
-    assert await livro(client, dono, outro) == [("venda", pao, -1000, "", dono.usuario_id), ("venda", bacon, -50, "", dono.usuario_id)]
+    assert await livro(client, dono, pedido) == [("venda", pao, -2000, "", dono.nome), ("venda", bacon, -100, "", dono.nome), ("cancelamento", pao, 2000, "Cliente desistiu", atendente.nome), ("cancelamento", bacon, 100, "Cliente desistiu", atendente.nome)]
+    assert await livro(client, dono, outro) == [("venda", pao, -1000, "", dono.nome), ("venda", bacon, -50, "", dono.nome)]
     assert await saldos(client, dono) == {"Pão": 9000}
     # Igualdade exata: o resto do pedido continua como era.
     cancelamento = {"motivo": "Cliente desistiu", "lanche_feito": False, "cancelado_por": "atendente Lanchonete A", "autorizado_por": None, "cancelado_em": cancelado.json()["cancelamento"]["cancelado_em"]}
@@ -94,8 +94,8 @@ async def test_com_o_lanche_feito_o_saldo_nao_volta_e_o_livro_desfaz_a_venda_e_l
 
     assert (cancelado.status_code, cancelado.json()["cancelamento"]["lanche_feito"]) == (200, True)
     saidas = [(cardapio["pao"]["id"], 1000), (cardapio["bacon"]["id"], 50)]
-    esperadas = [("venda", produto, -quantidade, "", dono.usuario_id) for produto, quantidade in saidas]
-    esperadas += [(tipo, produto, sinal * quantidade, "Veio errado", atendente.usuario_id) for tipo, sinal in (("cancelamento", 1), ("perda", -1)) for produto, quantidade in saidas]
+    esperadas = [("venda", produto, -quantidade, "", dono.nome) for produto, quantidade in saidas]
+    esperadas += [(tipo, produto, sinal * quantidade, "Veio errado", atendente.nome) for tipo, sinal in (("cancelamento", 1), ("perda", -1)) for produto, quantidade in saidas]
     assert await livro(client, dono, pedido) == esperadas and await saldos(client, dono) == {"Pão": 9000, "Bacon": 950}
 
 

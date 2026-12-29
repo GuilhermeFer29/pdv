@@ -1,6 +1,6 @@
-import { type Page } from '@playwright/test';
-import { ABERTO, AGORA } from './caixa';
-import { abrirPronta } from './cadastro';
+import { expect, type Locator, type Page } from '@playwright/test';
+import { ABERTO, AGORA, ler } from './caixa';
+import { abrirPronta, botao, janela, type Desvio } from './cadastro';
 import { recusa, SESSAO, test as base, type Resposta } from './simulacao';
 
 export const ATENDENTE = { ...SESSAO, perfil: 'atendente' };
@@ -28,7 +28,7 @@ export const ENTREGA = {
 
 /** The API of the orders, with a memory of its own. `desvios` changes the next answers, by what was called: a refusal, a lost connection (null) or something that enters and whose answer is lost. `lidos` counts the reads. */
 type Pedido = ReturnType<typeof pedido>;
-type Loja = { caixa: typeof ABERTO | null; donos: string[]; pedidos: Pedido[]; lidos: string[]; enviados: [string, unknown][]; desvios: Record<string, Resposta | Promise<Resposta | undefined> | 'gravou e caiu' | undefined> };
+type Loja = { caixa: typeof ABERTO | null; donos: string[]; pedidos: Pedido[]; lidos: string[]; enviados: [string, unknown][]; desvios: Record<string, Desvio> };
 type Corpo = { partes: Parte[]; motivo: string; lanche_feito: boolean; senha_do_dono?: string; email_do_dono?: string };
 const inteiro = ({ minutos, atrasado, ...resto }: Pedido): Resposta => ({ json: resto }); // the queue says how long it waits, the order says when it came
 function mudar(loja: Loja, qual: Pedido, acao: string, corpo: Corpo, dono: boolean): Resposta {
@@ -85,3 +85,10 @@ export const test = base.extend<{ loja: Loja }>({
 });
 
 export const abrir = (page: Page, caminho = '/fila', perfil = 'atendente') => abrirPronta(page, caminho, { ...ATENDENTE, perfil, token: `cabeca.${perfil}.assinatura` });
+/** Waits for what a finger is going to touch and for the instants in which a window that has just changed takes no touch, which only pass by the clock of the test. */
+export const firmar = (page: Page, alvo: Locator) => expect(alvo).toBeVisible().then(() => page.clock.runFor(300)).then(() => alvo);
+/** Touches one button after the other, in the window if there is one open, and reads what comes of it. */
+export const tocar = async (page: Page, toques: string | readonly string[], fim: Parameters<typeof ler>[1] = {}) => {
+  for (const nome of [toques].flat()) await (await firmar(page, botao((await janela(page).count()) ? janela(page) : page, nome))).tap();
+  await ler(page, fim);
+};

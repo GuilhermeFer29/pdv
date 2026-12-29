@@ -33,7 +33,8 @@ class MovimentoSaida(BaseModel):
     # Com sinal: positiva quando entrou, negativa quando saiu. Na contagem, a diferença para o saldo que havia.
     quantidade: int
     motivo: str
-    usuario_id: int
+    # O nome de quem lançou.
+    registrado_por: str
     # Só no que um pedido escreveu: a venda, o cancelamento e a perda do lanche já feito.
     pedido_id: int | None
     criado_em: datetime
