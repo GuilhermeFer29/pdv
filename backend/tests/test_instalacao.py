@@ -149,23 +149,22 @@ async def test_cria_a_loja_e_o_dono_que_entra_com_a_senha_escolhida(client):
 
 
 async def test_pergunta_de_novo_o_que_veio_errado_e_sem_todas_as_respostas_nao_grava_nada(client):
-    respostas = ["", "Lanches", "D", "Davi", "davi@", "davi@lanches.example", "1234567", SENHA, "outra-senha", SENHA]
+    respostas = ["", "Lanches", "D", "Davi", "davi@", "davi@lanches.example", "curta-7", SENHA, "outra-senha", SENHA]
 
-    assert criar_loja(*respostas).returncode != 0 and await guardado(Store) == []
+    incompleta = criar_loja(*respostas)
+
+    assert incompleta.returncode != 0 and await guardado(Store) == []
+    # A senha recusada também não aparece.
+    assert "de 8 a 128" in incompleta.stdout and "curta-7" not in incompleta.stdout + incompleta.stderr
     assert criar_loja(*respostas, SENHA).returncode == 0 and [loja["nome"] for loja in await guardado(Store)] == ["Lanches"]
 
 
-async def test_email_que_ja_entra_no_sistema_e_recusado_e_a_loja_nao_fica_pela_metade(client, dono):
-    rodada = criar_loja("Outra", "Davi", dono.email.upper(), SENHA, SENHA)
+@pytest.mark.parametrize(("argumentos", "frase"), [((), "Já existe um usuário com esse e-mail"), ((SENHA,), "histórico")])
+async def test_email_que_ja_entra_no_sistema_ou_senha_junto_do_comando_e_recusado_e_nada_fica_pela_metade(client, dono, argumentos, frase):
+    rodada = criar_loja("Outra", "Davi", dono.email.upper(), SENHA, SENHA, argumentos=argumentos)
 
-    assert rodada.returncode != 0 and "Já existe um usuário com esse e-mail" in rodada.stderr
+    assert rodada.returncode != 0 and frase in rodada.stderr
     assert (len(await guardado(Store)), len(await guardado(User))) == (1, 1)
-
-
-async def test_a_senha_nao_e_aceita_junto_do_comando(client):
-    rodada = criar_loja("Lanches", "Davi", "davi@lanches.example", SENHA, SENHA, argumentos=(SENHA,))
-
-    assert rodada.returncode != 0 and "histórico" in rodada.stderr and await guardado(Store) == []
 
 
 # --- Os scripts, com programas de mentira ---

@@ -22,5 +22,4 @@ COPY --from=pacotes /sistema/.venv .venv
 COPY --chown=pdv backend/ instalacao/subir.sh ./
 COPY --chown=pdv --from=site /site/dist site
 USER pdv
-EXPOSE 8000
 CMD ["sh", "subir.sh"]

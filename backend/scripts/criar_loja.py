@@ -46,7 +46,7 @@ def _perguntar_do_dono(campo: str, pergunta: str, ajuda: str, secreta: bool = Fa
 
 def _escolher_senha() -> str:
     while True:
-        senha = _perguntar_do_dono("senha", "Senha, com 8 letras ou números, ou mais (não aparece enquanto você digita): ", "A senha precisa de 8 a 128 letras ou números.", secreta=True)
+        senha = _perguntar_do_dono("senha", "Senha, com pelo menos 8 letras ou números (não aparece enquanto você digita): ", "A senha precisa de 8 a 128 letras ou números.", secreta=True)
         if _ler("A mesma senha, de novo: ", secreta=True) == senha:
             return senha
         print("As duas senhas ficaram diferentes. Escolha de novo.")
