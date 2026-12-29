@@ -5,7 +5,7 @@ export const FORMAS: Record<Forma, string> = { dinheiro: 'Dinheiro', pix: 'Pix',
 export const MAIS_PARTES = 10; // the limit of the API
 const [NOTAS, REDONDOS] = [[200, 500, 1000, 2000, 5000, 10_000, 20_000], [500, 1000, 5000, 10_000]];
 const ESTRANHO = 10; // how many times the total the customer hands over before the screen asks
-const somar = (valores: readonly number[]) => valores.reduce((soma, valor) => soma + valor, 0);
+export const somar = (valores: readonly number[]) => valores.reduce((soma, valor) => soma + valor, 0);
 /** Up to three values above the total that the customer is likely to hand over: the next round ones and the notes that exist. For R$ 51,00: 55, 60 and 100. */
 export const sugerirNotas = (total: number): number[] =>
   [...new Set([...REDONDOS.map((passo) => (Math.floor(total / passo) + 1) * passo), ...NOTAS.filter((nota) => nota > total)])].sort((a, b) => a - b).slice(0, 3);
