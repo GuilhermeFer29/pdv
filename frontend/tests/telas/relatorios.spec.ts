@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page } from '@playwright/test';
-import { conferirRegrasDoDesign } from './regras';
+import { conferirRegrasDoDesign, emRgb } from './regras';
 import { abrirComSessao, aviso, DONO, EU, FORA_DO_AR, SESSAO, test as base, type Resposta } from './simulacao';
 
 // The three days of backend/tests/test_relatorios.py, as the API answers them.
@@ -96,6 +96,7 @@ test('cada bloco mostra as contas que a API fez, com o dinheiro e as quantidades
   await expect(linhas(page, 'Como pagaram')).toHaveText(['DinheiroR$ 53,00R$ 22,00R$ 31,00', 'PixR$ 61,00R$ 0,00R$ 61,00', 'DébitoR$ 0,00R$ 0,00R$ 0,00', 'CréditoR$ 36,50R$ 0,00R$ 36,50', 'TotalR$ 150,50R$ 22,00R$ 128,50']);
   await expect(bloco(page, 'Como pagaram').getByRole('paragraph')).toHaveText('O vendido e o cancelado contam no dia em que o pedido entrou. O dinheiro conta no dia em que foi recebido ou devolvido. Por isso os números podem ser diferentes.');
   await expect(linhas(page, 'Adicionais que saíram')).toHaveText(['Bacon extra2 unR$ 10,00']);
+  await expect(bloco(page, 'Adicionais que saíram').getByRole('paragraph')).toHaveText('O valor dos adicionais está só aqui. Os produtos, os adicionais e as taxas de entrega somam o vendido.');
   await expect(linhas(page, 'Por tipo de pedido')).toHaveText(['Balcão2R$ 82,00', 'Retirada2R$ 27,00', 'Entrega1R$ 36,50']);
   await expect(linhas(page, 'Por hora do dia')).toHaveText(['0h às 1h1R$ 21,00', '10h às 11h2R$ 78,00', '19h às 20h1R$ 36,50', '23h às 0h1R$ 10,00']);
   // The bar of the busiest hour is full, and the others are in proportion.
@@ -104,8 +105,11 @@ test('cada bloco mostra as contas que a API fez, com o dinheiro e as quantidades
   await expect(bloco(page, 'Quanto ganhou')).toContainText('A taxa de entrega fica fora, porque costuma ir para quem entrega. Salário, aluguel e outras contas da loja também não entram. O adicional não tem custo no cadastro: o valor dele entra inteiro no ganho.');
   await expect(linhas(page, 'Perdas do estoque')).toHaveText(['BaconVeio errado0,050 kg', 'PãoMofou3 un', 'PãoVeio errado1 un']);
   await expect(linhas(page, 'Pedidos cancelados')).toHaveText(['Pedido 4 de 10/03/2026DesistiuAna SouzaR$ 15,00', 'Pedido 4 de 09/03/2026Veio erradoDavi ReisR$ 22,00']);
-  // Nothing opens here, so no row looks like a button.
+  // Nothing opens here, so no row is a button or answers to a touch.
   await expect(page.getByRole('main').getByRole('button')).toHaveCount(0);
+  await linhas(page, 'Pedidos cancelados').first().hover();
+  await page.mouse.down();
+  await expect(linhas(page, 'Pedidos cancelados').first()).toHaveCSS('background-color', emRgb('#ffffff'));
 
   await expect(linhas(page, 'Produtos que saíram')).toHaveText(['Refrigerante6 unR$ 42,00', 'X-bacon3 unR$ 66,00', 'Suco2 unR$ 20,00']);
   await page.getByRole('radio', { name: 'Maior quantidade' }).press('ArrowRight');
