@@ -21,7 +21,6 @@ it.each([[[900, 100, null], ' Troco de R$ 10,00.'], [[0], '']])('com o troco %j 
 });
 
 it('mostra o instante no horário de Brasília', () => expect(formatarMomento('2026-12-29T01:05:00Z')).toBe('28/12/2026 às 22:05'));
-
 it.each([[-3, '0 min'], [0.9, '0 min'], [59, '59 min'], [60, '1 h 0 min'], [125, '2 h 5 min'], [1440, '1 dia'], [4400, '3 dias']])('há %d minutos é "%s"', (minutos, texto) => {
   expect(formatarEspera('2026-12-28T12:00:00Z', Date.parse('2026-12-28T12:00:00Z') + minutos * 60_000)).toBe(texto);
 });

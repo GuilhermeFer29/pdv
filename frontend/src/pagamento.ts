@@ -3,10 +3,8 @@ import { formatarDinheiro } from './formato';
 
 export const FORMAS: Record<Forma, string> = { dinheiro: 'Dinheiro', pix: 'Pix', debito: 'Débito', credito: 'Crédito' };
 export const MAIS_PARTES = 10; // the limit of the API
-const NOTAS = [200, 500, 1000, 2000, 5000, 10_000, 20_000];
-const REDONDOS = [500, 1000, 5000, 10_000];
+const [NOTAS, REDONDOS] = [[200, 500, 1000, 2000, 5000, 10_000, 20_000], [500, 1000, 5000, 10_000]];
 const ESTRANHO = 10; // how many times the total the customer hands over before the screen asks
-
 const somar = (valores: readonly number[]) => valores.reduce((soma, valor) => soma + valor, 0);
 
 /** Up to three values above the total that the customer is likely to hand over: the next round ones and the notes that exist. For R$ 51,00: 55, 60 and 100. */

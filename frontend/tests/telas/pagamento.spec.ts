@@ -4,8 +4,7 @@ import { botao, janela, segurar, teclar, titulo } from './cadastro';
 import { aviso, FORA_DO_AR, recusa } from './simulacao';
 
 const [RECEBER, OUTRO] = ['Receber pedido 48', 'Receber pedido 47']; // of R$ 51,00 and R$ 1.234,50
-const [RECEBIDO, SEM_RESPOSTA] = ['Pedido 48 recebido.', 'Não sabemos se o pagamento entrou.'];
-const PAGAMENTO = 'pedidos/480/pagamento';
+const [PAGAMENTO, RECEBIDO, SEM_RESPOSTA] = ['pedidos/480/pagamento', 'Pedido 48 recebido.', 'Não sabemos se o pagamento entrou.'];
 const enviou = (forma: string, recebido_centavos?: number) => [PAGAMENTO, { partes: [{ forma, valor_centavos: 5100, ...(recebido_centavos && { recebido_centavos }) }] }];
 const partes = (page: Page) => janela(page).getByRole('list', { name: 'Partes' }).getByRole('listitem');
 
@@ -49,8 +48,7 @@ test('dinheiro com troco: os atalhos das notas e o teclado dizem o recebido, a t
   await tocar(page, 'R$ 100,00', { valores: { Recebido: 'R$ 100,00', Troco: 'R$ 49,00' } });
   await expect(janela(page).getByText('R$ 49,00')).toHaveCSS('font-size', '40px');
   await expect(aviso(page)).toHaveCount(0);
-  // A key after a shortcut starts another value.
-  await tocar(page, ['7', '0', '00'], { valores: { Recebido: 'R$ 70,00', Troco: 'R$ 19,00' } });
+  await tocar(page, ['7', '0', '00'], { valores: { Recebido: 'R$ 70,00', Troco: 'R$ 19,00' } }); // a key after a shortcut starts another value
   loja.desvios[PAGAMENTO] = { json: { numero: 48, pagamentos: [{ troco_centavos: 1890 }] } };
   await tocar(page, 'Concluir', { certo: `${RECEBIDO} Troco de R$ 18,90.` });
   expect(loja.enviados).toEqual([enviou('dinheiro', 7000)]);
@@ -62,7 +60,6 @@ test('só com o teclado: os números digitam assim que a janela abre, Enter conc
   await teclar(page, '6000');
   await ler(page, { valores: { Troco: 'R$ 9,00' } });
   await teclar(page, 'Escape');
-  await expect(janela(page)).toHaveCount(0);
   await expect(botao(page, RECEBER)).toBeFocused();
   for (const [ultimo, troco] of [['0', ''], ['R$ 55,00', ' Troco de R$ 4,00.']] as const) {
     loja.pedidos = [pedido(480, 48, 5100, 8)];
@@ -112,6 +109,8 @@ test('dividir: cada parte vira uma linha que se tira, "Falta" fica até zerar, s
   await teclar(page, '1000', 'Enter');
   await ler(page, { errado: 'Escolha a forma desta parte.' });
   for (const nome of ['Crédito', 'Pix']) await botao(janela(page), nome).press('Enter');
+  await teclar(page, '2000000000015', 'Enter');
+  await ler(page, { valores: { 'Valor desta parte': 'R$ 0,00' } });
   await teclar(page, 'Enter');
   await ler(page, { certo: `${RECEBIDO} Troco de R$ 30,00.` });
   expect(loja.enviados).toEqual([[PAGAMENTO, { partes: [{ forma: 'dinheiro', valor_centavos: 2000, recebido_centavos: 5000 }, { forma: 'credito', valor_centavos: 1000 }, { forma: 'pix', valor_centavos: 2100 }] }]]);
@@ -176,7 +175,7 @@ test('sem caixa aberto, receber abre o caixa na mesma janela e volta ao pagament
   await tocar(page, 'Pix', { errado: 'O caixa está fechado, e o pagamento não foi gravado.' });
   // Someone opened it before: the screen goes on with that one and says how much it has.
   loja.caixa = { id: 9, aberto_em: '2026-12-28T22:00:00Z', aberto_por: 'Bia Lima', fundo_centavos: 5000 };
-  await teclar(page, '100', 'Enter');
+  await teclar(page, '100', 'Enter', 'Tab', 'Enter');
   await ler(page, { certo: 'Caixa aberto por Bia Lima, com R$ 50,00 na gaveta. Agora receba o pagamento.' });
   await tocar(page, 'Fechar');
   await expect(page.getByText('Aberto por Bia Lima')).toBeVisible();

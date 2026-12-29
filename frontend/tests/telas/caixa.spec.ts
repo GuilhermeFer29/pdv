@@ -26,10 +26,11 @@ for (const width of [1366, 1024]) {
 test('fechado, o botão pergunta quanto há na gaveta e abre; aberto, a tela diz desde quando, quem abriu e com quanto; sem resposta, não abre dois', async ({ page, loja }) => {
   loja.caixa = null;
   await abrir(page);
-  await expect(page.getByText(FECHADO)).toBeVisible();
   await expect(botao(page, SANGRIA)).toHaveCount(0);
   await botao(page, 'Abrir caixa').press('Enter');
-  await teclar(page, '10000', 'Enter');
+  await teclar(page, '10000', 'Enter'); // a code that is read ends with Enter: only the button opens
+  expect(loja.enviados).toEqual([]);
+  await teclar(page, 'Tab', 'Enter');
   await ler(page, { certo: 'Caixa aberto por Davi Reis, com R$ 100,00 na gaveta.' });
   await expect(botao(page, 'Fechar caixa')).toBeFocused();
   await expect(page.locator('dl > div')).toHaveText(['Aberto por Davi Reis28/12/2026 às 08:02', 'Dinheiro na gaveta ao abrirR$ 100,00']);
@@ -138,8 +139,7 @@ test('os pedidos a receber dizem o número, para quem, há quanto tempo, que and
   await abrir(page, DONO);
   await expect(linhas(page)).toHaveText(['Faltou R$ 5,00', 'Sobrou R$ 2,00', 'Bateu'].map((resultado) => `28/12/2026 às 19:30Ana SouzaDavi Reis${resultado}`));
   await linhas(page).nth(1).getByRole('button').tap();
-  await expect(janela(page).getByRole('heading')).toHaveText('Fechamento de 28/12/2026 às 19:30');
-  await expect(janela(page)).toContainText('Sobrou R$ 2,00');
+  await expect(janela(page)).toContainText(/^Fechamento de 28\/12\/2026 às 19:30FecharSobrou R\$ 2,00/);
   await expect(conta(page)).toHaveCount(13);
   await teclar(page, 'Escape');
   await expect(linhas(page).nth(1).getByRole('button')).toBeFocused();

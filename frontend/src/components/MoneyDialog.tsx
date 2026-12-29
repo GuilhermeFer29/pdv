@@ -7,7 +7,7 @@ import { Notice } from './Notice';
 type Props = { title: string; open: boolean; step?: string; sent: Envio; onClose: () => void; children: ReactNode };
 
 /**
- * A window that sends money. While it sends, nothing in it answers and it does not close. When the answer is lost it only offers to send the same thing again. What the API refused stays above the content, which is as it was.
+ * A window that sends money. While it sends, nothing in it answers and it does not close. When the answer is lost it only offers to send the same thing again. What the API refused stays above the content, which is as it was. The line that says it is sending is always there, so the window does not jump.
  * After each touch in a button, each new `step` and each send, the focus goes to the keypad, where the digits type and Enter finishes, or to the content itself. So a barcode reader, which presses Enter wherever the focus is, never presses a button by accident. An Enter held down counts once.
  * Whoever closes it gives the focus back to what opened it or, if that is gone, to the title of the screen. The content only exists while the window is open.
  */
@@ -26,7 +26,6 @@ export function MoneyDialog({ title, open, step, sent: { enviando, recusa, duvid
         <Notice tone="failure" message={recusa} />
         <Notice tone="warning" message={duvida} action={repetir && !enviando ? { label: 'Tentar de novo', onClick: repetir } : undefined} />
         <div hidden={duvida !== null} inert={enviando || duvida !== null} className="grid gap-lg">{open && children}</div>
-        {/* Its line is always there, so the window does not jump at each send. */}
         <p role="status" className="-mb-lg min-h-xl">{enviando && 'Enviando…'}</p>
       </div>
     </Dialog>

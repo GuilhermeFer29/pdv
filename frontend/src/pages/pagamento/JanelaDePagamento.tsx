@@ -31,7 +31,7 @@ function Troco({ total, conferir, recusar, voltar }: DaFase) {
   );
 }
 
-/** Several parts. A part is worth what was typed or, with nothing typed, all that is missing. In cash, more than what is missing is what the customer handed over. An order of zero is paid with no part. */
+/** Several parts. A part is worth what was typed or, with nothing typed, all that is missing. In cash, more than what is missing is what the customer handed over. With nothing missing, Enter finishes, but after a code read by accident it only erases it. An order of zero is paid with no part. */
 function Divisao({ total, conferir, recusar, voltar }: DaFase) {
   const [partes, setPartes] = useState<Parte[]>([]);
   const [digitado, setDigitado] = useState(0);
@@ -44,7 +44,7 @@ function Divisao({ total, conferir, recusar, voltar }: DaFase) {
     trocar([...partes, { forma, valor_centavos: Math.min(valor, falta), ...(valor > falta && { recebido_centavos: valor }) }]);
   };
   return (
-    <AmountEntry label="Valor desta parte" cents={digitado} shown={valor} onChange={setDigitado} onEnter={() => (falta ? recusar('Escolha a forma desta parte.') : conferir(partes))}>
+    <AmountEntry label="Valor desta parte" cents={digitado} shown={valor} onChange={setDigitado} onEnter={() => (falta ? recusar('Escolha a forma desta parte.') : digitado ? setDigitado(0) : conferir(partes))}>
       <p role="status" className={`t-section ${falta ? 'text-danger' : ''}`}>{falta ? `Falta ${formatarDinheiro(falta)}` : 'Não falta nada.'}</p>
       <ul aria-label="Partes" className="grid gap-sm empty:hidden">
         {partes.map(({ forma, valor_centavos, recebido_centavos }, i) => (

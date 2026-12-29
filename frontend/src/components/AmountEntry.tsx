@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { AmountDisplay } from './AmountDisplay';
 import { Keypad } from './Keypad';
 
-type Props = { label: string; cents: number; shown?: number; onChange: (cents: number) => void; onEnter: () => void; children: ReactNode };
+type Props = { label: string; cents: number; shown?: number; onChange: (cents: number) => void; onEnter?: () => void; children: ReactNode };
 
 /** A value being typed in a window, above its keypad, and at its side what is done with it. `shown` is for a value that did not come from the keypad: the next key starts over it. */
 export function AmountEntry({ label, cents, shown = cents, onChange, onEnter, children }: Props) {

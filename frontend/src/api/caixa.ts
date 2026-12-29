@@ -8,8 +8,7 @@ export interface Pedido {
   pagamentos: { forma: Forma; valor_centavos: number; troco_centavos: number | null }[];
 }
 export interface Caixa { id: number; aberto_em: string; aberto_por: string; fundo_centavos: number }
-type PorForma = Record<`${Forma | `devolvido_${Forma}`}_centavos`, number>;
-export interface Fechamento extends Caixa, PorForma {
+export interface Fechamento extends Caixa, Record<`${Forma | `devolvido_${Forma}`}_centavos`, number> {
   fechado_em: string; fechado_por: string; contado_centavos: number; esperado_centavos: number; diferenca_centavos: number; sangrias_centavos: number; suprimentos_centavos: number; pedidos_a_receber: number;
 }
 export interface Movimento { identificador: string; tipo: 'sangria' | 'suprimento'; valor_centavos: number; motivo: string }
