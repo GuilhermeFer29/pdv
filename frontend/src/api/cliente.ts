@@ -6,7 +6,7 @@ export const CHAVE_DA_SESSAO = 'pdv-sessao';
 export const SESSAO_TERMINOU = 'pdv-sessao-terminou';
 
 export class ErroDaApi extends Error {
-  constructor(message: string, readonly status: number) {
+  constructor(message: string, readonly status: number, readonly dados?: unknown) { // `dados` is the whole answer, such as the right total
     super(message);
   }
 }
@@ -54,6 +54,6 @@ export async function api<T>(caminho: string, { corpo, metodo = corpo === undefi
   }
   // `null` is an answer too: there is no open register.
   const dados: unknown = await resposta?.json().catch(() => undefined);
-  if (!resposta?.ok || dados === undefined) throw new ErroDaApi(escreverErro(dados ?? null), resposta?.status ?? 0);
+  if (!resposta?.ok || dados === undefined) throw new ErroDaApi(escreverErro(dados ?? null), resposta?.status ?? 0, dados);
   return dados as T;
 }

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { lerFalha } from './cadastro';
 
 type Estado<Dados> = { dados?: Dados; semRespostaDesde: number | null };
@@ -31,4 +31,11 @@ export function useRepetir<Dados>(buscar: () => Promise<Dados>, intervalo: numbe
     return () => { clearInterval(relogio); document.removeEventListener('visibilitychange', seLivre); };
   }, [perguntar, intervalo, mesmoEscondida]);
   return { ...(de === buscar ? estado : (COMECO as Estado<Dados>)), atualizar: useCallback(() => { vez.current.respondida = vez.current.pedida; return perguntar(); }, [perguntar]) };
+}
+
+/** The class that takes the touches away from a place for a moment after `oQue` is there changes, by itself or because of a touch: the finger that is on its way was meant for what was there before. The keyboard goes on. */
+export function useAssentar(oQue: string) {
+  const [assentado, setAssentado] = useState(true);
+  useLayoutEffect(() => { setAssentado(false); const relogio = setTimeout(() => setAssentado(true), 300); return () => clearTimeout(relogio); }, [oQue]);
+  return assentado ? '' : 'pointer-events-none';
 }
