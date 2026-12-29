@@ -25,8 +25,8 @@ export function FormDialog({ title, saveLabel, open, changed, attempts, sending,
   };
   return (
     <Dialog title={title} open={open} onClose={askToClose}>
-      {/* A field that takes the focus stops above the foot, which is about as high as the space of `queue-bar`. */}
-      <form ref={ref} noValidate onSubmit={(event) => { event.preventDefault(); onSave(); }} className="grid min-w-0 gap-lg [&_input]:scroll-mb-queue-bar">
+      {/* What takes the focus stops above the foot, also when the foot has a long sentence: `order-panel` is higher than that. */}
+      <form ref={ref} noValidate onSubmit={(event) => { event.preventDefault(); onSave(); }} className="grid min-w-0 gap-lg">
         {asked > 0 ? (
           <>
             <p role="alert">O que você digitou ainda não foi salvo. Quer fechar assim mesmo?</p>
@@ -37,7 +37,7 @@ export function FormDialog({ title, saveLabel, open, changed, attempts, sending,
           </>
         ) : (
           <>
-            {children}
+            <div className="grid gap-lg [&_:is(input,button)]:scroll-mb-order-panel">{children}</div>
             <div className="sticky -bottom-xl -mx-xl -mb-xl grid gap-md border-t border-border bg-surface px-xl py-md">
               <Notice tone="failure" message={error} />
               {/* Not `disabled`: that would take the focus from whoever uses the keyboard. */}

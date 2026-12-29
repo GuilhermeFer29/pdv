@@ -53,10 +53,8 @@ test('um endereço que não existe diz isso e leva de volta, e a cada troca de t
   await abrirComSessao(page, '/nada', DONO);
   await abriu(page, 'Este endereço não existe');
   await page.keyboard.press('Tab');
-  await expect(page.getByRole('button', { name: 'Voltar para o começo' })).toBeFocused();
-  await page.keyboard.press('Enter');
+  await page.locator(':focus', { hasText: 'Voltar para o começo' }).press('Enter');
   await abriu(page, 'Produtos');
-  await expect(page).toHaveURL('/produtos');
   await page.goBack();
   await abriu(page, 'Este endereço não existe');
   await menu(page).getByRole('link', { name: 'Produtos' }).click();

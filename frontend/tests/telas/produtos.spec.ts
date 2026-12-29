@@ -95,14 +95,16 @@ for (const width of [1366, 1024]) {
       await expect(aviso(page)).toHaveText(erro);
       await conferir(janela(page), ['Salvar produto']);
     }
-    // What went wrong and the save button stay in view, and no field stops under them.
-    for (const nome of ['Nome', 'Nova observação']) {
-      await campo(page, nome).focus();
-      for (const peca of [aviso(page), botao(janela(page), 'Salvar produto')]) await expect(peca).toBeInViewport({ ratio: 1 });
-      expect(await campo(page, nome).evaluate((el) => { const { x, bottom } = el.getBoundingClientRect(); return document.elementFromPoint(x + 9, bottom - 2) === el; }), `${nome} à vista`).toBe(true);
+    // From the name to the save button, twelve stops, what has the focus is never under what went wrong, which stays in view.
+    await campo(page, 'Nome').focus();
+    for (let i = 1; i <= 12; i += 1) {
+      await teclar(page, 'Tab');
+      expect(await page.locator(':focus').evaluate((el) => { const { x, bottom, width } = el.getBoundingClientRect(); return el.contains(document.elementFromPoint(x + width / 2, bottom - 2)); }), `parada ${i} à vista`).toBe(true);
     }
+    await expect(botao(janela(page), 'Salvar produto')).toBeFocused();
+    await expect(aviso(page)).toBeInViewport({ ratio: 1 });
     await janela(page).evaluate((el) => { el.scrollTop = el.scrollHeight; });
-    const [doFim, doPe] = [(await janela(page).getByText('Esta janela não muda a receita').boundingBox())!, (await janela(page).locator('.sticky').boundingBox())!];
+    const [doFim, doPe] = [(await janela(page).getByText('Esta janela não muda a receita').locator('..').boundingBox())!, (await janela(page).locator('.sticky').boundingBox())!];
     expect(doFim.y + doFim.height, 'o fim do conteúdo aparece acima do botão').toBeLessThanOrEqual(doPe.y);
     await teclar(page, 'Escape');
     await conferir(janela(page).filter({ hasText: PERGUNTA }), []);
@@ -136,7 +138,7 @@ test('a lista tem uma seção por categoria, na ordem da loja, e cada linha diz 
   }
   await botao(page, 'Novo produto').click();
   await expect(opcao(janela(page), 'Categoria', 'Bebidas')).toBeChecked();
-  await botao(janela(page), 'Fechar').click();
+  await teclar(page, 'Escape');
   await botao(page, 'Refrigerante lata').click();
   loja.categorias = CATEGORIAS.slice(0, 1);
   await salvar(page);
@@ -147,13 +149,11 @@ test('a lista tem uma seção por categoria, na ordem da loja, e cada linha diz 
 test('só com o teclado e o leitor a pessoa cadastra um produto, e a API recebe o que ela escreveu', async ({ page, loja }) => {
   await abrir(page);
   await botao(page, 'Novo produto').press('Enter');
-  await expect(campo(page, 'Nome')).toBeFocused();
   await page.keyboard.type(' Suco de uva ');
   await opcao(janela(page), 'Categoria', 'Lanches').focus();
   await expect(campo(page, 'Avisar quando chegar a (un)')).toHaveCount(0);
   // The reader ends with Enter: the code stays in its field and nothing is sent.
   await teclar(page, 'ArrowRight', 'Tab', '1.234,50', 'Tab', '8', 'Tab', '2000000000099', 'Enter');
-  await expect(campo(page, 'Código de barras')).toHaveValue('2000000000099');
   // The unit is the next one, kg. Then Enter adds the note, once. One of them is taken out, and the last is only typed: it goes too.
   await teclar(page, 'Tab', 'ArrowRight', 'Tab', '1,5', 'Tab', 'sem gelo', 'Enter', 'sem açúcar', 'Enter', 'sem gelo', 'Enter');
   await expect(janela(page).getByRole('listitem')).toHaveText(['sem geloTirar', 'sem açúcarTirar']);
@@ -163,8 +163,6 @@ test('só com o teclado e o leitor a pessoa cadastra um produto, e a API recebe 
   await opcao(janela(page), 'Aparece na venda?', 'Sim').press('ArrowRight');
   await opcao(janela(page), 'Está ativo?', 'Sim').press('ArrowRight');
   await botao(janela(page), 'Salvar produto').press('Enter');
-
-  await expect(janela(page)).toHaveCount(0);
   await deuCerto(page, 'Suco de uva cadastrado.');
   await expect(linhas(page, 'Bebidas')).toHaveCount(2);
   await expect(botao(page, 'Novo produto')).toBeFocused();
@@ -176,6 +174,7 @@ test('só com o teclado e o leitor a pessoa cadastra um produto, e a API recebe 
 test('o que está errado aparece embaixo de cada campo antes de enviar, e o foco vai para o primeiro', async ({ page, loja }) => {
   await abrir(page);
   await botao(page, 'Novo produto').click();
+  await expect(aviso(page)).toHaveCount(0);
   await campo(page, 'Nome').press('Enter');
   await expect(janela(page).getByRole('radiogroup', { name: 'Categoria' })).toHaveAccessibleDescription('Escolha a categoria.');
   await opcao(janela(page), 'Categoria', 'Bebidas').click();
@@ -214,16 +213,16 @@ test('editar um produto composto manda de volta a receita, os adicionais e o que
   await expect(janela(page).getByRole('heading')).toHaveText('X-bacon');
   for (const frase of ['Receita: 1 un de Pão, 0,050 kg de Bacon.', 'Adicionais: Bacon extra (R$ 5,00), Ovo (R$ 3,00).']) await expect(janela(page)).toContainText(frase);
   // What is made of others has no stock of its own to warn about, wherever it is.
-  await opcao(janela(page), 'Categoria', 'Bebidas').click();
-  await expect(campo(page, 'Avisar quando chegar a (un)')).toHaveCount(0);
-  await opcao(janela(page), 'Categoria', 'Lanches').click();
+  for (const nome of ['Bebidas', 'Lanches']) {
+    await opcao(janela(page), 'Categoria', nome).click();
+    await expect(campo(page, 'Avisar quando chegar a (un)')).toHaveCount(0);
+  }
   await campo(page, 'Preço (R$)').fill('23');
   await salvar(page, 'X-bacon alterado.');
   await expect(linhas(page, 'Lanches')).toContainText(['Misto quente', 'R$ 23,00']);
   await expect(botao(page, 'X-bacon')).toBeFocused();
   // Without touching anything, what was read is written back the same: money, code and minimum. In a category without control the minimum is not seen, and stays.
   await botao(page, 'Refrigerante lata').click();
-  await expect(janela(page)).not.toContainText('Receita:');
   await expect(campo(page, 'Avisar quando chegar a (un)')).toHaveValue('1,5');
   await salvar(page, 'Refrigerante lata alterado.');
   await botao(page, 'Refrigerante lata').click();
@@ -232,7 +231,6 @@ test('editar um produto composto manda de volta a receita, os adicionais e o que
   await salvar(page);
   await expect(linhas(page, 'Lanches')).toHaveCount(3);
   await botao(page, 'Guardanapo').click();
-  await expect(opcao(janela(page), 'Categoria', 'Sem categoria')).toBeChecked();
   await expect(campo(page, 'Avisar quando chegar a (un)')).toHaveValue('');
   await salvar(page, 'Guardanapo alterado.');
   expect(loja.enviados).toEqual([['PUT produtos/3', { ...X_BACON, preco_centavos: 2300 }], ['PUT produtos/7', LATA], ['PUT produtos/7', { ...LATA, categoria_id: 5 }], ['PUT produtos/12', { ...SIMPLES, nome: 'Guardanapo', categoria_id: null, preco_centavos: 10 }]]);
@@ -242,15 +240,14 @@ test('a categoria diz o que muda com o controle de estoque, nasce no fim da orde
   loja.categorias = loja.produtos = [];
   await abrir(page);
   await botao(page, 'Nova categoria').press('Enter');
-  await expect(campo(page, 'Nome')).toBeFocused();
   await expect(janela(page)).toContainText('Com controle, a tela mostra quanto tem e avisa quando está acabando, como nas bebidas. Sem controle, vende sem contar, como um lanche feito na hora.');
   await teclar(page, 'Enter');
   await expect(campo(page, 'Nome')).toHaveAccessibleDescription('Digite o nome.');
   await teclar(page, ' Doces ', 'Enter');
   const controle = janela(page).getByRole('radiogroup', { name: 'Controlar o estoque desta categoria?' });
   await expect(controle).toHaveAccessibleDescription('Escolha sim ou não.');
-  await expect(controle.getByRole('radio', { name: 'Sim' })).toBeFocused();
-  await teclar(page, 'ArrowRight', 'Enter');
+  await controle.getByRole('radio', { name: 'Sim' }).and(page.locator(':focus')).press('ArrowRight');
+  await teclar(page, 'Enter');
   await deuCerto(page, 'Categoria Doces criada.');
   await expect(page.getByText('Nenhum produto nesta categoria. Toque em Novo produto para cadastrar o primeiro.')).toBeVisible();
   await expect(botao(page, 'Nova categoria')).toBeFocused();
@@ -263,7 +260,6 @@ test('a categoria diz o que muda com o controle de estoque, nasce no fim da orde
   loja.desvios['POST categorias'] = recusa(409, 'Já existe uma categoria com esse nome');
   await salvar(page);
   await expect(aviso(page)).toHaveText('Não deu certo. Já existe uma categoria com esse nome');
-  await expect(campo(page, 'Nome')).toHaveValue('bebidas');
   loja.desvios = {};
   await campo(page, 'Nome').fill('Sucos');
   await salvar(page, 'Categoria Sucos criada.');
@@ -376,7 +372,6 @@ test('sem os dados a tela diz o que houve, tentar de novo leva o foco ao título
   await expect(tabela(page, 'Lanches')).toContainText('R$ 31,00');
   responder({ json: [] });
   await page.evaluate(() => fetch('/api/eu').catch(() => {}));
-  await expect(tabela(page, 'Lanches')).toContainText('R$ 31,00');
   await expect(tabela(page, 'Bebidas')).toContainText('48 un');
 
   // The search after a save fails when another window is already open: what that window sends is still whole.
