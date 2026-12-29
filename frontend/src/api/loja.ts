@@ -7,10 +7,7 @@ export type NovaPessoa = Pick<Pessoa, 'nome' | 'email' | 'perfil'> & { senha: st
 
 export const listarPessoas = () => api<Pessoa[]>('/usuarios');
 /** The data of the store and who works in it. */
-export async function verLojaInteira() {
-  const [loja, pessoas] = await Promise.all([api<Loja>('/loja'), listarPessoas()]);
-  return { loja, pessoas };
-}
+export const verLojaInteira = () => Promise.all([api<Loja>('/loja'), listarPessoas()]).then(([loja, pessoas]) => ({ loja, pessoas }));
 export const salvarLoja = (dados: Loja) => api<Loja>('/loja', { metodo: 'PUT', corpo: dados });
 export const criarPessoa = (dados: NovaPessoa) => api<Pessoa>('/usuarios', { corpo: dados });
 export const desativarPessoa = (id: number) => api<Pessoa>(`/usuarios/${id}/desativar`, { metodo: 'POST' });

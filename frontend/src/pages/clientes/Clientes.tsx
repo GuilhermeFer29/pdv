@@ -31,7 +31,6 @@ export function Clientes() {
   const tela = useCadastro(useCallback(async () => ({ busca, clientes: await buscarClientes(busca) }), [busca]));
   const { clientes, ...respondida } = tela.dados ?? { busca: '', clientes: [] };
   const procurando = respondida.busca !== procurada;
-  const vazia = clientes.length === 0;
 
   const ficha = useFicha<FichaDeCliente, DadosDoCliente>(tela, {
     conferir: conferirCliente, salvar: salvarCliente, unico: 'telefone', lista: clientes,
@@ -55,7 +54,7 @@ export function Clientes() {
               { header: 'Telefone', cell: ({ telefone }) => <span className="t-number">{formatarTelefone(telefone)}</span> },
               { header: 'Endereço', cell: ({ enderecos: [primeiro] }) => <span className="wrap-anywhere">{primeiro ? `${primeiro.logradouro}, ${primeiro.numero}, ${primeiro.bairro}` : 'Sem endereço'}</span> },
             ]} />
-          {vazia && procurada && !procurando && <div className="mt-lg"><Button onClick={() => ficha.abrir({ ...FICHA_NOVA, [comLetras ? 'nome' : 'telefone']: procurada })}>Cadastrar com esse {comLetras ? 'nome' : 'telefone'}</Button></div>}
+          {procurada && !procurando && clientes.length === 0 && <div className="mt-lg"><Button onClick={() => ficha.abrir({ ...FICHA_NOVA, [comLetras ? 'nome' : 'telefone']: procurada })}>Cadastrar com esse {comLetras ? 'nome' : 'telefone'}</Button></div>}
         </Card>
       </Page>
       <FormDialog title={ficha.valores?.id ? 'Editar cliente' : 'Novo cliente'} saveLabel="Salvar cliente" {...ficha.janela}>

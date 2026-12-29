@@ -61,6 +61,3 @@ export function lerTelefone(texto: string): string | null {
 
 /** "43999990000" the way it is read: "(43) 99999-0000". */
 export const formatarTelefone = (algarismos: string): string => algarismos.replace(/^(\d{2})(\d{4,5})(\d{4})$/, '($1) $2-$3');
-
-/** The day that the API writes, "2026-10-05", as "05/10/2026". */
-export const formatarDia = (dia: string): string => dia.split('-').reverse().join('/');

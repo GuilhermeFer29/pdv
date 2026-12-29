@@ -57,6 +57,3 @@ export async function api<T>(caminho: string, { corpo, metodo = corpo === undefi
   if (!resposta?.ok || dados === null) throw new ErroDaApi(escreverErro(dados), resposta?.status ?? 0);
   return dados as T;
 }
-
-/** What saves a record in a list of the API. Without a number the record is new. */
-export const salvarEm = <Dados>(lista: string) => (dados: Dados, id: number | null) => (id === null ? api(lista, { corpo: dados }) : api(`${lista}/${id}`, { metodo: 'PUT', corpo: dados }));

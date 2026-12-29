@@ -66,7 +66,7 @@ test('sem busca a tela mostra os últimos cadastrados, com o telefone como se l�
   await expect(botao(page, /^Cadastrar/)).toHaveCount(0);
 });
 
-test('a busca espera a pessoa parar de digitar, e uma resposta atrasada não troca a mais nova', async ({ page, cadastro }) => {
+test('a busca espera a pessoa parar de digitar, não troca a resposta nova por uma atrasada e, se falha, guarda o que foi digitado', async ({ page, cadastro }) => {
   await abrir(page);
   cadastro.buscas.length = 0;
   let responder = () => {};
@@ -89,20 +89,16 @@ test('a busca espera a pessoa parar de digitar, e uma resposta atrasada não tro
   await busca(page).fill('+(43) 3333');
   await achados(page, '1 cliente encontrado');
   expect(cadastro.buscas).toEqual(['mar', 'maria', 'bar', '', '+(43) 3333']);
-});
 
-test('a busca que falha diz isso sem apagar o que foi digitado, e tentar de novo procura o mesmo', async ({ page, cadastro }) => {
   cadastro.desvios.GET = null;
-  await abrir(page);
+  await busca(page).pressSequentially('-0');
   await expect(aviso(page)).toHaveText(`Não deu certo. ${SEM_CONEXAO}`);
-  await busca(page).pressSequentially('joão');
-  await expect.poll(() => cadastro.buscas.at(-1)).toBe('joão');
   await expect(busca(page)).toBeFocused();
   cadastro.desvios = {};
   await botao(page, 'Tentar de novo').press('Enter');
   await expect(titulo(page)).toBeFocused();
-  await expect(linhas(page)).toContainText(['João Mariano']);
-  await expect(busca(page)).toHaveValue('joão');
+  await achados(page, '1 cliente encontrado');
+  await expect(busca(page)).toHaveValue('+(43) 3333-0');
 });
 
 test('quem a busca não acha é cadastrado com o que foi digitado: letras no nome, números no telefone', async ({ page, cadastro }) => {
@@ -141,7 +137,7 @@ test('só com o teclado a pessoa cadastra um cliente com o telefone colado do Wh
   expect(cadastro.enviados).toEqual([['POST', { nome: 'Rita Lopes', telefone: '43988881111', observacao: 'Troco para 50', enderecos: [FLORES, { ...BREJO, logradouro: 'Rua 4', bairro: 'Vila' }] }]]);
 });
 
-test('o que está errado aparece embaixo de cada campo antes de enviar, e o foco vai para o primeiro', async ({ page, cadastro }) => {
+test('o que está errado aparece embaixo de cada campo antes de enviar, e o telefone repetido também, sem perder o que foi digitado', async ({ page, cadastro }) => {
   await abrir(page);
   await botao(page, 'Novo cliente').click();
   await botao(janela(page), 'Pôr endereço').click();
@@ -154,7 +150,24 @@ test('o que está errado aparece embaixo de cada campo antes de enviar, e o foco
     [endereco(page, 1, 'Bairro'), 'Digite o bairro.', ['', ' '], 'Centro'],
   ]);
   expect(cadastro.enviados).toEqual([]);
-  await salvar(page, 'Cadastro de Rita criado.');
+  cadastro.desvios.POST = recusa(409, REPETIDO);
+  // The second time nothing changed: it goes to the API again, which has the last word.
+  for (const vez of [1, 2]) {
+    await campo(page, 'Nome').press('Enter');
+    await expect.poll(() => cadastro.enviados.length).toBe(vez);
+    await expect(telefone(page)).toHaveAccessibleDescription(REPETIDO);
+    await expect(telefone(page)).toBeFocused();
+    await expect(aviso(page)).toHaveCount(1);
+  }
+  await expect(campo(page, 'Nome')).toHaveValue('Rita');
+  await telefone(page).fill('43 3333-0001');
+  await expect(aviso(page)).toHaveCount(0);
+  // Someone else has just registered it: closing the window brings the list with who has the phone.
+  cadastro.itens = [{ ...CLIENTES[1]!, id: 60, nome: 'Rui Alves' }];
+  await salvar(page);
+  await expect(aviso(page)).toHaveCount(1);
+  await fecharSemSalvar(page);
+  await expect(linhas(page)).toContainText(['Rui Alves']);
 });
 
 test('a janela de quem já é cliente mostra os últimos pedidos e manda o cadastro inteiro, e reaberta mostra o que foi salvo', async ({ page, cadastro, api }) => {
@@ -174,7 +187,6 @@ test('a janela de quem já é cliente mostra os últimos pedidos e manda o cadas
   await botao(page, 'Maria da Silva').click();
   await endereco(page, 2, 'Referência').fill('Depois da ponte');
   await salvar(page);
-  await expect(janela(page)).toHaveCount(0);
   await botao(page, 'Maria da Silva').click();
   await expect(endereco(page, 2, 'Referência')).toHaveValue('Depois da ponte');
   await teclar(page, 'Escape');
@@ -182,30 +194,6 @@ test('a janela de quem já é cliente mostra os últimos pedidos e manda o cadas
   await botao(page, 'João Mariano').click();
   await expect(janela(page)).toContainText('Nenhum pedido ainda.');
   expect(cadastro.enviados).toEqual([['PUT /31', MARIA], ['PUT /31', { ...MARIA, enderecos: [FLORES, { ...BREJO, referencia: 'Depois da ponte' }] }]]);
-});
-
-test('o telefone repetido aparece embaixo do telefone, sem perder o que foi digitado, e sai quando ele muda', async ({ page, cadastro }) => {
-  await abrir(page);
-  cadastro.desvios.POST = recusa(409, REPETIDO);
-  await botao(page, 'Novo cliente').click();
-  await telefone(page).fill('43 3333-0000');
-  for (const vez of [1, 2]) {
-    await campo(page, 'Nome').fill('Rita');
-    await teclar(page, 'Enter');
-    await expect.poll(() => cadastro.enviados.length).toBe(vez);
-    await expect(telefone(page)).toHaveAccessibleDescription(REPETIDO);
-    await expect(telefone(page)).toBeFocused();
-    await expect(aviso(page)).toHaveCount(1);
-  }
-  await expect(campo(page, 'Nome')).toHaveValue('Rita');
-  await telefone(page).fill('43 3333-0001');
-  await expect(aviso(page)).toHaveCount(0);
-  await salvar(page);
-  await expect(telefone(page)).toHaveAccessibleDescription(REPETIDO);
-  // Someone else has just registered it: closing the window brings the list with who has the phone.
-  cadastro.itens = [{ ...CLIENTES[1]!, id: 60, nome: 'Rui Alves' }];
-  await fecharSemSalvar(page);
-  await expect(linhas(page)).toContainText(['Rui Alves']);
 });
 
 test('sem conexão a janela diz que não foi salvo, e tentar de novo não cadastra duas vezes nem muda quem já tinha o telefone', async ({ page, cadastro }) => {

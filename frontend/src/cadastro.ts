@@ -77,10 +77,10 @@ export function useFicha<Valores extends { id: number | null }, Dados extends { 
     if (perdida.current || repetido) void atualizar();
   };
   /** The number of the record that a lost answer may have left in the API. */
-  const procurarPerdida = async (agora: Dados) => {
-    if (!perdida.current) return null;
+  const procurarPerdida = async () => {
+    if (!perdida.current || !conferida) return null;
     const { dados, id } = perdida.current;
-    const achado = id ?? (await listar(dados, agora)).find((item) => item.nome === dados.nome && !lista.some((daTela) => daTela.id === item.id))?.id ?? null;
+    const achado = id ?? (await listar(dados, conferida.dados)).find((item) => item.nome === dados.nome && !lista.some((daTela) => daTela.id === item.id))?.id ?? null;
     perdida.current = achado === null ? null : { dados, id: achado };
     return achado;
   };
@@ -91,7 +91,7 @@ export function useFicha<Valores extends { id: number | null }, Dados extends { 
     juntar({ tentativas: tentativas + 1, enviando: !errada, erro: null, repetido: null });
     if (errada) return;
     try {
-      await salvar(dados, valores.id ?? (await procurarPerdida(dados)));
+      await salvar(dados, valores.id ?? (await procurarPerdida()));
       setEstado(FECHADA);
       avisar(contar(dados.nome, valores.id === null));
       void atualizar();

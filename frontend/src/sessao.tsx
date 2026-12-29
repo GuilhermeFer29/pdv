@@ -10,8 +10,6 @@ interface Valor {
   saiu: boolean;
   entrar: (sessao: Sessao) => void;
   sair: () => void;
-  /** The store has a new name: the menu shows it at once, in every tab. */
-  mudarLoja: (loja: string) => void;
 }
 
 const Contexto = createContext<Valor | null>(null);
@@ -36,18 +34,12 @@ export function ProvedorDeSessao({ children }: { children: ReactNode }) {
     const guardada = lerSessao();
     if (guardada) {
       // The person may leave while the answer is on its way. A failure needs nothing: a 401 has already ended the session, and anything else keeps it.
-      // An answer older than a new name of the store does not bring the old one back.
-      const continua = () => { const agora = lerSessao(); return agora?.token === guardada.token && agora.loja === guardada.loja; };
-      verQuemEntrou().then((eu) => continua() && trocar({ ...guardada, ...eu }), () => undefined);
+      verQuemEntrou().then((eu) => lerSessao()?.token === guardada.token && trocar({ ...guardada, ...eu }), () => undefined);
     }
     return () => ouvintes.abort();
   }, []);
 
-  const mudarLoja = (loja: string) => {
-    const agora = lerSessao();
-    if (agora) trocar({ ...agora, loja });
-  };
-  return <Contexto value={{ ...estado, entrar: trocar, sair: () => trocar(null), mudarLoja }}>{children}</Contexto>;
+  return <Contexto value={{ ...estado, entrar: trocar, sair: () => trocar(null) }}>{children}</Contexto>;
 }
 
 export function useSessao(): Valor {

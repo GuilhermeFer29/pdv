@@ -1,3 +1,4 @@
+import { lerSessao } from '../../api/cliente';
 import { criarPessoa, desativarPessoa, lerNumeroDeQuemEntrou, listarPessoas, salvarLoja, verLojaInteira, type Loja as DadosDaLoja, type NovaPessoa, type Pessoa } from '../../api/loja';
 import { useCadastro, useFicha } from '../../cadastro';
 import { Badge } from '../../components/Badge';
@@ -12,14 +13,18 @@ import { JanelaDaPessoa, type FichaDeAcesso } from './JanelaDaPessoa';
 
 /** The name of the store, when an order is late and who enters the system. Only the owner comes here. */
 export function Loja() {
-  const { sessao, mudarLoja } = useSessao();
+  const { sessao, entrar } = useSessao();
   const eu = lerNumeroDeQuemEntrou(sessao?.token ?? '');
   const tela = useCadastro(verLojaInteira);
   const { loja, pessoas } = tela.dados ?? { loja: { nome: '', minutos_atraso: 0 }, pessoas: [] };
 
   const daLoja = useFicha<FichaDaLoja, DadosDaLoja>(tela, {
     conferir: conferirLoja, lista: [], listar: async () => [],
-    salvar: async (dados) => mudarLoja((await salvarLoja(dados)).nome),
+    salvar: async (dados) => {
+      const [{ nome }, guardada] = [await salvarLoja(dados), lerSessao()];
+      // The menu reads the name in the session. Whoever left while it was being saved stays out.
+      if (guardada) entrar({ ...guardada, loja: nome });
+    },
     contar: () => 'Dados da loja alterados.',
   });
   const nova = useFicha<FichaDePessoa, NovaPessoa>(tela, {

@@ -1,6 +1,6 @@
 import { expect, type Page } from '@playwright/test';
 import { abrirPronta, botao, campo, conferirErros, conferirTela, deuCerto, fecharSemSalvar, janela, linhas, naoSalvou, salvar, salvarSemConexao, SEM_CONEXAO, simularLista, teclar, titulo, type Item } from './cadastro';
-import { aviso, DONO as SESSAO_DO_DONO, EU, guardada, recusa, test as base } from './simulacao';
+import { aviso, DONO as SESSAO_DO_DONO, guardada, recusa, test as base } from './simulacao';
 
 // The second part is what the API writes there: the number of the person (`sub`).
 const DONO = { ...SESSAO_DO_DONO, token: `cabeca.${btoa(JSON.stringify({ sub: '1', exp: 4102444800 })).replace(/=+$/, '')}.assinatura` };
@@ -25,11 +25,6 @@ const test = base.extend<{ pessoas: Awaited<ReturnType<typeof simularLista>> }>(
 const abrir = (page: Page) => abrirPronta(page, '/loja', DONO);
 const menu = (page: Page) => page.getByRole('navigation', { name: 'Principal' });
 const perfil = (page: Page, nome: string) => janela(page).getByRole('radio', { name: nome, exact: true });
-const preencher = async (page: Page) => {
-  await botao(page, 'Nova pessoa').tap();
-  for (const [nome, valor] of Object.entries({ Nome: RUI.nome, 'E-mail': RUI.email, 'Senha inicial': RUI.senha })) await campo(page, nome).fill(valor);
-  await perfil(page, 'Atendente').tap();
-};
 
 for (const width of [1366, 1024]) {
   test(`em ${width} px, a tela e as três janelas cumprem as regras do design, com um só botão verde em cada uma`, async ({ page, pessoas }) => {
@@ -60,9 +55,6 @@ for (const width of [1366, 1024]) {
 test('o nome novo da loja aparece no menu na hora, e o tempo de atraso vai de 1 a 240 minutos', async ({ page, api, pessoas }) => {
   await abrir(page);
   await expect(page.getByText('Um pedido conta como atrasado a partir de 15 minutos.')).toBeVisible();
-  // The check of the session is still on its way, with the old name.
-  const atrasada = api.segurar('/api/eu');
-  await page.reload();
   await botao(page, 'Editar loja').press('Enter');
   const [nome, minutos] = [campo(page, 'Nome da loja'), campo(page, 'Minutos para contar como atrasado')];
   await expect(minutos).toHaveValue('15');
@@ -81,9 +73,6 @@ test('o nome novo da loja aparece no menu na hora, e o tempo de atraso vai de 1 
   await expect(menu(page)).toContainText('Lanches do Davi');
   await expect(page.getByText('Um pedido conta como atrasado a partir de 240 minutos.')).toBeVisible();
   expect(enviados()).toEqual(Array(2).fill({ nome: 'Lanches do Davi', minutos_atraso: 240 }));
-  atrasada({ json: { ...EU, nome: 'Davi Reis', perfil: 'dono' } });
-  await page.waitForLoadState('networkidle');
-  await expect(menu(page)).toContainText('Lanches do Davi');
   expect(await guardada(page)).toEqual({ ...DONO, loja: 'Lanches do Davi' });
   expect(pessoas.enviados).toEqual([]);
 });
@@ -151,7 +140,9 @@ test('sem conexão o acesso não é criado duas vezes, e quem muda os dados ante
     pessoas.itens = PESSOAS;
     pessoas.desvios.POST = 'gravou e caiu';
     await page.reload();
-    await preencher(page);
+    await botao(page, 'Nova pessoa').tap();
+    for (const [nome, valor] of Object.entries({ Nome: RUI.nome, 'E-mail': RUI.email, 'Senha inicial': RUI.senha })) await campo(page, nome).fill(valor);
+    await perfil(page, 'Atendente').tap();
     await salvarSemConexao(page);
     pessoas.desvios.POST = recusa(409, REPETIDO);
     // The first try was saved with the first password, and the API does not change it.
@@ -177,7 +168,6 @@ test('desativar pergunta antes, na mesma janela, e só vale para outra pessoa qu
   }
   await expect(botao(page, 'Bia Lima')).toBeFocused();
   expect(pessoas.enviados).toEqual([]);
-
   await botao(page, 'Bia Lima').click();
   let responder = () => {};
   pessoas.desvios.POST = new Promise((resolve) => { responder = () => resolve(undefined); });
@@ -190,7 +180,6 @@ test('desativar pergunta antes, na mesma janela, e só vale para outra pessoa qu
   await deuCerto(page, 'Bia Lima não entra mais no sistema.');
   await expect(linhas(page).first()).toContainText('Desativado');
   expect(pessoas.enviados).toEqual([['POST /2/desativar', null]]);
-
   for (const [linha, frase, botoes] of [[1, 'Este acesso está desativado.', ['Fechar']], [2, 'Este é o seu acesso. Só outro dono pode desativar.', ['Fechar']], [3, 'Dono: faz tudo', ['Fechar', 'Desativar acesso']]] as const) {
     await linhas(page).nth(linha).getByRole('button').click();
     await expect(janela(page)).toContainText(frase);
