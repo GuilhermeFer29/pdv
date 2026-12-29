@@ -14,6 +14,7 @@ import { useLeitor } from '../../leitor';
 import { useAssentar, useRepetir } from '../../repetir';
 import { aceitaDepois, adicionar, calcularTotal, escolherProdutos, estaAVenda, juntarIguais, lerRegistrado, listarAbas, porQueNaoRecebe, trocarPrecos, verDeHoje, verEstoque, type Linha } from '../../venda';
 import { useVenda } from '../../vendaAberta';
+import { JanelaDoCupom } from '../cupom/JanelaDoCupom';
 import { JanelaDePagamento } from '../pagamento/JanelaDePagamento';
 import { BarraDaFila } from './BarraDaFila';
 import { JanelaDoItem } from './JanelaDoItem';
@@ -30,6 +31,7 @@ export function Venda() {
   const { dados, semRespostaDesde, atualizar } = useRepetir(verCatalogo, venda.totalCerto === undefined ? 60_000 : 3000); // what another device sold or changed arrives by itself
   const [{ busca, aba, vendoPedido, avisosFechados }, setTela] = useState(INICIO);
   const [janela, setJanela] = useState<number | 'pagamento' | null>(null);
+  const [cupom, setCupom] = useState<number | null>(null); // apart from `janela`: with it open, the keys and the reader of this screen do nothing
   const { linhas, identificador } = venda;
   const registrado = lerRegistrado(venda);
   const [motivo, total] = [porQueNaoRecebe(venda), calcularTotal(venda)];
@@ -42,7 +44,7 @@ export function Venda() {
   const abas = catalogo ? listarAbas(catalogo) : [];
   const escolhida = abas.some(({ id }) => id === aba) ? aba : null;
   const produtos = catalogo ? escolherProdutos(catalogo, busca, escolhida) : [];
-  const [semToque, produtosSemToque] = [useAssentar(`${janela} ${vendoPedido} ${avisosFechados}`), useAssentar(String(produtos.map(({ id }) => id)))];
+  const [semToque, produtosSemToque] = [useAssentar(`${janela} ${cupom} ${vendoPedido} ${avisosFechados}`), useAssentar(String(produtos.map(({ id }) => id)))];
   const linha = linhas.find(({ id }) => id === janela);
   // The API has just answered something about the order, sent by this screen or before it opened: the stock and the prices may be others.
   const enviava = useRef(enviando);
@@ -113,7 +115,7 @@ export function Venda() {
       </aside>
       {/* Over the end of the products, whose list has room for it: a notice that comes or goes moves nothing under a finger. On a phone it would cover the order. */}
       <div className={`min-w-0 px-lg lg:col-start-1 lg:row-start-1 lg:self-end ${dito ? 'py-sm' : ''}`}>
-        <Notice tone={dito?.tone ?? 'success'} message={dito?.message ?? null} onClose={!aviso ? undefined : () => { dizer(null); mexerNaTela({ avisosFechados: avisosFechados + 1 }); focarTitulo(); }} />
+        <Notice tone={dito?.tone ?? 'success'} message={dito?.message ?? null} action={aviso?.pedido ? { label: 'Ver cupom', onClick: () => setCupom(aviso.pedido!) } : undefined} onClose={!aviso ? undefined : () => { dizer(null); mexerNaTela({ avisosFechados: avisosFechados + 1 }); focarTitulo(); }} />
       </div>
       {!vendoPedido && (
         <div className="flex flex-wrap items-center justify-between gap-md border-t border-border bg-surface px-lg py-md lg:hidden">
@@ -124,6 +126,7 @@ export function Venda() {
       <BarraDaFila />
       <JanelaDoItem linha={linha} acabou={acabou} onChange={mudarLinha} onRemove={() => { mexer((antes) => ({ linhas: antes.linhas.filter(({ id }) => id !== janela) })); setJanela(null); }} onClose={fecharLinha} />
       <JanelaDePagamento title={registrado ? `Receber pedido ${registrado.numero}` : 'Receber o pedido'} total={total ?? 0} open={janela === 'pagamento'} caixaFechado={catalogo?.caixaFechado} receber={(partes) => receber(partes).then(recomecar)} onClose={() => { setJanela(null); void atualizar(); }} />
+      <JanelaDoCupom id={cupom} onClose={() => setCupom(null)} />
     </div>
   );
 }

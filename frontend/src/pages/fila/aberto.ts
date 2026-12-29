@@ -5,7 +5,7 @@ import { verPedido, type PedidoInteiro } from '../../api/fila';
 import { lerFalha } from '../../cadastro';
 import { dizerSituacao } from '../../pedido';
 
-export type Passo = 'ver' | 'entregar' | 'receber' | 'corrigir' | 'cancelar';
+export type Passo = 'ver' | 'cupom' | 'entregar' | 'receber' | 'corrigir' | 'cancelar';
 type Lido = { pedido: PedidoInteiro; caixa: Caixa | null };
 type Estado = { lido?: Lido; falha?: string; passo: Passo; aviso: string | null };
 const INICIO: Estado = { lido: undefined, falha: undefined, passo: 'ver', aviso: null };
@@ -13,7 +13,7 @@ const INICIO: Estado = { lido: undefined, falha: undefined, passo: 'ver', aviso:
 /** What can be done with the order as it is. In which register it was paid only the API knows: with one open the correction is offered, and the API refuses the one of a register that was closed. */
 function verOQueCabe({ pedido: { preparo, pagamento, pagamentos }, caixa }: Lido) {
   const [vivo, aberto, pago] = [preparo !== 'cancelado', preparo === 'na_fila' || preparo === 'pronto', pagamento === 'pago'];
-  return { ver: true, pronto: preparo === 'na_fila', entregar: aberto, receber: vivo && !pago, corrigir: vivo && pagamentos.length > 0 && caixa !== null, cancelar: vivo };
+  return { ver: true, cupom: vivo, pronto: preparo === 'na_fila', entregar: aberto, receber: vivo && !pago, corrigir: vivo && pagamentos.length > 0 && caixa !== null, cancelar: vivo };
 }
 
 /** The order of the window, read when it opens, the step where the person is and what changes it. A step that no longer fits gives its place to the order as it is. It lives as long as the window of this order, and what arrives after that changes nothing. */

@@ -309,6 +309,7 @@ for (const [caso, resposta, aviso] of [
     api.respostas['/api/entrar'] = { json: { ...SESSAO, perfil: 'atendente' } };
     await entrar(page);
     await expect(page.getByText(aviso)).toBeVisible();
+    await expect(botao(page, 'Ver cupom')).toHaveCount(caso === 'entrou' ? 1 : 0);
     await expect(itens(page)).toHaveCount(0);
   });
 }
@@ -338,6 +339,7 @@ test('se a sessão termina entre o pedido e o pagamento, ninguém paga em nome d
   await guardar(page, JSON.stringify(BIA));
   soltar();
   await atencao(page, 'A sua sessão terminou antes do pagamento. Pedido 48 enviado para a cozinha. Falta receber R$ 28,00.');
+  await expect(botao(page, 'Ver cupom')).toBeVisible();
   expect(loja.enviados).toEqual([]);
 });
 

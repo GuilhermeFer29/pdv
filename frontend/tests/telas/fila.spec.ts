@@ -159,19 +159,19 @@ test('o pedido aberto mostra os itens com o que muda em cada um, a taxa, o total
   await expect(janela(page).getByRole('list', { name: 'Itens' }).getByRole('listitem')).toHaveText(['1 unX-baconsem cebola · sem tomate · mais Bacon extra · bem passadoR$ 27,00', '2 unRefrigerante lataR$ 18,00']);
   for (const texto of ['Entrega · Maria Lima', 'Taxa de entregaR$ 6,00', 'TotalR$ 51,00', 'Registrado por Ana Souza em 28/12/2026 19:11']) await expect(janela(page)).toContainText(texto);
   await expect(partes('Entregar em')).toHaveText('Entregar emRua das Flores, 10, CentroApto 31Portão azul(43) 99999-0000');
-  await expect(partes('Pagamento')).toHaveText('PagamentoPixR$ 31,00DinheiroRecebido R$ 50,00, troco R$ 30,00R$ 20,00Corrigir forma de pagamento');
+  await expect(partes('Pagamento')).toHaveText('PagamentoPixR$ 31,00DinheiroRecebido R$ 50,00, troco R$ 30,00R$ 20,00Corrigir forma de pagamentoVer cupom');
   await tocar(page, 'Fechar');
   await abrirPedido(page, 48);
-  await expect(partes('Pagamento')).toHaveText('PagamentoAinda não foi pago.');
+  await expect(partes('Pagamento')).toHaveText('PagamentoAinda não foi pago.Ver cupom');
   await expect(janela(page)).not.toContainText(/Taxa de entrega|Entregar em/);
 });
 
 test('a janela só oferece o que cabe naquele pedido agora', async ({ page, loja }) => {
   test.slow(); // it opens the site nine times
-  const [CANCELAR, CORRIGIR, RECEBER] = ['Cancelar pedido 48', 'Corrigir forma de pagamento', 'Receber R$ 51,00'];
+  const [CANCELAR, CORRIGIR, CUPOM, RECEBER] = ['Cancelar pedido 48', 'Corrigir forma de pagamento', 'Ver cupom', 'Receber R$ 51,00'];
   const casos = [
-    [{}, [CANCELAR, 'Pronto', 'Entregue', RECEBER]], [{ preparo: 'pronto' }, [CANCELAR, 'Entregue', RECEBER]], [{ preparo: 'entregue' }, [CANCELAR, RECEBER]],
-    [PAGO, [CORRIGIR, CANCELAR, 'Pronto', 'Entregue']], [{ ...PAGO, preparo: 'pronto' }, [CORRIGIR, CANCELAR, 'Entregue']], [{ ...PAGO, preparo: 'entregue' }, [CORRIGIR, CANCELAR]], [CANCELADO, []], [{ ...PAGO, ...CANCELADO }, []],
+    [{}, [CUPOM, CANCELAR, 'Pronto', 'Entregue', RECEBER]], [{ preparo: 'pronto' }, [CUPOM, CANCELAR, 'Entregue', RECEBER]], [{ preparo: 'entregue' }, [CUPOM, CANCELAR, RECEBER]],
+    [PAGO, [CORRIGIR, CUPOM, CANCELAR, 'Pronto', 'Entregue']], [{ ...PAGO, preparo: 'pronto' }, [CORRIGIR, CUPOM, CANCELAR, 'Entregue']], [{ ...PAGO, preparo: 'entregue' }, [CORRIGIR, CUPOM, CANCELAR]], [CANCELADO, []], [{ ...PAGO, ...CANCELADO }, []],
   ] as const;
   for (const [como, botoes] of casos) {
     loja.pedidos = [pedido(48, 8, como)];
@@ -181,7 +181,7 @@ test('a janela só oferece o que cabe naquele pedido agora', async ({ page, loja
   }
   Object.assign(loja, { caixa: null, pedidos: [pedido(48, 8, PAGO)] }); // with the register closed nothing can be corrected
   await abrir(page, '/fila?pedido=480');
-  await expect(acoes(page)).toHaveText([CANCELAR, 'Pronto', 'Entregue']);
+  await expect(acoes(page)).toHaveText([CUPOM, CANCELAR, 'Pronto', 'Entregue']);
 });
 
 test('pronto e entregue fecham a janela e dizem o que houve, e entregar um pedido a receber pergunta antes', async ({ page, loja }) => {
@@ -202,7 +202,7 @@ test('pronto e entregue fecham a janela e dizem o que houve, e entregar um pedid
 
 const FORMAS = ['Dinheiro exato', 'Pix', 'Débito', 'Crédito'];
 for (const [como, caminho, tocado, fazem] of [
-  [{}, [], 'Receber R$ 51,00', FORMAS], [{}, [], 'Entregue', ['Entregar sem receber']], [{}, [], 'Cancelar pedido 48', ['Cancelar pedido 48']], [{}, ['Entregue'], 'Voltar ao pedido', ['Pronto']],
+  [{}, [], 'Receber R$ 51,00', FORMAS], [{}, [], 'Ver cupom', ['Imprimir']], [PAGO, [], 'Ver cupom', ['Imprimir']], [{}, [], 'Entregue', ['Entregar sem receber']], [{}, [], 'Cancelar pedido 48', ['Cancelar pedido 48']], [{}, ['Entregue'], 'Voltar ao pedido', ['Pronto']],
   [{}, ['Receber R$ 51,00'], 'Crédito', ['Pronto', 'Entregue']], [{}, ['Receber R$ 51,00', 'Dinheiro com troco', 'R$ 60,00'], 'Concluir', ['Pronto', 'Entregue']], [PAGO, [], 'Corrigir forma de pagamento', FORMAS], [PAGO, ['Cancelar pedido 48'], 'Voltar ao pedido', ['Pronto', 'Entregue']],
 ] as const) {
   test(`quem insiste no ponto de "${[...caminho, tocado].join('", "')}"${'pagamento' in como ? ' num pago' : ''} não paga, não cancela nem entrega sem querer`, async ({ page, loja }) => {
@@ -238,7 +238,7 @@ test('receber usa a janela de pagamento, também com o caixa fechado, e volta ao
   await tocar(page, 'Corrigir forma de pagamento');
   loja.caixa = null;
   await tocar(page, 'Débito', { errado: FRASES.outroCaixa });
-  await expect(acoes(page)).toHaveText(['Cancelar pedido 48', 'Pronto', 'Entregue']);
+  await expect(acoes(page)).toHaveText(['Ver cupom', 'Cancelar pedido 48', 'Pronto', 'Entregue']);
 });
 
 test('a aba do dia mostra todos os pedidos, com o motivo e quem cancelou, e dá para escolher outro dia', async ({ page, loja }) => {
