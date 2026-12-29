@@ -1,5 +1,6 @@
 import { formatarQuantidade } from '../formato';
 import { Badge } from './Badge';
+import { Bar } from './Bar';
 
 // The color of the bar in each state and, when there is something to say, the badge. The names of the states are those of `situacao` in the API.
 const STATUSES = {
@@ -25,8 +26,8 @@ export function StockMeter({ balanceThousandths, minimumThousandths, unit, statu
   const full = Math.max(minimumThousandths * FULL_IN_MINIMUMS, 1);
   return (
     <div className="flex items-center gap-md">
-      {/* The part of the bar that is full takes the text color of the element. Each browser has its own name for the parts of a <progress>. DESIGN.md gives the bar no width: it takes the 96 px that the theme has for `queue-bar`. */}
-      <progress aria-hidden="true" max={full} value={Math.max(balanceThousandths, full * LEAST_SHARE)} className={`h-sm w-queue-bar shrink-0 appearance-none overflow-hidden rounded-full bg-border [&::-moz-progress-bar]:bg-current [&::-webkit-progress-bar]:bg-border [&::-webkit-progress-value]:bg-current ${bar}`} />
+      {/* DESIGN.md gives the bar no width: it takes the 96 px that the theme has for `queue-bar`. */}
+      <Bar max={full} value={Math.max(balanceThousandths, full * LEAST_SHARE)} className={`w-queue-bar shrink-0 ${bar}`} />
       {/* Room for the ten characters of "100,000 kg", so the quantities of a list end at the same place. */}
       <span className="min-w-[10ch] text-right t-number">{formatarQuantidade(balanceThousandths, unit)}</span>
       {badge}

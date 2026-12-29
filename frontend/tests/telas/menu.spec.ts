@@ -25,7 +25,7 @@ for (const width of [1366, 1024]) {
 }
 
 test('depois de entrar, cada perfil vê no menu só as telas que usa e começa na primeira, com o foco no título', async ({ page, api }) => {
-  for (const [perfil, telas, primeira] of [['dono', ['Clientes', 'Caixa', 'Produtos', 'Loja'], 'Clientes'], ['atendente', ['Clientes', 'Caixa'], 'Clientes'], ['cozinha', [], 'Olá, Davi Reis']] as const) {
+  for (const [perfil, telas, primeira] of [['dono', ['Clientes', 'Caixa', 'Produtos', 'Loja', 'Relatórios'], 'Clientes'], ['atendente', ['Clientes', 'Caixa'], 'Clientes'], ['cozinha', [], 'Olá, Davi Reis']] as const) {
     api.respostas['/api/entrar'] = { json: { ...DONO, perfil } };
     await abrirTela(page, '/');
     await entrar(page);
@@ -36,7 +36,7 @@ test('depois de entrar, cada perfil vê no menu só as telas que usa e começa n
 });
 
 test('quem abre a tela que o seu perfil não usa lê que ela é do dono, e a API não é chamada', async ({ page, api }) => {
-  for (const [perfil, caminho, frase] of [['atendente', '/produtos', 'Esta tela é do dono'], ['atendente', '/loja', 'Esta tela é do dono'], ['cozinha', '/clientes', 'Esta tela é do dono e do atendente'], ['cozinha', '/caixa', 'Esta tela é do dono e do atendente']] as const) {
+  for (const [perfil, caminho, frase] of [['atendente', '/produtos', 'Esta tela é do dono'], ['atendente', '/loja', 'Esta tela é do dono'], ['atendente', '/relatorios', 'Esta tela é do dono'], ['cozinha', '/relatorios', 'Esta tela é do dono'], ['cozinha', '/clientes', 'Esta tela é do dono e do atendente'], ['cozinha', '/caixa', 'Esta tela é do dono e do atendente']] as const) {
     api.respostas['/api/eu'] = { json: { ...EU, perfil } };
     await abrirComSessao(page, caminho, { ...SESSAO, perfil });
     await abriu(page, frase);
@@ -69,7 +69,7 @@ test('quem sai pelo botão começa na primeira tela ao entrar de novo, e quem te
   await chamar(page, '/clientes');
   await expect(aviso(page)).toBeVisible();
   await expect(outra).toHaveURL('/entrar?voltar=/nada');
-  api.respostas['/api/clientes'] = { json: [] }; // the first screen asks for them
+  api.respostas['/api/clientes'] = { json: [] }; // the first screen asks for it below
   await entrar(page);
   for (const aba of [page, outra]) await expect(aba).toHaveURL('/nada');
   await sair(page).click();
