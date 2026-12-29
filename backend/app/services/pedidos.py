@@ -7,7 +7,7 @@ from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.deps import MAIOR_ID, Contexto, buscar_da_loja, da_loja
-from app.models import Order, OrderItem, Product, Store, TipoPedido, User
+from app.models import Order, OrderItem, Payment, Product, Store, TipoPedido, User
 from app.models.base import agora
 from app.schemas.pedidos import PedidoDados, PedidoSaida
 
@@ -36,11 +36,17 @@ def _valor(item: OrderItem) -> int:
     return item.preco_centavos * item.unidades
 
 
+async def partes_que_valem(session: AsyncSession, pedido: Order) -> list[Payment]:
+    """As partes do pagamento, na ordem em que foram enviadas. A que foi trocada numa correção fica de fora."""
+    return list((await session.exec(da_loja(Payment, pedido.loja_id).where(Payment.pedido_id == pedido.id, Payment.trocado_em.is_(None)).order_by(Payment.id))).all())
+
+
 async def _montar(session: AsyncSession, pedido: Order) -> PedidoSaida:
     itens = (await session.exec(da_loja(OrderItem, pedido.loja_id).where(OrderItem.pedido_id == pedido.id).order_by(OrderItem.id))).all()
     quem = (await session.exec(da_loja(User, pedido.loja_id).where(User.id == pedido.usuario_id))).one()
     linhas = [item.model_dump() | {"total_centavos": _valor(item)} for item in itens]
-    return PedidoSaida.model_validate(pedido.model_dump() | {"registrado_por": quem.nome, "itens": linhas})
+    partes = [parte.model_dump() | {"troco_centavos": None if parte.recebido_centavos is None else parte.recebido_centavos - parte.valor_centavos} for parte in await partes_que_valem(session, pedido)]
+    return PedidoSaida.model_validate(pedido.model_dump() | {"registrado_por": quem.nome, "itens": linhas, "pagamentos": partes})
 
 
 async def ver_pedido(session: AsyncSession, loja_id: int, pedido_id: int) -> PedidoSaida:

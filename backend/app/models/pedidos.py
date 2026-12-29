@@ -23,6 +23,7 @@ class Preparo(StrEnum):
 
 class Pagamento(StrEnum):
     A_RECEBER = "a_receber"
+    PAGO = "pago"
 
 
 class Order(SQLModel, table=True):

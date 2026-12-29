@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field
 
 from app.models import Pagamento, Preparo, TipoPedido
 from app.schemas.base import Aparado
+from app.schemas.caixa import ParteSaida
 
 
 # Sem preço: quem diz o preço é o cadastro.
@@ -52,3 +53,5 @@ class PedidoSaida(BaseModel):
     criado_em: datetime
     registrado_por: str
     itens: list[ItemDoPedidoSaida]
+    # Só as partes que valem: a que foi trocada numa correção não aparece.
+    pagamentos: list[ParteSaida]
