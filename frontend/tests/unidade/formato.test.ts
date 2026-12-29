@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatarDinheiro, formatarQuantidade, lerDinheiro, lerQuantidade } from '../../src/formato';
+import { digitarQuantidade, formatarDinheiro, formatarQuantidade, lerDinheiro, lerQuantidade } from '../../src/formato';
 
 describe('dinheiro em centavos', () => {
   it.each([
@@ -69,6 +69,11 @@ describe('quantidade em milésimos', () => {
 
   it.each(['', 'abc', '-1', '1,2345', '1,2,3', '1234567890', '1.000', '1.250', '12.345.678'])('recusa "%s"', (texto) => {
     expect(lerQuantidade(texto)).toBeNull();
+  });
+
+  it.each([[1500, '1,5'], [12000, '12'], [5, '0,005'], [1_000_000, '1000'], [999_999_999, '999999,999']])('escreve %i no campo como "%s", que se lê de volta igual', (milesimos, texto) => {
+    expect(digitarQuantidade(milesimos)).toBe(texto);
+    expect(lerQuantidade(texto)).toBe(milesimos);
   });
 
   it('trata quantidade quebrada como erro', () => {

@@ -19,6 +19,9 @@ export function formatarQuantidade(milesimos: number, unidade = 'un'): string {
   return `${milesimos < 0 ? '-' : ''}${numero} ${unidade}`;
 }
 
+/** A quantity the way a person types it in a field: 1500 thousandths are "1,5". `lerQuantidade` reads it back. */
+export const digitarQuantidade = (milesimos: number): string => String(milesimos / 1000).replace('.', ',');
+
 /** Up to 9 digits, then up to `casas` decimals after a dot. Returns the value as an integer of the smallest part. */
 function lerDecimal(limpo: string, casas: number): number | null {
   const partes = new RegExp(`^(\\d{1,9})(?:\\.(\\d{1,${casas}}))?$`).exec(limpo);

@@ -24,7 +24,7 @@ export function Dialog({ title, open, onClose, children, actions }: Props) {
     // DESIGN.md gives the window no width: it takes the width of the order panel, from the theme, and the browser keeps it inside a small screen.
     <dialog ref={ref} aria-labelledby={titleId} onClose={() => { onClose(); setClosings((before) => before + 1); }} className="m-auto w-order-panel gap-lg rounded-lg bg-surface p-xl t-body text-text shadow-[0_8px_32px] shadow-text/18 backdrop:bg-text/40 open:grid">
       <div className="flex items-start gap-lg">
-        <h2 id={titleId} className="flex-1 t-title">{title}</h2>
+        <h2 id={titleId} className="flex-1 t-title wrap-anywhere">{title}</h2>
         <Button onClick={() => ref.current?.close()}>Fechar</Button>
       </div>
       {children}
