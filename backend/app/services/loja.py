@@ -1,14 +1,17 @@
 """Regras dos dados da loja e de quem trabalha nela."""
 from fastapi import HTTPException, status
+from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.config import get_settings
 from app.deps import Contexto, buscar_da_loja, da_loja, no_dicionario, sem_sessao
 from app.models import Perfil, Store, User
 from app.schemas.loja import LojaDados, UsuarioCriar
 from app.services.auth import embaralhar, gravar_senha
 from app.services.caixa import segurar
+from app.services.demonstracao import ler_marca
 
 NAO_ACHOU = "Usuário não encontrado"
 
@@ -67,6 +70,10 @@ async def criar_usuario(session: AsyncSession, loja_id: int, dados: UsuarioCriar
 
 async def criar_loja(session: AsyncSession, dados: LojaDados, dono: UsuarioCriar) -> User:
     """A loja e o dono dela, os dois ou nenhum. Nenhuma tela chama: é de quem instala o sistema."""
+    # Uma loja criada por vez: a demonstração, que pega a mesma trava, nunca nasce ao lado de outra.
+    await session.exec(text("LOCK TABLE lojas IN SHARE ROW EXCLUSIVE MODE"))
+    if get_settings().demonstracao or await ler_marca(session) is not None:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Este banco é o da demonstração, e uma loja de verdade não se mistura com ela")
     loja = Store(**dados.model_dump())
     session.add(loja)
     await session.flush()

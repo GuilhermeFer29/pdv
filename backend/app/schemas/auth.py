@@ -15,6 +15,11 @@ class Entrar(BaseModel):
     senha: Texto = Field(max_length=128)
 
 
+# Só o perfil: com qualquer outro campo, como um e-mail, a demonstração recusa.
+class VerComo(BaseModel, extra="forbid"):
+    perfil: Perfil
+
+
 class CriarSenha(BaseModel):
     senha: SenhaNova
 

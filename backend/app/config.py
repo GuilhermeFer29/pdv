@@ -1,7 +1,8 @@
 from functools import lru_cache
 from pathlib import Path
+from typing import Annotated
 
-from pydantic import Field
+from pydantic import BeforeValidator, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -20,6 +21,8 @@ class Settings(DatabaseSettings):
     # Só na instalação: onde estão o site montado e as cópias do banco. Sem elas, a API não entrega o site nem fala de backup.
     pasta_do_site: Path | None = None
     pasta_de_backup: Path | None = None
+    # A loja de demonstração (docs/instalar.md). Só "sim", escrito assim, liga: qualquer outro valor é uma loja comum.
+    demonstracao: Annotated[bool, BeforeValidator(lambda valor: valor == "sim")] = False
 
 
 @lru_cache

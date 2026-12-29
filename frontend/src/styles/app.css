@@ -34,6 +34,8 @@
 
 @layer base {
   html, body, #raiz { height: 100%; }
+  /* The banner of the demonstration has a row of its own, and the screen has the rest of the height. */
+  #raiz:has(> .banner) { display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); }
 
   body {
     font: var(--font-weight-body) var(--text-body) / var(--leading-body) var(--font-body);
@@ -55,6 +57,9 @@
     * { transition: none !important; animation: none !important; }
   }
 }
+
+/* Over the kitchen, the banner takes its dark palette. */
+#raiz:has(.kitchen) > .banner { color: var(--color-kitchen-text); background: var(--color-kitchen-surface); }
 
 /* The receipt on the paper of 80 mm, alone and in black. The printer reaches 72 mm of it: with 48 letters in a line, each one has 1.5 mm, which is 0.6 of the size of Chivo Mono.
    The page has a name, so the other screens go on being printed on the paper of whoever prints them. A longer receipt goes on in the next page, with no gap between them on a roll. */

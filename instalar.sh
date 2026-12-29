@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Instala o PDV neste computador ou, se ele já está instalado, atualiza para a versão desta pasta. O manual é o docs/instalar.md.
 # Uso: ./instalar.sh      Com outra porta, só na primeira vez: PORTA=8090 ./instalar.sh
+# Uma loja de demonstração, também só na primeira vez e numa pasta só dela: DEMONSTRACAO=sim PORTA=8090 ./instalar.sh
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
 CONFIG=instalacao.env
@@ -18,7 +19,9 @@ copiar() {
 }
 
 criar_config() {
-  local projeto="${COMPOSE_PROJECT_NAME:-pdv-loja}" porta="${PORTA:-8080}" novo
+  local demonstracao=nao projeto=pdv-loja porta="${PORTA:-8080}" novo
+  [ "${DEMONSTRACAO-}" != sim ] || demonstracao=sim projeto=pdv-demonstracao
+  projeto="${COMPOSE_PROJECT_NAME:-$projeto}"
   [[ $porta =~ ^[0-9]{1,5}$ ]] || parar "A porta é um número, assim: PORTA=8090 ./instalar.sh"
   # Uma senha nova não abriria o banco que já existe.
   ! docker volume inspect "${projeto}_banco" > /dev/null 2>&1 || parar "Já há dados de uma instalação neste computador, mas falta o arquivo $CONFIG, que tem a senha deles. Traga o arquivo de volta para esta pasta e rode de novo. Se ele se perdeu, o docs/instalar.md diz o que fazer."
@@ -31,6 +34,8 @@ PORTA=$porta
 # 0.0.0.0 abre o sistema para os aparelhos da rede da loja. Na internet, atrás do servidor com HTTPS, troque por 127.0.0.1
 ENDERECO=0.0.0.0
 PASTA_DE_BACKUP=./backups
+# Se esta é uma loja de demonstração. Não troque: uma loja de verdade e uma demonstração nunca usam o mesmo banco.
+DEMONSTRACAO=$demonstracao
 # Quem é o dono dos arquivos de backup.
 USUARIO=$(id -u):$(id -g)
 # Não mude: o banco e as sessões dependem destes dois.
@@ -70,7 +75,7 @@ docker compose version > /dev/null 2>&1 || parar "Falta o Docker Compose, que ve
 docker info > /dev/null 2>&1 || parar "O Docker está instalado, mas não respondeu. Veja se ele está ligado e se o seu usuário pode usá-lo: o docs/instalar.md diz como."
 [ -f "$CONFIG" ] || criar_config
 # Daqui em diante vale só o que está no arquivo: o Compose daria razão ao que viesse junto do comando.
-unset COMPOSE_PROJECT_NAME PORTA ENDERECO PASTA_DE_BACKUP USUARIO SENHA_DO_BANCO SEGREDO_DAS_SESSOES NOME_DO_BANCO
+unset COMPOSE_PROJECT_NAME PORTA ENDERECO PASTA_DE_BACKUP USUARIO SENHA_DO_BANCO SEGREDO_DAS_SESSOES NOME_DO_BANCO DEMONSTRACAO
 chmod 600 "$CONFIG"
 pasta="$(valor PASTA_DE_BACKUP)" copia=""
 [[ $pasta == /* || $pasta == ./* ]] || parar "No $CONFIG, a PASTA_DE_BACKUP precisa ser o caminho inteiro da pasta, que começa com uma barra, como /mnt/disco2/backups."
@@ -100,5 +105,9 @@ fi
 rm -f -- "$VOLTA"
 # Antes das perguntas, para uma loja criada mais tarde também ter cópia. E sempre um contêiner novo: o copiar.sh é um arquivo solto, e o antigo ficaria com o antigo.
 dc up -d --no-deps --force-recreate backup
-[ "$(perguntar_ao_banco 'SELECT count(*) FROM lojas')" != 0 ] || criar_loja
+if [ "$(valor DEMONSTRACAO)" = sim ]; then
+  dc exec -T sistema python -m scripts.semear --demonstracao < /dev/null || parar "A demonstração não foi criada. O motivo está na linha acima."
+elif [ "$(perguntar_ao_banco 'SELECT count(*) FROM lojas')" = 0 ]; then
+  criar_loja
+fi
 mostrar_enderecos

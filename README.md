@@ -36,6 +36,21 @@ O dono cria uma senha nova para qualquer pessoa da loja na tela "Loja", e lá ta
 
 O comando pergunta o e-mail e a senha nova, que não aparece na tela, e diz se deu certo. Quem estava dentro com a antiga precisa entrar de novo.
 
+## Ver o sistema cheio
+
+A **loja de demonstração** é a mesma lanchonete com um mês de vendas inventadas, uma fila de agora e entrada com um toque, sem senha. Ela só existe com `DEMONSTRACAO=sim`, num banco só dela, e a volta ao início se recusa a rodar em qualquer outro. Com o Docker, veja a parte 8 do [docs/instalar.md](docs/instalar.md). Para rodar daqui, na porta 8048:
+
+```bash
+docker exec pdv-db createdb -U pdv pdv_demonstracao    # só na primeira vez
+(cd frontend && npm run build)
+(    # os parênteses: fora deles, este terminal continua com o banco de sempre
+  export DEMONSTRACAO=sim DATABASE_URL=postgresql+asyncpg://pdv:pdv-local@127.0.0.1:55433/pdv_demonstracao PASTA_DO_SITE="$PWD/frontend/dist"
+  cd backend && uv run alembic upgrade head && uv run python -m scripts.semear --demonstracao && uv run uvicorn app.main:app --port 8048
+)
+```
+
+Dias depois, com as mesmas variáveis, `uv run python -m scripts.voltar_ao_inicio`, em `backend/`, apaga o que foi mexido e traz o movimento para hoje.
+
 ## Mudar uma tabela
 
 As tabelas só mudam por migração. Rode `uv run alembic upgrade head`, em `backend/`, sempre que baixar código novo. Depois de mudar um modelo, gere a migração com `uv run alembic revision --autogenerate -m "o que mudou"`, leia o arquivo criado em `migrations/versions/` e só então aplique. O `tests/test_migracoes.py` falha enquanto modelos e migrações não baterem. Não há comando para voltar uma versão, porque apagaria dados: a correção é uma migração nova. O gerador erra ou não vê estes casos, que se corrigem à mão:
