@@ -23,10 +23,8 @@ export function lerSessao(): Sessao | null {
   }
 }
 
-export function guardarSessao(sessao: Sessao | null): void {
-  if (sessao) localStorage.setItem(CHAVE_DA_SESSAO, JSON.stringify(sessao));
-  else localStorage.removeItem(CHAVE_DA_SESSAO);
-}
+/** Leaving by the button writes "null", and a session that the API refused is erased: this is how the other tabs tell one from the other. */
+export const guardarSessao = (sessao: Sessao | null): void => localStorage.setItem(CHAVE_DA_SESSAO, JSON.stringify(sessao));
 
 /** The sentence for the person. The API writes its own; a list of refused fields is in the English of the library, and what is not JSON did not come from the API. */
 function escreverErro(dados: unknown): string {
@@ -36,19 +34,19 @@ function escreverErro(dados: unknown): string {
 }
 
 /**
- * Every call to the API goes through here: a GET, or a POST when there is a body. What goes wrong is always an ErroDaApi, with status 0 when no answer came.
+ * Every call to the API goes through here: a GET, or a POST when there is a body and no other `metodo`. What goes wrong is always an ErroDaApi, with status 0 when no answer came.
  * `semSessao` is for the call that opens the session: it takes no token, and its 401 is a wrong password, not a session that ended.
  */
-export async function api<T>(caminho: string, { corpo, semSessao = false }: { corpo?: unknown; semSessao?: boolean } = {}): Promise<T> {
+export async function api<T>(caminho: string, { corpo, metodo = corpo === undefined ? 'GET' : 'POST', semSessao = false }: { corpo?: unknown; metodo?: 'GET' | 'POST' | 'PUT'; semSessao?: boolean } = {}): Promise<T> {
   const token = semSessao ? undefined : lerSessao()?.token;
   const resposta = await fetch(`/api${caminho}`, {
-    method: corpo === undefined ? 'GET' : 'POST',
+    method: metodo,
     headers: { ...(corpo !== undefined && { 'Content-Type': 'application/json' }), ...(token && { Authorization: `Bearer ${token}` }) },
     body: JSON.stringify(corpo),
   }).catch(() => null);
   // A late refusal of an old session says nothing about the one that is stored now. A call that found none stored, because another tab left, ends here too.
   if (resposta?.status === 401 && !semSessao && lerSessao()?.token === token) {
-    guardarSessao(null);
+    localStorage.removeItem(CHAVE_DA_SESSAO);
     window.dispatchEvent(new Event(SESSAO_TERMINOU));
   }
   const dados: unknown = (await resposta?.json().catch(() => null)) ?? null;

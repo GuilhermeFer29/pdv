@@ -3,10 +3,11 @@ import { abrirTela } from './regras';
 
 export const EU = { nome: 'Ana Souza', perfil: 'atendente', loja: 'Lanchonete da Praça' };
 export const SESSAO = { ...EU, token: 'cabeca.corpo-de_teste.assinatura' };
+export const DONO = { ...SESSAO, nome: 'Davi Reis', perfil: 'dono' };
 export const [EMAIL, SENHA] = ['ana@lanchonete.com.br', 'segredo-da-ana'];
 export const TERMINOU = 'Sua sessão terminou. Entre de novo.';
 
-type Resposta = { status?: number; json?: unknown; body?: string } | null; // null is a lost connection
+export type Resposta = { status?: number; json?: unknown; body?: string } | null; // null is a lost connection
 export const recusa = (status: number, detail: unknown): Resposta => ({ status, json: { detail } });
 export const INCORRETOS = recusa(401, 'E-mail ou senha incorretos');
 export const VENCIDA = recusa(401, 'Sessão inválida ou vencida');
@@ -47,12 +48,12 @@ export async function entrar(page: Page) {
 }
 
 /** Opens an address as someone who entered before. */
-export async function abrirComSessao(page: Page, caminho = '/') {
+export async function abrirComSessao(page: Page, caminho = '/', quem = SESSAO) {
   await abrirTela(page, '/entrar');
-  await guardar(page, JSON.stringify(SESSAO));
+  await guardar(page, JSON.stringify(quem));
   await abrirTela(page, caminho);
   await expect(sair(page)).toBeVisible();
 }
 
-/** A call that a screen would make, with the client of the page itself: no screen calls anything of its own yet. */
+/** A call that a screen would make, with the client of the page itself. */
 export const chamar = (page: Page, caminho: string) => page.evaluate(`import('/src/api/cliente.ts').then(({ api }) => api('${caminho}')).catch(() => {})`);
