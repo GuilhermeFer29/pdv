@@ -17,7 +17,7 @@ arquivo="$(realpath -- "$1")"
 cd "$(dirname "${BASH_SOURCE[0]}")"
 [ -f "$CONFIG" ] || parar "O sistema ainda não está instalado nesta pasta. Rode primeiro: ./instalar.sh"
 # Vale só o que está no arquivo, como no instalar.sh.
-unset COMPOSE_PROJECT_NAME PORTA ENDERECO PASTA_DE_BACKUP USUARIO SENHA_DO_BANCO SEGREDO_DAS_SESSOES NOME_DO_BANCO
+unset COMPOSE_PROJECT_NAME PORTA ENDERECO PASTA_DE_BACKUP USUARIO SENHA_DO_BANCO SEGREDO_DAS_SESSOES NOME_DO_BANCO DEMONSTRACAO
 
 dc up -d --wait banco
 echo "Conferindo o arquivo..."

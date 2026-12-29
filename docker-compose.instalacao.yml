@@ -19,6 +19,7 @@ services:
       DATABASE_URL: postgresql+asyncpg://pdv:${SENHA_DO_BANCO:?rode o ./instalar.sh}@banco:5432/${NOME_DO_BANCO:-pdv}
       JWT_SECRET: ${SEGREDO_DAS_SESSOES:?rode o ./instalar.sh}
       PASTA_DE_BACKUP: /backups
+      DEMONSTRACAO: ${DEMONSTRACAO:-}
     ports: ["${ENDERECO:-0.0.0.0}:${PORTA:-8080}:8000"]
     volumes: ["${PASTA_DE_BACKUP:-./backups}:/backups:ro,z"]
     read_only: true

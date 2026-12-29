@@ -146,14 +146,34 @@ docker compose -p pdv-loja exec sistema python -m scripts.criar_loja
 
 O backup é de todas juntas: restaurar volta todas ao mesmo dia.
 
-## 8. No Windows
+## 8. Uma loja de demonstração
+
+Para mostrar o sistema a alguém, neste computador. É a "Lanchonete Modelo", inventada, com um mês de vendas e uma fila de agora. Não há senha: quem abre escolhe se quer ver como dono, como atendente ou como cozinha.
+
+**Ela nunca divide o banco com uma loja de verdade.** Ponha o sistema em **outra pasta**, só dela, e rode ali, com uma porta que esteja livre:
+
+```bash
+DEMONSTRACAO=sim PORTA=8090 ./instalar.sh
+```
+
+O projeto dela no Docker se chama `pdv-demonstracao`: use esse nome onde este manual diz `pdv-loja`.
+
+As vendas são as dos trinta dias antes da instalação. Antes de cada apresentação, rode o comando que apaga o que foi mexido e recria tudo, com o "hoje" de hoje. Quem estava com a tela aberta entra de novo, com um toque:
+
+```bash
+docker compose -p pdv-demonstracao exec sistema python -m scripts.voltar_ao_inicio
+```
+
+Nela ninguém troca senhas, mexe nas pessoas nem muda o nome da loja. E escrever `DEMONSTRACAO=sim` numa loja que já existe não a transforma nem apaga nada: os comandos se recusam.
+
+## 9. No Windows
 
 Não há instalador para Windows, e este caminho **ainda não foi testado**. O sistema roda em Linux, e os comandos daqui não funcionam no terminal do Windows. O que deve servir é o Docker Desktop com o Ubuntu da loja da Microsoft (WSL): baixe a pasta **de dentro do Ubuntu** e rode tudo nele. Duas diferenças:
 
 - O endereço para o tablet, que o `instalar.sh` mostra, sai errado. Use o número que o Windows mostra em Configurações, Rede e Internet, Propriedades, "Endereço IPv4".
 - O Docker Desktop precisa estar marcado para abrir junto com o Windows, e só abre depois que alguém entra na conta.
 
-## 9. Se algo der errado
+## 10. Se algo der errado
 
 | O que aparece | O que fazer |
 |---|---|

@@ -26,6 +26,19 @@ O site abre em http://localhost:5173 e a API responde em http://127.0.0.1:8000/a
 
 A senha não aparece na tela nem fica em arquivo. No fim, o comando diz os três e-mails de entrada: dono, atendente e cozinha. Rodar de novo não muda nada, e ele se recusa se o banco já tiver outra loja: não é para banco de verdade.
 
+## Ver o sistema cheio
+
+A **loja de demonstração** é a mesma lanchonete com um mês de vendas inventadas, uma fila de agora e entrada com um toque, sem senha. Ela só existe com `DEMONSTRACAO=sim`, num banco só dela, e a volta ao início se recusa a rodar em qualquer outro. Com o Docker, veja a parte 8 do [docs/instalar.md](docs/instalar.md). Para rodar daqui, na porta 8048:
+
+```bash
+docker compose exec postgres createdb -U pdv pdv_demonstracao    # só na primeira vez
+(cd frontend && npm run build)
+export DEMONSTRACAO=sim DATABASE_URL=postgresql+asyncpg://pdv:pdv-local@127.0.0.1:55433/pdv_demonstracao PASTA_DO_SITE="$PWD/frontend/dist"
+(cd backend && uv run alembic upgrade head && uv run python -m scripts.semear --demonstracao && uv run uvicorn app.main:app --port 8048)
+```
+
+Dias depois, com as mesmas variáveis, `uv run python -m scripts.voltar_ao_inicio`, em `backend/`, apaga o que foi mexido e traz o movimento para hoje.
+
 ## Mudar uma tabela
 
 As tabelas só mudam por migração. Rode `uv run alembic upgrade head`, em `backend/`, sempre que baixar código novo. Depois de mudar um modelo, gere a migração com `uv run alembic revision --autogenerate -m "o que mudou"`, leia o arquivo criado em `migrations/versions/` e só então aplique. O `tests/test_migracoes.py` falha enquanto modelos e migrações não baterem. Não há comando para voltar uma versão, porque apagaria dados: a correção é uma migração nova. O gerador erra ou não vê estes casos, que se corrigem à mão:
