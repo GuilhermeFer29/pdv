@@ -6,6 +6,7 @@ from app.database import get_session
 from app.deps import Contexto, exigir_dono, get_contexto
 from app.models import Store, User
 from app.models.base import agora
+from app.routers.demonstracao import TRAVA
 from app.schemas.loja import BackupSaida, LojaDados, LojaSaida, UsuarioCriar, UsuarioSaida
 from app.services import backup
 from app.services import loja as regras
@@ -18,7 +19,7 @@ async def ver_loja(contexto: Contexto = Depends(get_contexto), session: AsyncSes
     return await regras.ver_loja(session, contexto.loja_id)
 
 
-@router.put("/loja", response_model=LojaSaida)
+@router.put("/loja", response_model=LojaSaida, dependencies=TRAVA)
 async def alterar_loja(dados: LojaDados, contexto: Contexto = Depends(exigir_dono), session: AsyncSession = Depends(get_session)) -> Store:
     return await regras.alterar_loja(session, contexto.loja_id, dados)
 
@@ -34,11 +35,11 @@ async def listar_usuarios(contexto: Contexto = Depends(exigir_dono), session: As
     return await regras.listar_usuarios(session, contexto.loja_id)
 
 
-@router.post("/usuarios", response_model=UsuarioSaida, status_code=status.HTTP_201_CREATED)
+@router.post("/usuarios", response_model=UsuarioSaida, status_code=status.HTTP_201_CREATED, dependencies=TRAVA)
 async def criar_usuario(dados: UsuarioCriar, contexto: Contexto = Depends(exigir_dono), session: AsyncSession = Depends(get_session)) -> User:
     return await regras.criar_usuario(session, contexto.loja_id, dados)
 
 
-@router.post("/usuarios/{usuario_id}/desativar", response_model=UsuarioSaida)
+@router.post("/usuarios/{usuario_id}/desativar", response_model=UsuarioSaida, dependencies=TRAVA)
 async def desativar_usuario(usuario_id: int, contexto: Contexto = Depends(exigir_dono), session: AsyncSession = Depends(get_session)) -> User:
     return await regras.desativar_usuario(session, contexto, usuario_id)
