@@ -16,7 +16,7 @@ const ESCOLHAS = (Object.keys(PERFIS) as Perfil[]).map((value) => ({ value, labe
 // The limits of the API.
 const [MAIS_MINUTOS, MENOR_NOME, MENOR_SENHA] = [240, 2, 8];
 // The API has the last word about an e-mail: this one catches what was left half typed.
-const EMAIL = /^[\w.%+-]+@[\w-]+(\.[\w-]+)+$/;
+const EMAIL = /^[\w%+-]+(\.[\w%+-]+)*@[\w-]+(\.[\w-]+)+$/;
 
 /** The minutes are the words of the person until they are saved. The API has only one store, so any number does for `id`: it exists. */
 export type FichaDaLoja = { id: number; nome: string; minutos: string };

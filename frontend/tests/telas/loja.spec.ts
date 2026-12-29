@@ -127,7 +127,7 @@ test('o que falta ou está errado aparece embaixo do campo, também o e-mail rep
   await expect(janela(page).getByRole('radiogroup', { name: 'Perfil' })).toHaveAccessibleDescription('Escolha o perfil.');
   await conferirErros(page, [
     [campo(page, 'Nome'), 'Digite o nome, com pelo menos 2 letras.', ['', ' R '], RUI.nome],
-    [campo(page, 'E-mail'), 'Digite o e-mail inteiro, como ana@lanchonete.com.br.', ['', 'rui', 'rui@lanchonete', 'rui @lanchonete.com', 'rui@lanchonete..com'], RUI.email],
+    [campo(page, 'E-mail'), 'Digite o e-mail inteiro, como ana@lanchonete.com.br.', ['', 'rui', 'rui@lanchonete', 'rui @lanchonete.com', 'rui@lanchonete..com', 'rui..alves@lanchonete.com'], RUI.email],
   ]);
   await perfil(page, 'Atendente').click();
   await conferirErros(page, [[campo(page, 'Senha inicial'), 'A senha precisa de pelo menos 8 letras ou números.', ['', '1234567'], RUI.senha]]);
