@@ -11,6 +11,7 @@ import { formatarDinheiro, formatarQuantidade } from '../../formato';
 import { CamposDaCategoria, conferirCategoria, type FichaDeCategoria } from './CamposDaCategoria';
 import { abrirFicha, CamposDoProduto, conferirProduto, FICHA_NOVA, type FichaDeProduto } from './CamposDoProduto';
 import { acharCampo } from './Composicao';
+import { compararProduto } from './mudancas';
 
 const SEM_DADOS: Awaited<ReturnType<typeof listarCatalogo>> = { categorias: [], produtos: [], saldos: new Map() };
 
@@ -18,6 +19,8 @@ const SEM_DADOS: Awaited<ReturnType<typeof listarCatalogo>> = { categorias: [], 
 const porQueNaoVende = ({ ativo, vendavel }: Produto) => (!ativo ? 'Fora da venda' : !vendavel ? 'Ingrediente' : null);
 /** A product made of others, or turned off, has no line in the stock of the API. */
 const escreverSaldo = (saldo: Saldo | undefined, unidade: string) => (!saldo ? '—' : saldo.situacao === 'sem_contagem' ? 'Sem contagem' : formatarQuantidade(saldo.saldo, unidade));
+
+const abrirProduto = (original: Produto): FichaDeProduto => ({ ...abrirFicha(original), original });
 
 /** What the store sells, by category, and the windows that register it. */
 export function Produtos() {
@@ -27,13 +30,14 @@ export function Produtos() {
   const vazia = categorias.length === 0;
 
   const produto = useFicha<FichaDeProduto, ReturnType<typeof conferirProduto>['dados']>(tela, {
-    conferir: (ficha) => conferirProduto(ficha, categorias, produtos.find(({ id }) => id === ficha.id)),
-    acharCampo: (frase, ficha) => acharCampo(frase, ficha, produtos.find(({ id }) => id === ficha.id)),
+    conferir: (ficha) => conferirProduto(ficha, categorias, ficha.original), rascunho: 'produto',
+    acharCampo: (frase, ficha) => acharCampo(frase, ficha, ficha.original),
+    reler: async (antes) => abrirProduto((await listarProdutos()).find(({ id }) => id === antes.id) ?? antes.original!), comparados: compararProduto(categorias, produtos),
     salvar: salvarProduto, lista: produtos, listar: listarProdutos,
     contar: (nome, novo) => `${nome} ${novo ? 'cadastrado' : 'alterado'}.`,
   });
   const categoria = useFicha<FichaDeCategoria, ReturnType<typeof conferirCategoria>['dados']>(tela, {
-    conferir: conferirCategoria, salvar: salvarCategoria, lista: categorias, listar: listarCategorias,
+    conferir: conferirCategoria, rascunho: 'categoria', salvar: salvarCategoria, lista: categorias, listar: listarCategorias,
     contar: (nome, nova) => `Categoria ${nome} ${nova ? 'criada' : 'alterada'}.`,
   });
   const novaCategoria = () => categoria.abrir({ id: null, nome: '', controla_estoque: null, ordem: Math.max(0, ...categorias.map(({ ordem }) => ordem)) + 1 });
@@ -51,7 +55,7 @@ export function Produtos() {
               <Badge tone="neutral">{secao.controla_estoque ? 'Controla estoque' : 'Não controla estoque'}</Badge>
               {'ordem' in secao && <div className="ml-auto"><Button aria-label={`Editar categoria ${secao.nome}`} onClick={() => categoria.abrir(secao)}>Editar categoria</Button></div>}
             </div>
-            <Table label={secao.nome} empty="Nenhum produto nesta categoria. Toque em Novo produto para cadastrar o primeiro." rows={secao.itens} rowKey={({ id }) => id} onOpen={(cada) => produto.abrir(abrirFicha(cada))}
+            <Table label={secao.nome} empty="Nenhum produto nesta categoria. Toque em Novo produto para cadastrar o primeiro." rows={secao.itens} rowKey={({ id }) => id} onOpen={(cada) => produto.abrir(abrirProduto(cada))}
               columns={[
                 { header: 'Produto', cell: (cada) => <span className="inline-flex flex-wrap items-center gap-sm">{cada.nome}{porQueNaoVende(cada) && <Badge tone="neutral">{porQueNaoVende(cada)}</Badge>}</span> },
                 { header: 'Preço', cell: ({ preco_centavos }) => formatarDinheiro(preco_centavos), numeric: true },

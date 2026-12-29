@@ -7,7 +7,7 @@ const POR_ORDEM = ['Pedido 45Sem nomeBalcão11 minPronto', 'Pedido 42Maria LimaE
 const linha = (page: Page, numero: number) => botao(page, new RegExp(`^Pedido ${numero} `));
 const abriu = (page: Page, numero: number) => expect(janela(page).getByRole('heading', { level: 2 })).toHaveText(`Pedido ${numero}`);
 const abrirPedido = async (page: Page, numero: number) => {
-  await linha(page, numero).tap();
+  await (await firmar(page, linha(page, numero))).tap();
   await abriu(page, numero);
   await expect(janela(page).getByText('Total')).toBeVisible();
 };

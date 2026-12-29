@@ -4,6 +4,7 @@ import { ErroDaApi } from '../../api/cliente';
 import { AmountDisplay } from '../../components/AmountDisplay';
 import { AmountEntry, type Question } from '../../components/AmountEntry';
 import { Button } from '../../components/Button';
+import { Filled } from '../../components/LeaveGuard';
 import { MoneyDialog } from '../../components/MoneyDialog';
 import { Notice } from '../../components/Notice';
 import { useEnvio } from '../../envio';
@@ -23,6 +24,7 @@ function Troco({ total, question, conferir, recusar, voltar }: DaFase) {
   const concluir = () => (falta > 0 ? recusar(`Falta ${formatarDinheiro(falta)}. Digite quanto o cliente entregou.`) : conferir([{ forma: 'dinheiro', valor_centavos: total, recebido_centavos: recebido }]));
   return (
     <AmountEntry label="Recebido" cents={digitado} shown={recebido} onChange={(centavos) => mudar({ digitado: centavos, nota: 0 })} onEnter={concluir} question={question} action={<Button variant="receive" onClick={concluir}>Concluir</Button>}>
+      <Filled when={recebido > 0} />
       <div role="status"><AmountDisplay label={falta > 0 ? 'Falta' : 'Troco'} cents={Math.abs(falta)} /></div>
       <div className="grid grid-cols-3 gap-sm">{sugerirNotas(total).map((valor) => <Button key={valor} onClick={() => mudar({ digitado: 0, nota: valor })}>{formatarDinheiro(valor)}</Button>)}</div>
       <Button onClick={voltar}>Voltar</Button>
@@ -45,6 +47,7 @@ function Divisao({ total, question, conferir, recusar, voltar }: DaFase) {
   return (
     <AmountEntry label="Valor desta parte" cents={digitado} shown={valor} onChange={setDigitado} onEnter={() => (falta ? recusar('Escolha a forma desta parte.') : digitado ? setDigitado(0) : conferir(partes))}
       question={question} action={!falta && <Button variant="receive" onClick={() => conferir(partes)}>Concluir</Button>}>
+      <Filled when={partes.length > 0 || digitado > 0} />
       <p role="status" className={`t-section ${falta ? 'text-danger' : ''}`}>{falta ? `Falta ${formatarDinheiro(falta)}` : 'Não falta nada.'}</p>
       <ul aria-label="Partes" className="grid gap-sm empty:hidden">
         {partes.map(({ forma, valor_centavos, recebido_centavos }, i) => (
@@ -68,7 +71,7 @@ const INICIO: Estado = { fase: null, aConferir: null, abriu: null };
 /**
  * How an order is paid, wherever it comes from. The window knows the `total` and hands over the parts: `receber` does the rest, which may be to register the order and then pay it, and closes the window (`open`) when it ends.
  * What it throws decides what comes next. With a status from 400 to 499 nothing was received: its sentence is shown and the person chooses again. With any other, nobody knows: the window only offers to call `receber` again with the same parts, so each step of it has to be one that the API recognizes when repeated.
- * Without an open register, which whoever uses it may already know (`caixaFechado`) or the API may say, the same window opens it and comes back. After `onClose` what is behind the window may be old, so it is fetched again.
+ * Without an open register, which whoever uses it may already know (`caixaFechado`) or the API may say, the same window opens it and comes back. It stays there until the person answers, even if another device opens the register meanwhile: the finger that is on its way to the keypad would choose a form of payment. After `onClose` what is behind the window may be old, so it is fetched again.
  */
 export function JanelaDePagamento({ title, total, open, caixaFechado = false, receber, onClose }: Props) {
   const envio = useEnvio();
@@ -76,7 +79,8 @@ export function JanelaDePagamento({ title, total, open, caixaFechado = false, re
   const mudar = (parte: Partial<Estado>) => setEstado((antes) => ({ ...antes, ...parte }));
   const recomecar = () => { setEstado(INICIO); envio.limpar(); };
   const primeira = total ? 'formas' : 'dividir';
-  const atual = fase ?? (caixaFechado ? 'abrir' : primeira);
+  if (open && caixaFechado && fase === null) mudar({ fase: 'abrir' });
+  const atual = fase ?? primeira;
   const concluir = (partes: Parte[]) => envio.enviar(() => receber(partes).then(recomecar, async (falha) => {
     // The same number says that the register is closed and that the order was already paid. Who knows is the register.
     const fechado = falha instanceof ErroDaApi && falha.status === 409 && (await verCaixa().catch(() => undefined)) === null;

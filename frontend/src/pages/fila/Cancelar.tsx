@@ -3,6 +3,7 @@ import { cancelarPedido, type PedidoInteiro } from '../../api/fila';
 import { lerFalha } from '../../cadastro';
 import { Button } from '../../components/Button';
 import { ChoiceField } from '../../components/ChoiceField';
+import { Filled } from '../../components/LeaveGuard';
 import { TextField } from '../../components/TextField';
 import { formatarDinheiro } from '../../formato';
 import { dizerDevolucao } from '../../pedido';
@@ -34,6 +35,7 @@ export function Cancelar({ pedido, dono, cancelar, voltar }: Props) {
   };
   return (
     <div ref={lugar} className="grid gap-lg">
+      <Filled when={Boolean(motivo || feito || senha || email)} />
       <p>O pedido {pedido.numero}, de {formatarDinheiro(pedido.total_centavos)}, será cancelado. Não dá para voltar atrás.</p>
       <TextField label="Motivo do cancelamento" autoComplete="off" maxLength={200} value={motivo} onChange={(evento) => mudar({ motivo: evento.target.value })} error={erros ? erros.motivo : undefined} />
       <ChoiceField label="O lanche já foi feito?" options={FEITO} value={feito} onChange={(novo) => mudar({ feito: novo })} error={erros ? erros.feito : undefined} />

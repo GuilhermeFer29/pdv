@@ -40,7 +40,7 @@ const conferirImpressao = async (page: Page, certas: string[]) => {
 
 naFila.describe('na fila', () => {
   const doPedido = (page: Page, numero: number) => botao(page, new RegExp(`^Pedido ${numero} `));
-  const verCupom = async (page: Page, numero: number) => { await doPedido(page, numero).tap(); await tocar(page, 'Ver cupom'); };
+  const verCupom = async (page: Page, numero: number) => { await (await firmar(page, doPedido(page, numero))).tap(); await tocar(page, 'Ver cupom'); };
   naFila.beforeEach(({ page, loja: _ }) => simularImpressora(page));
 
   naFila('as duas vias aparecem como saem no papel, linha por linha, e ver e imprimir não chamam a API de novo', async ({ page, loja }) => {
@@ -91,7 +91,7 @@ naFila.describe('na fila', () => {
 
   naFila('se o pedido não chega, a janela diz e deixa tentar de novo, e a resposta atrasada de um não aparece no cupom de outro', async ({ page, loja }) => {
     await abrirFila(page);
-    await doPedido(page, 42).tap();
+    await (await firmar(page, doPedido(page, 42))).tap();
     await expect(janela(page).getByText('Total')).toBeVisible();
     loja.desvios['GET pedidos/420'] = null;
     await tocar(page, 'Ver cupom', { errado: SEM_CONEXAO });

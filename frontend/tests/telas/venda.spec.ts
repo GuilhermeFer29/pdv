@@ -30,6 +30,7 @@ for (const [width, colunas, largura] of [[1366, 4, 380], [1024, 3, 320]] as cons
     await abrirItem(page, 0).then(() => conferirTela(page, janela(page), ['Voltar ao pedido']));
     balcao.produtos = Array.from({ length: 40 }, (_, i) => produto(100 + i, `Refrigerante de guaraná ${i} de 2 litros`, 2, 9990, { disponivel: 9, situacao: 'acabando' }));
     await page.reload();
+    await tocar(page, 'Descartar'); // the order that the reload left in the middle
     await opcao(page, 'Bebidas').check();
     for (let i = 0; i < 30; i += 1) await blocos(page).nth(i).tap();
     await expect(itens(page).nth(29)).toBeInViewport({ ratio: 0.9 }); // the line that has just come in
@@ -69,11 +70,11 @@ test('um lanche comum sai em três toques, o pedido só é registrado no último
   expect(balcao.enviados[1]!.identificador).not.toBe(balcao.enviados[0]!.identificador);
 });
 
-test('uma venda só com o teclado: F2 busca sem acento em todas as categorias, F4 vai para o nome, F9 recebe e Esc fecha', async ({ page, balcao }) => {
+test('uma venda só com o teclado: F2 busca sem acento em todas as categorias, F4 vai para o cliente, F9 recebe e Esc fecha', async ({ page, balcao }) => {
   await opcao(page, 'Bebidas').check();
   await teclar(page, 'F9', 'F2', 'nada com isso'); // this F9 has nothing to receive
   await expect(page.getByText('Nenhum produto com esse nome. Confira o que foi digitado.')).toBeVisible();
-  await teclar(page, 'F2', 'ACAI', 'Tab', 'Tab', 'Enter', 'F4', 'Rosa', 'Tab', 'Varanda 2', 'Tab', 'Enter', 'F9'); // one window at a time
+  await teclar(page, 'F2', 'ACAI', 'Tab', 'Tab', 'Enter', 'F4', 'Tab', 'Rosa', 'Tab', 'Varanda 2', 'Tab', 'Enter', 'F9'); // one window at a time
   await expect(janela(page).getByRole('heading')).toHaveText('Açaí na tigela');
   await botao(janela(page), 'Uma unidade a mais').press('Enter');
   await teclar(page, 'Escape');
@@ -198,7 +199,7 @@ test('outro toque no produto soma, e o segundo toque no mesmo ponto nunca faz ou
 });
 
 test('no balcão o nome e a mesa são opcionais, na retirada o nome é preciso, e "Receber depois" manda para a cozinha quem tem como ser chamado', async ({ page, balcao, loja }) => {
-  await expect(page.getByRole('radiogroup', { name: 'Tipo de pedido' }).locator('label')).toHaveText(['Balcão', 'Retirada']);
+  await expect(page.getByRole('radiogroup', { name: 'Tipo de pedido' }).locator('label')).toHaveText(['Balcão', 'Retirada', 'Entrega']);
   await montar(page);
   await conferirBotoes(page, [RECEBER, true]);
   await mesa(page).fill('4');

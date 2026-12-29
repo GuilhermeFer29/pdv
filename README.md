@@ -57,3 +57,9 @@ As tabelas só mudam por migração. Rode `uv run alembic upgrade head`, em `bac
 ```
 
 Precisam do banco no ar. Os da API usam um banco só deles, `pdv_teste`. Os de tela usam o Chromium de `/usr/bin/chromium-browser`.
+
+```bash
+(cd frontend && npm run test:completo)
+```
+
+Este é um dia inteiro da loja contra a API de verdade, do cadastro ao relatório: uma vez só com o dedo e outra só com o teclado. Fica fora dos comandos de cima porque monta o site e sobe a API, numa porta livre e num banco só dele, `pdv_teste_completo`. Outro banco vai em `PDV_TEST_DB`, sempre com o nome começando em `pdv_teste`. Nada é apagado: cada rodada cria as suas lojas.
