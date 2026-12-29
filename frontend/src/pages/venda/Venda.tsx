@@ -14,8 +14,8 @@ import { useLeitor } from '../../leitor';
 import { useAssentar, useRepetir } from '../../repetir';
 import { aceitaDepois, adicionar, calcularTotal, escolherProdutos, estaAVenda, juntarIguais, lerRegistrado, listarAbas, porQueNaoRecebe, trocarPrecos, verDeHoje, verEstoque, type Linha } from '../../venda';
 import { useVenda } from '../../vendaAberta';
-import { JanelaDoCupom } from '../cupom/JanelaDoCupom';
 import { JanelaDePagamento } from '../pagamento/JanelaDePagamento';
+import { JanelaDoCupom } from '../cupom/JanelaDoCupom';
 import { BarraDaFila } from './BarraDaFila';
 import { JanelaDoItem } from './JanelaDoItem';
 import { PainelDoPedido } from './PainelDoPedido';
@@ -31,7 +31,6 @@ export function Venda() {
   const { dados, semRespostaDesde, atualizar } = useRepetir(verCatalogo, venda.totalCerto === undefined ? 60_000 : 3000); // what another device sold or changed arrives by itself
   const [{ busca, aba, vendoPedido, avisosFechados }, setTela] = useState(INICIO);
   const [janela, setJanela] = useState<number | 'pagamento' | null>(null);
-  const [cupom, setCupom] = useState<number | null>(null); // apart from `janela`: with it open, the keys and the reader of this screen do nothing
   const { linhas, identificador } = venda;
   const registrado = lerRegistrado(venda);
   const [motivo, total] = [porQueNaoRecebe(venda), calcularTotal(venda)];
@@ -44,6 +43,7 @@ export function Venda() {
   const abas = catalogo ? listarAbas(catalogo) : [];
   const escolhida = abas.some(({ id }) => id === aba) ? aba : null;
   const produtos = catalogo ? escolherProdutos(catalogo, busca, escolhida) : [];
+  const [cupom, setCupom] = useState<number | null>(null); // apart from `janela`: with it open, the keys and the reader of this screen do nothing
   const [semToque, produtosSemToque] = [useAssentar(`${janela} ${cupom} ${vendoPedido} ${avisosFechados}`), useAssentar(String(produtos.map(({ id }) => id)))];
   const linha = linhas.find(({ id }) => id === janela);
   // The API has just answered something about the order, sent by this screen or before it opened: the stock and the prices may be others.
