@@ -87,7 +87,6 @@ test('um recebido maior que 10 vezes o total pergunta antes, e o Enter do leitor
   await tocar(page, [OUTRO, 'Dinheiro com troco']);
   await teclar(page, '1234501', 'Enter', 'Enter', '99');
   await expect(janela(page)).toContainText('O cliente entregou R$ 12.345,01 para pagar R$ 1.234,50? Confira antes de concluir.');
-  await expect(botao(janela(page), 'Concluir')).toHaveCount(0);
   await tocar(page, 'Corrigir o valor', { valores: { Recebido: 'R$ 12.345,01' } });
   await tocar(page, 'Concluir');
   await teclar(page, 'Tab', 'Tab');

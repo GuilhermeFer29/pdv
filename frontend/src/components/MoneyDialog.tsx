@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import { focarTitulo } from '../cadastro';
 import type { Envio } from '../envio';
 import { Dialog } from './Dialog';
@@ -8,13 +8,13 @@ type Props = { title: string; open: boolean; step?: string; sent: Envio; onClose
 
 /**
  * A window that sends money. While it sends, nothing in it answers and it does not close. When the answer is lost it only offers to send the same thing again. What the API refused stays above the content, which is as it was. The line that says it is sending is always there, so the window does not jump.
- * After each touch in a button, each new `step` and each send, the focus goes to the keypad, where the digits type and Enter finishes, or to the content itself. So a barcode reader, which presses Enter wherever the focus is, never presses a button by accident. An Enter held down counts once.
+ * After each touch in a button, each new `step` and each send, the focus goes to the keypad, where the digits type and Enter finishes, or to the content itself. So a barcode reader, which presses Enter wherever the focus is, never presses a button by accident, and no digit is lost: the focus is there as soon as the step is on the screen. An Enter held down counts once.
  * Whoever closes it gives the focus back to what opened it or, if that is gone, to the title of the screen. The content only exists while the window is open.
  */
 export function MoneyDialog({ title, open, step, sent: { enviando, recusa, duvida, repetir }, onClose, children }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const focus = (what: string) => (ref.current?.querySelector<HTMLElement>(`${what}:not([inert] *)`) ?? ref.current)?.focus();
-  useEffect(() => {
+  useLayoutEffect(() => {
     const [content, focused] = [ref.current, document.activeElement];
     if (open) focus(content?.querySelector('[aria-invalid="true"]') ? '[aria-invalid="true"]' : '[role="group"]');
     else if (focused === document.body || content?.contains(focused)) focarTitulo();

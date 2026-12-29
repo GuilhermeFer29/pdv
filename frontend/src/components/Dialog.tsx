@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Button } from './Button';
 
 type Props = { title: string; wide?: boolean; open: boolean; onClose: () => void; children: ReactNode; actions?: ReactNode };
@@ -14,7 +14,7 @@ export function Dialog({ title, wide = false, open, onClose, children, actions }
   const titleId = useId();
   // Esc closes the window before anyone is asked, so each closing makes the effect compare it with `open` again.
   const [closings, setClosings] = useState(0);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const dialog = ref.current;
     if (!dialog || dialog.open === open) return;
     if (open) dialog.showModal();
