@@ -1,6 +1,7 @@
 import { useEffect, useEffectEvent, useState } from 'react';
 import { pagarPedido, verCaixa, type Parte } from '../../api/caixa';
 import { ErroDaApi } from '../../api/cliente';
+import type { Cliente, PedidoDoCliente } from '../../api/clientes';
 import { listarMaisVendidos, registrarPedido } from '../../api/pedidos';
 import { listarCatalogo, type Produto } from '../../api/produtos';
 import { focarTitulo, lerFalha } from '../../cadastro';
@@ -15,15 +16,19 @@ import { formatarDinheiro } from '../../formato';
 import { useLeitor } from '../../leitor';
 import { contarVenda } from '../../pagamento';
 import { useAssentar, useRepetir } from '../../repetir';
-import { adicionar, escolherProdutos, estaAVenda, juntarIguais, lerRegistrado, listarAbas, montarPedido, porQueNaoRecebe, somar, verEstoque, type Linha, type Venda as VendaAberta } from '../../venda';
+import { adicionar, escolherProdutos, estaAVenda, juntarIguais, lerRegistrado, listarAbas, montarPedido, porQueNaoRecebe, refazer, somarTudo, verEstoque, type Linha, type Venda as VendaAberta } from '../../venda';
 import { useVenda } from '../../vendaAberta';
+import { bastaParaSugerir, useBuscaDeClientes } from '../clientes/buscaDeClientes';
+import { ENDERECO_NOVO } from '../clientes/CamposDoCliente';
+import { comecarFicha, JanelaDoCliente, useFichaDeCliente } from '../clientes/JanelaDoCliente';
 import { JanelaDePagamento } from '../pagamento/JanelaDePagamento';
 import { BarraDaFila } from './BarraDaFila';
+import { JanelaDoEndereco } from './JanelaDoEndereco';
 import { JanelaDoItem } from './JanelaDoItem';
 import { PainelDoPedido } from './PainelDoPedido';
 
-const TIPOS = [{ value: 'balcao', label: 'Balcão' }, { value: 'retirada', label: 'Retirada' }] as const;
-const CAMPOS: Record<string, string> = { F2: 'busca', F4: 'nome' };
+const TIPOS = [{ value: 'balcao', label: 'Balcão' }, { value: 'retirada', label: 'Retirada' }, { value: 'entrega', label: 'Entrega' }] as const;
+const CAMPOS: Record<string, string> = { F2: 'busca', F4: 'cliente' };
 const NENHUMA = -1; // no tab is chosen while the search looks in all of them
 const RECUSAS = [404, 409, 422]; // the API looked at the order and did not register it. After any other answer nobody knows
 const verCatalogo = () => Promise.all([listarCatalogo(), listarMaisVendidos(), verCaixa()]).then(([catalogo, maisVendidos, caixa]) => ({ ...catalogo, maisVendidos, caixaFechado: caixa === null }));
@@ -31,14 +36,15 @@ const verCatalogo = () => Promise.all([listarCatalogo(), listarMaisVendidos(), v
 const verDeHoje = (produto: Produto, produtos: readonly Produto[] = []) => produtos.find(({ id }) => id === produto.id) ?? produto;
 const explicar = (frase: string) => (causa: unknown) => { const { message, status } = lerFalha(causa); throw new ErroDaApi(`${frase} ${message}`, status); };
 const INICIO = { busca: '', aba: null as number | null, vendoPedido: false, avisosFechados: 0, aviso: null as { tone: 'success' | 'warning'; message: string } | null };
-/** The sale: products, the order and the queue in one screen, for one person with a line in front. One window at a time: a line of the order, by its number, or the payment. `vendoPedido` only matters on a phone, where the products and the order are two screens. */
+/** The sale: products, the order and the queue in one screen, for one person with a line in front. One window at a time: a line of the order, by its number, the address, the record of a new client or the payment. `vendoPedido` only matters on a phone, where the products and the order are two screens. */
 export function Venda() {
   const { venda, mudar, marcar, recomecar } = useVenda();
   const { dados, semRespostaDesde, atualizar } = useRepetir(verCatalogo, 60_000); // what another device sold or changed arrives by itself
   const [{ busca, aba, vendoPedido, avisosFechados, aviso }, setTela] = useState(INICIO);
-  const [janela, setJanela] = useState<number | 'pagamento' | null>(null);
+  const [janela, setJanela] = useState<number | 'endereco' | 'pagamento' | null>(null);
+  const clientes = useBuscaDeClientes(bastaParaSugerir);
   const depois = useEnvio();
-  const { linhas, identificador } = venda;
+  const { linhas, identificador, cliente } = venda;
   const registrado = lerRegistrado(venda);
   const motivo = porQueNaoRecebe(venda);
   const parado = registrado ? `O pedido ${registrado.numero} já foi para a cozinha, e o pagamento não foi confirmado. Receba agora, ou toque em Receber depois para começar outro.`
@@ -55,12 +61,24 @@ export function Venda() {
   const acabou = linha !== undefined && estoque?.(verDeHoje(linha.produto, catalogo?.produtos)).resta === 0;
   // What had the focus may be gone: a line that was removed, a button of the order before. Just after a window closes, the focus may still be inside it.
   useEffect(() => { if (document.activeElement === document.body || !document.activeElement?.checkVisibility()) focarTitulo(); }, [janela, identificador]);
+  // The client takes the place of the field that looked for one, and the other way around: the focus stays in that place.
+  useEffect(() => { if (document.activeElement === document.body) document.querySelector<HTMLElement>('main [name="cliente"]')?.focus(); }, [cliente?.id]);
 
   const mexerNaTela = (parte: Partial<typeof INICIO>) => setTela((antes) => ({ ...antes, ...parte }));
   /** The last thing said takes the place of the one before, unless something is still on its way. */
   const dizer = (message: string | null) => { if (!depois.enviando) depois.limpar(); mexerNaTela({ aviso: message === null ? null : { tone: 'warning', message } }); };
   /** Every change in the order goes through here. What was already sent does not change: the API would not recognize it, or would register another. */
   const mexer = (como: (antes: VendaAberta) => Partial<VendaAberta>) => { dizer(parado); if (!parado) mudar(como); };
+  /** The only address of a client is the one of the delivery until the person says another. */
+  const escolher = (quem: Cliente | null) => { mexer(() => ({ cliente: quem, endereco: quem?.enderecos.length === 1 ? quem.enderecos[0]! : null })); clientes.digitar(''); };
+  const ficha = useFichaDeCliente({ ...clientes.tela, atualizar: async () => {} }, clientes.clientes, escolher);
+  const cadastrar = () => (parado ? dizer(parado) : ficha.abrir({ ...comecarFicha(clientes.procurada), enderecos: venda.tipo === 'entrega' ? [{ ...ENDERECO_NOVO }] : [] }));
+  const repetir = ({ itens }: PedidoDoCliente) => {
+    if (parado || !catalogo) return dizer(parado);
+    const { linhas: refeitas, faltas } = refazer(linhas, itens.map((item) => ({ ...item, adicionais: item.adicionais.map(({ nome }) => nome) })), catalogo.produtos, (produto) => estoque?.(produto).resta === 0);
+    mexer(() => ({ linhas: refeitas }));
+    if (faltas.length) dizer(`Confira com o cliente: ${faltas.join('; ')}.`);
+  };
   const mudarLinha = (parte: Partial<Linha>) => mexer((antes) => ({ linhas: antes.linhas.map((cada) => (cada.id === janela ? { ...cada, ...parte } : cada)) }));
   const fecharLinha = () => { if (linha) { setJanela(null); mudar((antes) => ({ linhas: juntarIguais(antes.linhas) })); } };
   const tocar = (produto: Produto) => {
@@ -92,7 +110,7 @@ export function Venda() {
       throw new ErroDaApi(`O pedido não entrou, e nada foi cobrado. ${porque}`, falha.status);
     }
   };
-  const terminar = (message: string) => { recomecar(); setJanela(null); setTela({ ...INICIO, aviso: { tone: 'success', message } }); void atualizar(); };
+  const terminar = (message: string) => { recomecar(); clientes.digitar(''); setJanela(null); setTela({ ...INICIO, aviso: { tone: 'success', message } }); void atualizar(); };
   const receber = async (partes: Parte[]) => {
     const { id, numero } = await registrar('O pedido também não foi confirmado.');
     terminar(contarVenda(await pagarPedido(id, partes).catch(explicar(`O pedido ${numero} já foi para a cozinha.`))));
@@ -105,12 +123,12 @@ export function Venda() {
   const abrirPagamento = () => { if (!motivo && !depois.enviando) { dizer(null); setJanela('pagamento'); } };
   const aoTeclar = useEffectEvent((tecla: KeyboardEvent) => {
     const campo = CAMPOS[tecla.key];
-    if (janela !== null || (!campo && tecla.key !== 'F9')) return;
+    if (document.querySelector('dialog[open]') || (!campo && tecla.key !== 'F9')) return;
     tecla.preventDefault();
     if (!campo) return abrirPagamento();
     const alvo = document.querySelector<HTMLInputElement>(`main [name="${campo}"]`);
     alvo?.focus();
-    alvo?.select();
+    alvo?.select?.(); // the button of a client that was chosen has nothing to select
   });
   useEffect(() => { window.addEventListener('keydown', aoTeclar); return () => window.removeEventListener('keydown', aoTeclar); }, []);
   const frase = depois.duvida ?? depois.recusa ?? aviso?.message ?? null;
@@ -136,7 +154,8 @@ export function Venda() {
         </div>
       </div>
       <aside aria-label="Pedido" className={`${vendoPedido ? 'flex' : 'hidden'} min-h-0 min-w-0 flex-col overflow-y-auto border-border bg-surface lg:col-start-2 lg:row-span-full lg:row-start-1 lg:flex lg:border-l`}>
-        <PainelDoPedido venda={venda} motivo={motivo} parado={parado} enviando={depois.enviando} onChange={(parte) => mexer(() => parte)} onOpen={(id) => (parado ? dizer(parado) : setJanela(id))} onLater={receberDepois} onReceive={abrirPagamento} onBack={() => mexerNaTela({ vendoPedido: false })} />
+        <PainelDoPedido venda={venda} motivo={motivo} parado={parado} enviando={depois.enviando} busca={clientes} onChange={(parte) => mexer(() => parte)} onChoose={escolher} onNewClient={cadastrar} onAddress={() => (parado ? dizer(parado) : setJanela('endereco'))} onRepeat={repetir}
+          onOpen={(id) => (parado ? dizer(parado) : setJanela(id))} onLater={receberDepois} onReceive={abrirPagamento} onBack={() => mexerNaTela({ vendoPedido: false })} />
       </aside>
       {/* Over the end of the products, whose list has room for it: a notice that comes or goes moves nothing under a finger. On a phone it would cover the order. */}
       <div className={`min-w-0 px-lg lg:col-start-1 lg:row-start-1 lg:self-end ${frase ? 'py-sm' : ''}`}>
@@ -145,13 +164,15 @@ export function Venda() {
       </div>
       {!vendoPedido && (
         <div className="flex flex-wrap items-center justify-between gap-md border-t border-border bg-surface px-lg py-md lg:hidden">
-          <span className="t-number-lg">{formatarDinheiro(somar(linhas))}</span>
+          <span className="t-number-lg">{formatarDinheiro(somarTudo(venda))}</span>
           <Button variant="primary" onClick={() => mexerNaTela({ vendoPedido: true })}>Ver pedido ({linhas.reduce((soma, { unidades }) => soma + unidades, 0)})</Button>
         </div>
       )}
       <BarraDaFila />
       <JanelaDoItem linha={linha} acabou={acabou} onChange={mudarLinha} onRemove={() => { mexer((antes) => ({ linhas: antes.linhas.filter(({ id }) => id !== janela) })); setJanela(null); }} onClose={fecharLinha} />
-      <JanelaDePagamento title={registrado ? `Receber pedido ${registrado.numero}` : 'Receber o pedido'} total={somar(linhas)} open={janela === 'pagamento'} caixaFechado={catalogo?.caixaFechado} receber={receber} onClose={() => { setJanela(null); void atualizar(); }} />
+      <JanelaDoEndereco open={janela === 'endereco'} doCadastro={cliente?.enderecos ?? []} escolhido={venda.endereco} onChoose={(endereco) => { mexer(() => ({ endereco })); setJanela(null); }} onClose={() => setJanela(null)} />
+      <JanelaDoCliente ficha={ficha} />
+      <JanelaDePagamento title={registrado ? `Receber pedido ${registrado.numero}` : 'Receber o pedido'} total={somarTudo(venda)} open={janela === 'pagamento'} caixaFechado={catalogo?.caixaFechado} receber={receber} onClose={() => { setJanela(null); void atualizar(); }} />
     </div>
   );
 }

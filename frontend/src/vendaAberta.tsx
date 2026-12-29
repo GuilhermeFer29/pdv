@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from '
 import { useSessao } from './sessao';
 import { lerRegistrado, type Venda } from './venda';
 
-const nova = (): Venda => ({ identificador: crypto.randomUUID(), tipo: 'balcao', nome: '', mesa: '', linhas: [], envio: null });
+const nova = (): Venda => ({ identificador: crypto.randomUUID(), tipo: 'balcao', nome: '', mesa: '', cliente: null, endereco: null, taxa: '', linhas: [], envio: null });
 type Valor = { venda: Venda; mudar: (como: (antes: Venda) => Partial<Omit<Venda, 'identificador' | 'envio'>>) => void; marcar: (envio: Venda['envio']) => void; recomecar: () => void };
 const Contexto = createContext<Valor | null>(null);
 

@@ -1,11 +1,13 @@
 import type { Pedido } from './api/caixa';
-import type { DadosDoPedido } from './api/pedidos';
+import type { Cliente, Endereco } from './api/clientes';
+import type { DadosDoPedido, ItemDoPedido } from './api/pedidos';
 import type { Categoria, Produto, Saldo } from './api/produtos';
+import { formatarDinheiro, lerDinheiro } from './formato';
 
 /** One line of the order. It keeps the product as it was when it was touched: the price only changes when the API says that it did. The choices are in the order of the product. */
 export type Linha = { id: number; produto: Produto; unidades: number; remocoes: string[]; adicionais: string[]; observacao: string };
-/** The order being put together. `envio` is what came of sending it: nothing yet, a refusal, no answer or the order that the API registered. */
-export type Venda = { identificador: string; tipo: 'balcao' | 'retirada'; nome: string; mesa: string; linhas: Linha[]; envio: null | 'recusado' | 'sem resposta' | Pedido };
+/** The order being put together. `nome` is what was written, and a client of the register (`cliente`) takes its place. `taxa` is what was typed for the delivery. `envio` is what came of sending it: nothing yet, a refusal, no answer or the order that the API registered. */
+export type Venda = { identificador: string; tipo: Pedido['tipo']; nome: string; mesa: string; cliente: Cliente | null; endereco: Endereco | null; taxa: string; linhas: Linha[]; envio: null | 'recusado' | 'sem resposta' | Pedido };
 /** The order as the API registered it: from then on only the payment is left. */
 export const lerRegistrado = ({ envio }: Venda) => (typeof envio === 'object' ? envio : null);
 export type Catalogo = { categorias: Categoria[]; produtos: Produto[]; saldos: Map<number, Pick<Saldo, 'saldo' | 'situacao'>>; maisVendidos: number[] };
@@ -14,7 +16,9 @@ export const TIPOS = { balcao: 'Balcão', retirada: 'Retirada', entrega: 'Entreg
 /** Who an order is for: the name and the table or, without both, the type. */
 export const paraQuem = ({ nome, mesa, tipo }: Pick<Pedido, 'nome' | 'mesa' | 'tipo'>) => [nome, mesa && `Mesa ${mesa}`].filter(Boolean).join(' · ') || TIPOS[tipo];
 
-const [MAIS_LINHAS, MAIS_UNIDADES] = [50, 999]; // the limits of the API
+export const escreverEndereco = ({ logradouro, numero, bairro, complemento, referencia }: Endereco) => [logradouro, numero, bairro, complemento, referencia].filter(Boolean).join(', ');
+
+const [MAIS_LINHAS, MAIS_UNIDADES, MAIOR_TAXA] = [50, 999, 99_999]; // the limits of the API
 const UMA_UNIDADE = 1000; // the stock is in thousandths
 const SEM_CATEGORIA = { id: 0, nome: 'Sem categoria' };
 const lerEscolhas = ({ produto, remocoes, adicionais, observacao }: Linha) => JSON.stringify([produto.id, remocoes, adicionais, observacao.trim()]);
@@ -22,11 +26,16 @@ export const juntarIguais = (linhas: readonly Linha[]) => linhas.reduce<Linha[]>
   const igual = juntas.find((outra) => lerEscolhas(outra) === lerEscolhas(linha));
   return igual ? juntas.map((outra) => (outra === igual ? { ...outra, unidades: outra.unidades + linha.unidades } : outra)) : [...juntas, linha];
 }, []);
-export const adicionar = (linhas: readonly Linha[], produto: Produto) => juntarIguais([...linhas, { id: Math.max(0, ...linhas.map(({ id }) => id)) + 1, produto, unidades: 1, remocoes: [], adicionais: [], observacao: '' }]);
+const proximaLinha = (linhas: readonly Linha[]) => Math.max(0, ...linhas.map(({ id }) => id)) + 1;
+export const adicionar = (linhas: readonly Linha[], produto: Produto) => juntarIguais([...linhas, { id: proximaLinha(linhas), produto, unidades: 1, remocoes: [], adicionais: [], observacao: '' }]);
 
 const escolhidos = ({ produto, adicionais }: Linha) => produto.adicionais.filter(({ nome }) => adicionais.includes(nome));
 export const valorDaLinha = (linha: Linha) => escolhidos(linha).reduce((soma, { preco_centavos }) => soma + preco_centavos, linha.produto.preco_centavos) * linha.unidades;
 export const somar = (linhas: readonly Linha[]) => linhas.reduce((soma, linha) => soma + valorDaLinha(linha), 0);
+/** What the delivery costs, in cents: zero when it is free, and `null` while nobody said. */
+export const lerTaxa = ({ tipo, taxa }: Venda) => (tipo === 'entrega' ? lerDinheiro(taxa) : null);
+/** What the customer pays: the items and the delivery. */
+export const somarTudo = (venda: Venda) => somar(venda.linhas) + (lerTaxa(venda) ?? 0);
 export const escreverEscolhas = ({ remocoes, adicionais, observacao }: Linha) => [...remocoes, ...adicionais.map((nome) => `mais ${nome.toLowerCase()}`), observacao.trim()].filter(Boolean).join(', ');
 
 /** What one unit takes from the stock: a product made of others has no shelf of its own. */
@@ -59,6 +68,23 @@ const abaDe = ({ categorias }: Pick<Catalogo, 'categorias'>, { categoria_id }: P
 /** The categories that have something to sell. */
 export const listarAbas = (catalogo: Pick<Catalogo, 'categorias' | 'produtos'>) => [...catalogo.categorias, SEM_CATEGORIA].filter(({ id }) => catalogo.produtos.some((produto) => estaAVenda(produto) && abaDe(catalogo, produto) === id));
 
+/**
+ * Puts what was asked before in the order, by the catalog of today: the names, the prices and what can still be chosen. `faltas` says by its name what does not come back.
+ */
+export function refazer(antes: readonly Linha[], itens: readonly (ItemDoPedido & { nome?: string })[], produtos: readonly Produto[], acabou: (produto: Produto) => boolean = () => false) {
+  return itens.reduce<{ linhas: Linha[]; faltas: string[] }>(({ linhas, faltas }, { produto_id, nome = 'Um produto', unidades, remocoes, adicionais, observacao }) => {
+    const produto = produtos.find(({ id }) => id === produto_id);
+    if (!produto || !estaAVenda(produto)) return { linhas, faltas: [...faltas, `${produto?.nome ?? nome} não está mais à venda`] };
+    if (acabou(produto)) return { linhas, faltas: [...faltas, `${produto.nome} acabou no estoque`] };
+    const [tirar, somados] = [produto.remocoes, produto.adicionais.map((cada) => cada.nome)];
+    const perdidas = [...remocoes.filter((cada) => !tirar.includes(cada)), ...adicionais.filter((cada) => !somados.includes(cada))];
+    return {
+      linhas: juntarIguais([...linhas, { id: proximaLinha(linhas), produto, unidades, remocoes: tirar.filter((cada) => remocoes.includes(cada)), adicionais: somados.filter((cada) => adicionais.includes(cada)), observacao }]),
+      faltas: [...faltas, ...perdidas.map((escolha) => `${produto.nome} não tem mais “${escolha}”`)],
+    };
+  }, { linhas: [...antes], faltas: [] });
+}
+
 const semAcento = (texto: string) => texto.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 /** What the screen shows: what has every word of the search, in any category, or what is in the chosen tab. The first one, `null`, has the best sellers. */
 export function escolherProdutos(catalogo: Omit<Catalogo, 'saldos'>, busca: string, aba: number | null) {
@@ -68,15 +94,27 @@ export function escolherProdutos(catalogo: Omit<Catalogo, 'saldos'>, busca: stri
 }
 
 /** Why the order cannot be received yet, or `null`. */
-export function porQueNaoRecebe({ tipo, nome, linhas }: Venda): string | null {
+export function porQueNaoRecebe(venda: Venda): string | null {
+  const { tipo, nome, cliente, endereco, linhas } = venda;
   if (!linhas.length) return 'O pedido está vazio. Toque em um produto para começar.';
   if (linhas.length > MAIS_LINHAS) return `Cabem até ${MAIS_LINHAS} linhas num pedido. Tire alguma e faça outro pedido com ela.`;
   if (linhas.some(({ unidades }) => unidades > MAIS_UNIDADES)) return `Cabem até ${MAIS_UNIDADES} unidades numa linha. Diminua a quantidade.`;
-  return tipo === 'retirada' && !nome.trim() ? 'Escreva o nome de quem vem buscar.' : null;
+  if (tipo === 'retirada' && !cliente && !nome.trim()) return 'Escreva o nome de quem vem buscar.';
+  if (tipo !== 'entrega') return null;
+  if (!cliente) return 'Escolha o cliente da entrega.';
+  if (!endereco) return 'Escolha o endereço da entrega.';
+  const taxa = lerTaxa(venda);
+  if (taxa === null) return 'Escreva a taxa de entrega, como 5,00, ou marque Grátis.';
+  return taxa > MAIOR_TAXA ? `A maior taxa de entrega é ${formatarDinheiro(MAIOR_TAXA)}.` : null;
 }
-/** An order that is paid later needs someone to be called: at the counter, a name or a table. */
-export const aceitaDepois = ({ tipo, nome, mesa }: Venda) => tipo !== 'balcao' || Boolean(nome.trim() || mesa.trim());
-export const montarPedido = ({ identificador, tipo, nome, mesa, linhas }: Venda): DadosDoPedido => ({
-  identificador, tipo, nome, mesa: tipo === 'balcao' ? mesa : null, total_centavos: somar(linhas),
-  itens: linhas.map(({ produto, unidades, remocoes, adicionais, observacao }) => ({ produto_id: produto.id, unidades, remocoes, adicionais, observacao })),
-});
+/** An order that is paid later needs someone to be called: at the counter, a client, a name or a table. */
+export const aceitaDepois = ({ tipo, nome, mesa, cliente }: Venda) => tipo !== 'balcao' || Boolean(cliente || nome.trim() || mesa.trim());
+/** The client goes by the number: the API writes the name and the phone of the register in the order. */
+export const montarPedido = (venda: Venda): DadosDoPedido => {
+  const { identificador, tipo, nome, mesa, cliente, endereco, linhas } = venda;
+  return {
+    identificador, tipo, nome: cliente ? '' : nome, mesa: tipo === 'balcao' ? mesa : null, cliente_id: cliente?.id,
+    ...(tipo === 'entrega' && { endereco: endereco!, taxa_de_entrega_centavos: lerTaxa(venda) ?? 0 }), total_centavos: somarTudo(venda),
+    itens: linhas.map(({ produto, unidades, remocoes, adicionais, observacao }) => ({ produto_id: produto.id, unidades, remocoes, adicionais, observacao })),
+  };
+};

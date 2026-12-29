@@ -7,7 +7,7 @@ import { TextField } from '../../components/TextField';
 import { formatarDinheiro, formatarTelefone, lerTelefone } from '../../formato';
 
 const MAIS_ENDERECOS = 5; // the limit of the API
-const ENDERECO_NOVO: Endereco = { logradouro: '', numero: '', bairro: '', complemento: '', referencia: '' };
+export const ENDERECO_NOVO: Endereco = { logradouro: '', numero: '', bairro: '', complemento: '', referencia: '' };
 
 /** The client as it is typed: the phone is the words of the person until it is saved. */
 export type FichaDeCliente = DadosDoCliente & { id: number | null };
@@ -15,7 +15,9 @@ export const FICHA_NOVA: FichaDeCliente = { id: null, nome: '', telefone: '', ob
 export const abrirFicha = (cliente: Cliente): FichaDeCliente => ({ ...cliente, telefone: formatarTelefone(cliente.telefone) });
 
 const exigir = (texto: string, frase: string) => (texto.trim() ? undefined : frase);
-const conferirEndereco = ({ logradouro, numero, bairro }: Endereco): Erros<Endereco> => ({ logradouro: exigir(logradouro, 'Digite a rua.'), numero: exigir(numero, 'Digite o número, ou s/n.'), bairro: exigir(bairro, 'Digite o bairro.') });
+export const conferirEndereco = ({ logradouro, numero, bairro }: Endereco): Erros<Endereco> => ({ logradouro: exigir(logradouro, 'Digite a rua.'), numero: exigir(numero, 'Digite o número, ou s/n.'), bairro: exigir(bairro, 'Digite o bairro.') });
+
+export const apararEndereco = ({ logradouro, numero, bairro, complemento, referencia }: Endereco): Endereco => ({ logradouro: logradouro.trim(), numero: numero.trim(), bairro: bairro.trim(), complemento: complemento.trim(), referencia: referencia.trim() });
 
 export function conferirCliente({ nome, telefone, observacao, enderecos }: FichaDeCliente) {
   const lido = lerTelefone(telefone);
@@ -25,8 +27,7 @@ export function conferirCliente({ nome, telefone, observacao, enderecos }: Ficha
     enderecos: enderecos.some((endereco) => Object.values(conferirEndereco(endereco)).some(Boolean)) ? 'Falta algo num endereço.' : undefined, // each address writes its own sentences
   };
   const dados: DadosDoCliente = {
-    nome: nome.trim(), telefone: lido ?? '', observacao: observacao.trim(),
-    enderecos: enderecos.map((endereco) => ({ logradouro: endereco.logradouro.trim(), numero: endereco.numero.trim(), bairro: endereco.bairro.trim(), complemento: endereco.complemento.trim(), referencia: endereco.referencia.trim() })),
+    nome: nome.trim(), telefone: lido ?? '', observacao: observacao.trim(), enderecos: enderecos.map(apararEndereco),
   };
   return { erros, dados };
 }
@@ -55,12 +56,23 @@ function UltimosPedidos({ clienteId }: { clienteId: number }) {
   );
 }
 
+export function CamposDoEndereco(campos: Campos<Endereco>) {
+  return (
+    <>
+      <TextField label="Rua" maxLength={120} {...ligar(campos, 'logradouro')} />
+      <div className="grid grid-cols-2 items-start gap-md">
+        <TextField label="Número" maxLength={10} {...ligar(campos, 'numero')} />
+        <TextField label="Bairro" maxLength={60} {...ligar(campos, 'bairro')} />
+      </div>
+      <TextField label="Complemento" maxLength={60} {...ligar(campos, 'complemento')} />
+      <TextField label="Referência" maxLength={120} {...ligar(campos, 'referencia')} />
+    </>
+  );
+}
+
 export function CamposDoCliente(campos: Campos<FichaDeCliente>) {
   const { valores: { id, enderecos }, erros, mudar } = campos;
   const lugar = useRef<HTMLDivElement>(null);
-  const doEndereco = (endereco: Endereco, campo: keyof Endereco) => ligar({
-    valores: endereco, erros: erros.enderecos ? conferirEndereco(endereco) : {}, mudar: (parte) => mudar({ enderecos: enderecos.map((cada) => (cada === endereco ? { ...cada, ...parte } : cada)) }),
-  }, campo);
   // What had the focus may go away with its address, so the focus goes to what comes next as soon as it is drawn.
   const trocar = (novos: Endereco[], foco: string) => {
     flushSync(() => mudar({ enderecos: novos }));
@@ -76,13 +88,7 @@ export function CamposDoCliente(campos: Campos<FichaDeCliente>) {
         {enderecos.map((endereco, qual) => (
           <fieldset key={qual} className="grid min-w-0 gap-md rounded-md border border-border p-md">
             <legend className="px-xs t-label">Endereço {qual + 1}</legend>
-            <TextField label="Rua" maxLength={120} {...doEndereco(endereco, 'logradouro')} />
-            <div className="grid grid-cols-2 items-start gap-md">
-              <TextField label="Número" maxLength={10} {...doEndereco(endereco, 'numero')} />
-              <TextField label="Bairro" maxLength={60} {...doEndereco(endereco, 'bairro')} />
-            </div>
-            <TextField label="Complemento" maxLength={60} {...doEndereco(endereco, 'complemento')} />
-            <TextField label="Referência" maxLength={120} {...doEndereco(endereco, 'referencia')} />
+            <CamposDoEndereco valores={endereco} erros={erros.enderecos ? conferirEndereco(endereco) : {}} mudar={(parte) => mudar({ enderecos: enderecos.map((cada) => (cada === endereco ? { ...cada, ...parte } : cada)) })} />
             <div><Button aria-label={`Tirar endereço ${qual + 1}`} onClick={() => trocar(enderecos.filter((cada) => cada !== endereco), '[name="por"]')}>Tirar endereço</Button></div>
           </fieldset>
         ))}

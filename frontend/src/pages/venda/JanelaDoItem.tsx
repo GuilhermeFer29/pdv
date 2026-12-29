@@ -5,7 +5,7 @@ import { formatarDinheiro } from '../../formato';
 import { valorDaLinha, type Linha } from '../../venda';
 
 /** Buttons that turn choices on and off. The chosen one is pine and has the mark, as in ChoiceField. The choices stay in the order of the product, so two equal lines are always written the same way. */
-function Escolhas({ titulo, opcoes, marcadas, onChange }: { titulo: string; opcoes: { nome: string; preco_centavos?: number }[]; marcadas: string[]; onChange: (marcadas: string[]) => void }) {
+export function Escolhas({ titulo, opcoes, marcadas, onChange }: { titulo: string; opcoes: { nome: string; preco_centavos?: number }[]; marcadas: string[]; onChange: (marcadas: string[]) => void }) {
   if (!opcoes.length) return null;
   return (
     <fieldset className="min-w-0">

@@ -66,11 +66,11 @@ test('um lanche comum sai em três toques, o pedido só é registrado no último
   expect(balcao.enviados[1]!.identificador).not.toBe(balcao.enviados[0]!.identificador);
 });
 
-test('uma venda só com o teclado: F2 busca sem acento em todas as categorias, F4 vai para o nome, F9 recebe e Esc fecha', async ({ page, balcao }) => {
+test('uma venda só com o teclado: F2 busca sem acento em todas as categorias, F4 vai para o cliente, F9 recebe e Esc fecha', async ({ page, balcao }) => {
   await opcao(page, 'Bebidas').check();
   await teclar(page, 'F9', 'F2', 'nada com isso'); // this F9 has nothing to receive
   await expect(page.getByText('Nenhum produto com esse nome. Confira o que foi digitado.')).toBeVisible();
-  await teclar(page, 'F2', 'ACAI', 'Tab', 'Tab', 'Enter', 'F4', 'Rosa', 'Tab', 'Varanda 2', 'Tab', 'Enter', 'F9'); // one window at a time
+  await teclar(page, 'F2', 'ACAI', 'Tab', 'Tab', 'Enter', 'F4', 'Tab', 'Rosa', 'Tab', 'Varanda 2', 'Tab', 'Enter', 'F9'); // one window at a time
   await expect(janela(page).getByRole('heading')).toHaveText('Açaí na tigela');
   await botao(janela(page), 'Uma unidade a mais').press('Enter');
   await teclar(page, 'Escape');
@@ -184,7 +184,7 @@ test('outro toque no produto soma, e o segundo toque no mesmo ponto nunca faz ou
 });
 
 test('no balcão o nome e a mesa são opcionais, na retirada o nome é preciso, e "Receber depois" manda para a cozinha quem tem como ser chamado', async ({ page, balcao, loja }) => {
-  await expect(page.getByRole('radiogroup', { name: 'Tipo de pedido' }).locator('label')).toHaveText(['Balcão', 'Retirada']);
+  await expect(page.getByRole('radiogroup', { name: 'Tipo de pedido' }).locator('label')).toHaveText(['Balcão', 'Retirada', 'Entrega']);
   await montar(page);
   await conferirBotoes(page, [RECEBER, true]);
   await mesa(page).fill('4');
