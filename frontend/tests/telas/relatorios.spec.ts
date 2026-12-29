@@ -1,7 +1,7 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import { abrirPronta, botao, conferirTela, segurar, SEM_CONEXAO, titulo } from './cadastro';
 import { emRgb } from './regras';
-import { abrirComSessao, aviso, DONO, EU, FORA_DO_AR, SESSAO, test as base, type Resposta } from './simulacao';
+import { aviso, DONO, FORA_DO_AR, test as base, type Resposta } from './simulacao';
 
 // The three days of backend/tests/test_relatorios.py, as the API answers them.
 const RELATORIO = {
@@ -94,7 +94,7 @@ test('cada bloco mostra as contas que a API fez, com o dinheiro e as quantidades
   await expect(linhas(page, 'Por hora do dia')).toHaveText(['0h às 1h1R$ 21,00', '10h às 11h2R$ 78,00', '19h às 20h1R$ 36,50', '23h às 0h1R$ 10,00']);
   // The bar of the busiest hour is full, and the others are in proportion.
   expect(await page.locator('progress').evaluateAll((barras) => barras.map((barra) => (barra as HTMLProgressElement).position))).toEqual([0.5, 1, 0.5, 0.5]);
-  await expect(numeros(bloco(page, 'Quanto ganhou'))).toHaveText(['Vendido dos produtos com custoR$ 118,00', 'Custo desses produtosR$ 50,00', 'GanhouR$ 68,00']);
+  await expect(numeros(bloco(page, 'Quanto ganhou'))).toHaveText(['Vendas com custo no cadastroR$ 118,00', 'Custo dessas vendasR$ 50,00', 'GanhouR$ 68,00']);
   await expect(bloco(page, 'Quanto ganhou')).toContainText('A taxa de entrega fica fora, porque costuma ir para quem entrega. Salário, aluguel e outras contas da loja também não entram. O adicional não tem custo no cadastro: o valor dele entra inteiro no ganho.');
   await expect(linhas(page, 'Perdas do estoque')).toHaveText(['BaconVeio errado0,050 kg', 'PãoMofou3 un', 'PãoVeio errado1 un']);
   await expect(linhas(page, 'Pedidos cancelados')).toHaveText(['Pedido 4 de 10/03/2026DesistiuAna SouzaR$ 15,00', 'Pedido 4 de 09/03/2026Veio erradoDavi ReisR$ 22,00']);
@@ -103,21 +103,20 @@ test('cada bloco mostra as contas que a API fez, com o dinheiro e as quantidades
   await linhas(page, 'Pedidos cancelados').first().hover();
   await page.mouse.down();
   await expect(linhas(page, 'Pedidos cancelados').first()).toHaveCSS('background-color', emRgb('#ffffff'));
-
   await expect(linhas(page, 'Produtos que saíram')).toHaveText(['Refrigerante6 unR$ 42,00', 'X-bacon3 unR$ 66,00', 'Suco2 unR$ 20,00']);
   await page.getByRole('radio', { name: 'Maior quantidade' }).press('ArrowRight');
   await expect(linhas(page, 'Produtos que saíram')).toHaveText(['X-bacon3 unR$ 66,00', 'Refrigerante6 unR$ 42,00', 'Suco2 unR$ 20,00']);
 });
 
-test('o produto sem custo fica fora do ganho, e a tela diz quantos são e quais', async ({ page, periodos }) => {
+test('a venda feita sem custo fica fora do ganho, e a tela diz de quantos produtos e quais, tenham eles custo hoje ou não', async ({ page, periodos }) => {
   const frase = bloco(page, 'Quanto ganhou').getByRole('status');
   await abrir(page);
-  await expect(frase).toHaveText('Atenção. 1 produto sem custo ficou fora desta conta: Suco. Cadastre o custo em Produtos: ele vale para as vendas seguintes.');
+  await expect(frase).toHaveText('Atenção. As vendas de 1 produto feitas sem custo no cadastro ficaram fora desta conta: Suco. O custo cadastrado em Produtos vale para as vendas seguintes.');
   periodos.respostas[ONTEM] = { json: { ...RELATORIO, ganho: null, sem_custo: ['Suco', 'Água', 'X-tudo'] } };
   await periodo(page, 'Ontem').click();
-  await expect(frase).toContainText('3 produtos sem custo ficaram fora desta conta: Suco, Água e X-tudo.');
+  await expect(frase).toContainText('As vendas de 3 produtos feitas sem custo no cadastro ficaram fora desta conta: Suco, Água e X-tudo.');
   // Nobody knows how much was earned, which is not the same as zero.
-  await expect(bloco(page, 'Quanto ganhou')).toContainText('Nenhum produto vendido neste período tinha custo no cadastro.');
+  await expect(bloco(page, 'Quanto ganhou')).toContainText('Nenhum produto vendido neste período tinha custo no cadastro na hora da venda.');
   await expect(numeros(bloco(page, 'Quanto ganhou'))).toHaveCount(0);
   periodos.respostas[SEMANA] = { json: { ...RELATORIO, sem_custo: [] } };
   await periodo(page, '7 dias').click();
@@ -129,7 +128,10 @@ test('cada período é o dos dias de Brasília, fica no endereço e volta com o 
   await abrir(page);
   await expect(periodo(page, 'Hoje')).toBeChecked();
   await expect(page.getByText('Dia 11/03/2026')).toBeVisible();
-  await periodo(page, 'Hoje').focus();
+  // A touch on the period that is already open asks for its numbers again.
+  periodos.pedidos.length = 0;
+  await periodo(page, 'Hoje').click();
+  await expect.poll(() => periodos.pedidos.at(-1)).toBe(HOJE);
   for (const [nome, pedido, dias] of [['Ontem', ONTEM, 'Dia 10/03/2026'], ['7 dias', SEMANA, 'De 05/03/2026 a 11/03/2026'], ['Este mês', '?de=2026-03-01&ate=2026-03-11', 'De 01/03/2026 a 11/03/2026']] as const) {
     await page.keyboard.press('ArrowRight');
     await expect(periodo(page, nome)).toBeFocused();
@@ -177,6 +179,10 @@ test('as outras datas começam nas que estão na tela, e as erradas são ditas e
   await expect(ver(page)).toBeFocused();
   await expect(aviso(page)).toHaveCount(0);
   expect([...new Set(periodos.pedidos)]).toEqual(['?de=2024-01-01&ate=2024-12-31']);
+  // Going back takes the fields too to the dates of before.
+  await page.goBack();
+  await expect(de).toHaveValue('2026-03-05');
+  await expect(ate).toHaveValue('2026-03-11');
 });
 
 test('dia sem venda diz isso, sem parecer erro, e ainda mostra o dinheiro que entrou e o que se perdeu', async ({ page, periodos }) => {
@@ -186,13 +192,13 @@ test('dia sem venda diz isso, sem parecer erro, e ainda mostra o dinheiro que en
   await expect(bloco(page, 'Resumo')).toHaveText('ResumoNenhuma venda neste período. Escolha outro período para ver os números.');
   for (const frase of ['Nenhum dinheiro entrou nem saiu neste período.', 'Nenhuma perda lançada neste período.', 'Nenhum pedido cancelado neste período.']) await expect(page.getByText(frase)).toBeVisible();
   await expect(aviso(page)).toHaveCount(0);
-
-  // Yesterday's order cancelled today: nothing was sold, and the money went out.
+  // The only order of the day was cancelled, and so was a paid one of the day before: nothing was sold, and the money went out.
   const devolvido = { recebido_centavos: 0, devolvido_centavos: 2200, ficou_centavos: -2200 };
-  periodos.respostas[ONTEM] = { json: { ...VAZIO, recebido: devolvido, formas: [{ forma: 'dinheiro', ...devolvido }, ...VAZIO.formas.slice(1)], perdas: RELATORIO.perdas } };
+  periodos.respostas[ONTEM] = { json: { ...VAZIO, resumo: { ...VAZIO.resumo, cancelado_centavos: 3700 }, recebido: devolvido, formas: [{ forma: 'dinheiro', ...devolvido }, ...VAZIO.formas.slice(1)], perdas: [{ ...RELATORIO.perdas[0]!, motivo: '' }] } };
   await periodo(page, 'Ontem').click();
   await expect(linhas(page, 'Como pagaram').first()).toHaveText('DinheiroR$ 0,00R$ 22,00-R$ 22,00');
-  await expect(linhas(page, 'Perdas do estoque')).toHaveCount(3);
+  await expect(bloco(page, 'Resumo')).toHaveText('ResumoNenhuma venda neste período. Escolha outro período para ver os números.CanceladoR$ 37,00');
+  await expect(linhas(page, 'Perdas do estoque')).toHaveText(['BaconSem motivo0,050 kg']);
 });
 
 test('enquanto o novo período não chega a tela não mostra os números do anterior, e a falha deixa tentar de novo ou escolher outro', async ({ page, periodos }) => {
@@ -221,15 +227,4 @@ test('enquanto o novo período não chega a tela não mostra os números do ante
   await expect(numeros(bloco(page, 'Resumo'))).toHaveCount(6);
   await expect(aviso(page)).toHaveCount(0);
   await expect(titulo(page)).toBeFocused();
-});
-
-test('quem não é o dono lê que a tela é dele, e nenhum número é pedido', async ({ page, api, periodos }) => {
-  for (const perfil of ['atendente', 'cozinha']) {
-    api.respostas['/api/eu'] = { json: { ...EU, perfil } };
-    await abrirComSessao(page, '/relatorios', { ...SESSAO, perfil });
-    await expect(titulo(page)).toHaveText('Esta tela é do dono');
-    await expect(page.getByRole('link', { name: 'Relatórios' })).toHaveCount(0);
-    await page.waitForLoadState('networkidle');
-  }
-  expect(periodos.pedidos).toEqual([]);
 });

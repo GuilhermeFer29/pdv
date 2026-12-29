@@ -1,4 +1,4 @@
-import { useCallback } from 'react';
+import { useCallback, useState } from 'react';
 import { verRelatorio } from '../../api/relatorios';
 import { useCadastro } from '../../cadastro';
 import { ChoiceField } from '../../components/ChoiceField';
@@ -8,7 +8,7 @@ import { formatarDia } from '../../formato';
 import { Contas } from './Contas';
 import { OPCOES, OutrasDatas, usePeriodo } from './Periodo';
 
-/** It lives as long as its period: another one starts from "Carregando…", and never under the numbers or the failure of the one before. That is why it says both, and not the Page. */
+/** It lives as long as its period, or until the same one is touched again: the next starts from "Carregando…", and never under the numbers or the failure of the one before. That is why it says both, and not the Page. */
 function DoPeriodo({ de, ate }: { de: string; ate: string }) {
   const { dados, pagina: { loading, failure } } = useCadastro(useCallback(() => verRelatorio(de, ate), [de, ate]));
   return (
@@ -23,12 +23,13 @@ function DoPeriodo({ de, ate }: { de: string; ate: string }) {
 /** How much the store sold, received, earned and lost. The period stays on the screen, with the focus, while its numbers arrive. */
 export function Relatorios() {
   const { opcao, de, ate, escolher, verDatas } = usePeriodo();
+  const [vez, setVez] = useState(1);
   return (
     <Page title="Relatórios">
-      <ChoiceField label="Período" options={OPCOES} value={opcao} onChange={escolher} />
+      <ChoiceField label="Período" options={OPCOES} value={opcao} onChange={escolher} onAgain={() => setVez(vez + 1)} />
       {opcao === 'datas' && <OutrasDatas de={de} ate={ate} verDatas={verDatas} />}
       <p role="status">{de === ate ? `Dia ${formatarDia(de)}` : `De ${formatarDia(de)} a ${formatarDia(ate)}`}</p>
-      <DoPeriodo key={`${de} ${ate}`} de={de} ate={ate} />
+      <DoPeriodo key={`${de} ${ate} ${vez}`} de={de} ate={ate} />
     </Page>
   );
 }

@@ -52,10 +52,8 @@ async def _contar_pedidos(session: AsyncSession, loja_id: int, de: date, ate: da
     passo, pessoa = _so_da_loja(OrderStep, loja_id, OrderStep.preparo == Preparo.CANCELADO), _so_da_loja(User, loja_id)
     cancelados = select(pedido.dia, pedido.numero, pedido.total_centavos, passo.motivo, pessoa.nome.label("cancelado_por"))
     cancelados = cancelados.join(passo, passo.pedido_id == pedido.id).join(pessoa, pessoa.id == passo.usuario_id).order_by(pedido.dia.desc(), pedido.numero.desc())
-    return {
-        "resumo": tipos[None], "tipos": [tipos.get(tipo, {"tipo": tipo}) for tipo in TipoPedido],
-        "horas": (await session.exec(por_hora)).all(), "cancelamentos": (await session.exec(cancelados)).all(),
-    }
+    dos_tipos = [tipos.get(tipo, {"tipo": tipo}) for tipo in TipoPedido]
+    return {"resumo": tipos[None], "tipos": dos_tipos, "horas": (await session.exec(por_hora)).all(), "cancelamentos": (await session.exec(cancelados)).all()}
 
 
 async def _contar_itens(session: AsyncSession, loja_id: int, de: date, ate: date) -> dict[str, object]:
@@ -78,10 +76,8 @@ async def _contar_itens(session: AsyncSession, loja_id: int, de: date, ate: date
     vendido, gasto = func.sum((preco + dos_adicionais) * item.unidades), func.sum(custo * item.unidades)
     com_custo = select(vendido.label("vendido_centavos"), gasto.label("custo_centavos"), (vendido - gasto).label("ganho_centavos")).where(item.custo_centavos.is_not(None))
     ganho = (await session.exec(com_custo)).one()
-    return {
-        "produtos": produtos, "sem_custo": [produto.nome for produto in produtos if produto.sem_custo], "ganho": None if ganho.custo_centavos is None else ganho,
-        "adicionais": [linha._asdict() | {"nome": linha.adicional_nome} for linha in adicionais],
-    }
+    com_nome, sem_custo = [linha._asdict() | {"nome": linha.adicional_nome} for linha in adicionais], [produto.nome for produto in produtos if produto.sem_custo]
+    return {"produtos": produtos, "adicionais": com_nome, "ganho": None if ganho.custo_centavos is None else ganho, "sem_custo": sem_custo}
 
 
 async def _contar_dinheiro(session: AsyncSession, loja_id: int, de: date, ate: date) -> dict[str, object]:

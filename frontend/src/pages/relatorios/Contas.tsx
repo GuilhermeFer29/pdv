@@ -49,11 +49,8 @@ function OQueSaiu({ produtos, adicionais, tipos, horas }: Relatorio) {
       </Lista>
       <Lista title="Por tipo de pedido" empty="" rows={tipos} rowKey={({ tipo }) => tipo} columns={[{ header: 'Tipo', cell: ({ tipo }) => TIPOS[tipo] }, { header: 'Pedidos', cell: ({ pedidos }) => pedidos, numeric: true }, VENDIDO]} />
       <Lista title="Por hora do dia" empty="" rows={horas} rowKey={({ hora }) => hora}
-        columns={[
-          { header: 'Hora', cell: ({ hora }) => `${hora}h às ${(hora + 1) % 24}h` },
-          { header: 'Pedidos', cell: ({ pedidos }) => <span className="flex items-center gap-md"><Bar value={pedidos} max={maisCheia} className="min-w-queue-bar flex-1 text-text" />{pedidos}</span>, numeric: true },
-          VENDIDO,
-        ]} />
+        columns={[{ header: 'Hora', cell: ({ hora }) => `${hora}h às ${(hora + 1) % 24}h` },
+          { header: 'Pedidos', cell: ({ pedidos }) => <span className="flex items-center gap-md"><Bar value={pedidos} max={maisCheia} className="min-w-queue-bar flex-1 text-text" />{pedidos}</span>, numeric: true }, VENDIDO]} />
     </>
   );
 }
@@ -61,30 +58,31 @@ function OQueSaiu({ produtos, adicionais, tipos, horas }: Relatorio) {
 const Ganho = ({ ganho, sem_custo }: Relatorio) => (
   <Card title="Quanto ganhou">
     <div className="grid gap-md">
-      {ganho && <Numeros valores={{ 'Vendido dos produtos com custo': formatarDinheiro(ganho.vendido_centavos), 'Custo desses produtos': formatarDinheiro(ganho.custo_centavos), Ganhou: formatarDinheiro(ganho.ganho_centavos) }} />}
-      <p className="text-text-muted">{ganho ? 'Ganhou é o vendido menos o custo dos produtos. A taxa de entrega fica fora, porque costuma ir para quem entrega. Salário, aluguel e outras contas da loja também não entram. O adicional não tem custo no cadastro: o valor dele entra inteiro no ganho.' : 'Nenhum produto vendido neste período tinha custo no cadastro.'}</p>
-      <Notice tone="warning" message={sem_custo.length > 0 ? `${sem_custo.length === 1 ? '1 produto sem custo ficou' : `${sem_custo.length} produtos sem custo ficaram`} fora desta conta: ${new Intl.ListFormat('pt-BR').format(sem_custo)}. Cadastre o custo em Produtos: ele vale para as vendas seguintes.` : null} />
+      {ganho && <Numeros valores={{ 'Vendas com custo no cadastro': formatarDinheiro(ganho.vendido_centavos), 'Custo dessas vendas': formatarDinheiro(ganho.custo_centavos), Ganhou: formatarDinheiro(ganho.ganho_centavos) }} />}
+      <p className="text-text-muted">{ganho ? 'Ganhou é o vendido menos o custo dos produtos. A taxa de entrega fica fora, porque costuma ir para quem entrega. Salário, aluguel e outras contas da loja também não entram. O adicional não tem custo no cadastro: o valor dele entra inteiro no ganho.' : 'Nenhum produto vendido neste período tinha custo no cadastro na hora da venda.'}</p>
+      <Notice tone="warning" message={sem_custo.length > 0 ? `As vendas de ${sem_custo.length} ${sem_custo.length === 1 ? 'produto' : 'produtos'} feitas sem custo no cadastro ficaram fora desta conta: ${new Intl.ListFormat('pt-BR').format(sem_custo)}. O custo cadastrado em Produtos vale para as vendas seguintes.` : null} />
     </div>
   </Card>
 );
 
-/** The whole report. Without a sale, only what can still have happened: money of another day and what was lost. */
+/** The whole report. Without a sale, only what can still have happened: a cancelled order, money of another day and what was lost. */
 export function Contas(contas: Relatorio) {
   const { resumo, recebido, formas, perdas, cancelamentos } = contas;
   const [vendeu, semDinheiro] = [resumo.pedidos > 0, recebido.recebido_centavos === 0 && recebido.devolvido_centavos === 0];
+  const cancelado = { Cancelado: formatarDinheiro(resumo.cancelado_centavos) };
   return (
     <>
       <Card title="Resumo">
-        {vendeu
-          ? <Numeros valores={{ Vendido: formatarDinheiro(resumo.vendido_centavos), 'Taxas de entrega, já no vendido': formatarDinheiro(resumo.taxas_de_entrega_centavos), Pedidos: String(resumo.pedidos), 'Valor médio por pedido': formatarDinheiro(resumo.medio_centavos), 'Falta receber': formatarDinheiro(resumo.a_receber_centavos), Cancelado: formatarDinheiro(resumo.cancelado_centavos) }} />
-          : <p>Nenhuma venda neste período. Escolha outro período para ver os números.</p>}
+        {!vendeu && <p className="not-last:mb-md">Nenhuma venda neste período. Escolha outro período para ver os números.</p>}
+        {vendeu && <Numeros valores={{ Vendido: formatarDinheiro(resumo.vendido_centavos), 'Taxas de entrega, já no vendido': formatarDinheiro(resumo.taxas_de_entrega_centavos), Pedidos: String(resumo.pedidos), 'Valor médio por pedido': formatarDinheiro(resumo.medio_centavos), 'Falta receber': formatarDinheiro(resumo.a_receber_centavos), ...cancelado }} />}
+        {!vendeu && resumo.cancelado_centavos > 0 && <Numeros valores={cancelado} />}
       </Card>
       <Lista title="Como pagaram" empty="Nenhum dinheiro entrou nem saiu neste período." rows={semDinheiro ? [] : [...formas, { forma: 'total' as const, ...recebido }]} rowKey={({ forma }) => forma}
         columns={[{ header: 'Forma', cell: ({ forma }) => FORMAS[forma] }, dinheiro('Recebido', 'recebido_centavos'), dinheiro('Devolvido', 'devolvido_centavos'), dinheiro('Ficou', 'ficou_centavos')]}>
         O vendido e o cancelado contam no dia em que o pedido entrou. O dinheiro conta no dia em que foi recebido ou devolvido. Por isso os números podem ser diferentes.
       </Lista>
       {vendeu && <><OQueSaiu {...contas} /><Ganho {...contas} /></>}
-      <Lista title="Perdas do estoque" empty="Nenhuma perda lançada neste período." rows={perdas} rowKey={({ produto_id, motivo }) => `${produto_id} ${motivo}`}
+      <Lista title="Perdas do estoque" empty="Nenhuma perda lançada neste período." rows={perdas.map((perda) => ({ ...perda, motivo: perda.motivo || 'Sem motivo' }))} rowKey={({ produto_id, motivo }) => `${produto_id} ${motivo}`}
         columns={[texto('Produto', 'nome'), texto('Motivo', 'motivo'), { header: 'Quantidade', cell: ({ quantidade, unidade }) => formatarQuantidade(quantidade, unidade), numeric: true }]} />
       <Lista title="Pedidos cancelados" empty="Nenhum pedido cancelado neste período." rows={cancelamentos} rowKey={({ dia, numero }) => `${dia} ${numero}`}
         columns={[{ header: 'Pedido', cell: ({ dia, numero }) => `Pedido ${numero} de ${formatarDia(dia)}` }, texto('Motivo', 'motivo'), texto('Quem cancelou', 'cancelado_por'), dinheiro('Valor', 'total_centavos')]} />

@@ -64,7 +64,6 @@ async def tres_dias(client, dono, acertar_relogio) -> dict[str, dict]:
         await lancar(client, dono, "contagens", cardapio[chave], quantidade)
     na_casa = {"tipo": "entrega", "cliente_id": (await gravar(client, dono, "clientes")).json()["id"], "endereco": ENDERECO}
     await enviar(client, dono, "caixa/abrir", fundo_centavos=0)
-
     acertar_relogio(9, "10:15")
     await pagar(client, dono, await vender_itens(client, dono, 6100, (xbacon, 2, COM_BACON), (refri, 1)), ("pix", 6100))
     acertar_relogio(9, "23:59")
@@ -76,7 +75,6 @@ async def tres_dias(client, dono, acertar_relogio) -> dict[str, dict]:
     await pagar(client, dono, await vender_itens(client, dono, 2100, (refri, 3)), ("dinheiro", 2100, 5000))
     await pagar(client, dono, do_fim_do_dia, ("dinheiro", 1000))
     await fechar(client, dono)
-
     acertar_relogio(10, "19:30")
     await enviar(client, dono, "caixa/abrir", fundo_centavos=0)
     entrega = await vender_itens(client, dono, 3650, (xbacon, 1), (refri, 1), **na_casa, taxa_de_entrega_centavos=750)
@@ -93,7 +91,6 @@ async def tres_dias(client, dono, acertar_relogio) -> dict[str, dict]:
     acertar_relogio(11, "00:00")
     assert (await pagar(client, dono, entrega, ("credito", 3650), metodo="PUT")).status_code == 200
     await fechar(client, dono)
-
     acertar_relogio(11, "10:45")
     await enviar(client, dono, "caixa/abrir", fundo_centavos=5000)
     await vender_itens(client, dono, 1700, (suco, 1), (refri, 1), tipo="retirada")

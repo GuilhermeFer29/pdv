@@ -31,19 +31,21 @@ function conferir(de: string, ate: string) {
 }
 
 export function OutrasDatas({ de, ate, verDatas }: Pick<ReturnType<typeof usePeriodo>, 'de' | 'ate' | 'verDatas'>) {
-  const [datas, setDatas] = useState({ de, ate });
-  const [erros, setErros] = useState<ReturnType<typeof conferir>>();
+  const periodo = `${de} ${ate}`;
+  const [datas, setDatas] = useState<{ periodo: string; de: string; ate: string; erros?: ReturnType<typeof conferir> }>({ periodo, de, ate });
+  // Another period in the address, as when the person goes back, takes the place of what was typed. A `key` would do the same, and take the focus from the button.
+  if (datas.periodo !== periodo) setDatas({ periodo, de, ate });
   const ver = (evento: FormEvent) => {
     evento.preventDefault();
-    const achados = conferir(datas.de, datas.ate);
-    setErros(achados);
-    if (!achados.de && !achados.ate) verDatas(datas.de, datas.ate);
+    const erros = conferir(datas.de, datas.ate);
+    setDatas({ ...datas, erros });
+    if (!erros.de && !erros.ate) verDatas(datas.de, datas.ate);
   };
   return (
     <form noValidate onSubmit={ver} className="grid gap-md">
       <div className="grid items-start gap-md sm:grid-cols-2">
-        <TextField label="De" type="date" value={datas.de} onChange={(evento) => setDatas({ ...datas, de: evento.target.value })} error={erros?.de} />
-        <TextField label="Até" type="date" value={datas.ate} onChange={(evento) => setDatas({ ...datas, ate: evento.target.value })} error={erros?.ate} />
+        <TextField label="De" type="date" value={datas.de} onChange={(evento) => setDatas({ ...datas, de: evento.target.value })} error={datas.erros?.de} />
+        <TextField label="Até" type="date" value={datas.ate} onChange={(evento) => setDatas({ ...datas, ate: evento.target.value })} error={datas.erros?.ate} />
       </div>
       <div><Button type="submit" variant="primary">Ver estas datas</Button></div>
     </form>
