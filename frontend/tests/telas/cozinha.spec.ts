@@ -430,8 +430,11 @@ test('uma resposta atrasada não troca a mais nova, e uma API lenta ainda atuali
   const velha = await pedir();
   cozinha.desvios = {};
   cozinha.fila[0]!.preparo = 'pronto';
+  const { leituras } = cozinha;
   await passar(page, 3000);
+  expect(cozinha.leituras).toBe(leituras); // no other is asked while one does not come: with the API stuck they would pile up
   await velha();
+  await passar(page, 3000);
   await numeros(page, 46, 47, 48);
   // Each answer takes longer than the 3 seconds, and even so each one counts.
   cozinha.fila.push(pedido(49, 0, [item('X-tudo')]));

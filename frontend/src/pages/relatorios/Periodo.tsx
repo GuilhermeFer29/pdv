@@ -8,7 +8,7 @@ export const OPCOES = [{ value: 'hoje', label: 'Hoje' }, { value: 'ontem', label
 type Opcao = (typeof OPCOES)[number]['value'];
 
 /** Today in Brasília, whatever the time zone of the device, written as the API does: "2026-03-09". That is how Swedish writes a date. */
-const hojeEmBrasilia = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Sao_Paulo' }).format(new Date());
+export const hojeEmBrasilia = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Sao_Paulo' }).format(new Date());
 const andar = (dia: string, dias: number) => new Date(Date.parse(dia) + dias * UM_DIA).toISOString().slice(0, 10);
 
 /** The period of the address: `?de=&ate=` for two dates, `?periodo=` for the ones counted from today, and today without any of them. The address has the name, and not its days: on the first day of the month, "Hoje" and "Este mês" have the same ones. */

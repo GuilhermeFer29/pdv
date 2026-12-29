@@ -414,11 +414,12 @@ test('a fila mostra os pedidos abertos na ordem da API, a cada 3 segundos, sem m
   const soltar = segurar(loja.desvios, 'fila');
   await passar([], 2);
   loja.desvios = {};
-  await passar([], 0);
-  await expect(page.getByText('Nenhum pedido na fila. O próximo aparece aqui.')).toBeVisible();
-  soltar({ json: NA_FILA }); // it comes after a newer one
-  await chamar(page, '/fila');
+  await passar([], 2, 6000, 0); // while an answer does not come, nothing else is asked
+  soltar({ json: [] });
   await total(0);
+  await expect(page.getByText('Nenhum pedido na fila. O próximo aparece aqui.')).toBeVisible();
+  await passar(NA_FILA.slice(1), 5); // and when it comes, the asking goes on
+  await passar([], 0);
   const esconder = (oculta: boolean) => page.evaluate((valor) => { Object.defineProperty(document, 'hidden', { value: valor, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); }, oculta);
   await esconder(true); // hidden, it stops, and coming back it asks at once
   await passar(NA_FILA, 0, 30_000, 0);
