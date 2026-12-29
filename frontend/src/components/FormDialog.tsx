@@ -4,13 +4,14 @@ import { Button } from './Button';
 import { Dialog } from './Dialog';
 import { Notice } from './Notice';
 
-type Props = { title: string; saveLabel: string; enterSaves?: boolean; open: boolean; changed: boolean; attempts: number; sending: boolean; error: string | null; onSave: () => void; onClose: () => void; children: ReactNode };
+type Props = { title: string; saveLabel?: string; enterSaves?: boolean; open: boolean; changed: boolean; attempts: number; sending: boolean; error: string | null; onSave: () => void; onClose: () => void; children: ReactNode };
 
 /**
  * A window that saves a record. The first field takes the focus and Enter saves, as in every form of HTML, unless `enterSaves` is false: that is for a window used with a barcode reader,
  * which types the numbers and presses Enter wherever the focus is, and would save the code inside the name. The buttons still answer to Enter. What went wrong and no field can say (`error`) stays in view below the fields, with the save button.
  * At each one of the `attempts` to save, the focus goes to the first field with an error. Closing it with something `changed` and not saved asks first, in the window itself.
  * When it closes, the focus goes back to what opened it or, if that is gone, to the title of the screen.
+ * Without a `saveLabel` there is nothing to save yet, such as while the person chooses what to do, and there is no save button.
  * While it is `sending` it does not close: whoever closed it would not know what came of it.
  */
 export function FormDialog({ title, saveLabel, enterSaves = true, open, changed, attempts, sending, error, onSave, onClose, children }: Props) {
@@ -44,11 +45,13 @@ export function FormDialog({ title, saveLabel, enterSaves = true, open, changed,
         ) : (
           <>
             <div onKeyDown={(event) => { if (!enterSaves && event.key === 'Enter' && event.target instanceof HTMLInputElement) event.preventDefault(); }} className="grid gap-lg [&_:is(input,button)]:scroll-mb-order-panel">{children}</div>
-            <div className="sticky -bottom-xl -mx-xl -mb-xl grid gap-md border-t border-border bg-surface px-xl py-md">
-              <Notice tone="failure" message={error} />
-              {/* Not `disabled`: that would take the focus from whoever uses the keyboard. */}
-              <div className="flex justify-end"><Button type="submit" variant="primary" aria-disabled={sending}>{sending ? 'Salvando…' : saveLabel}</Button></div>
-            </div>
+            {(saveLabel || error) && (
+              <div className="sticky -bottom-xl -mx-xl -mb-xl grid gap-md border-t border-border bg-surface px-xl py-md">
+                <Notice tone="failure" message={error} />
+                {/* Not `disabled`: that would take the focus from whoever uses the keyboard. */}
+                {saveLabel && <div className="flex justify-end"><Button type="submit" variant="primary" aria-disabled={sending}>{sending ? 'Salvando…' : saveLabel}</Button></div>}
+              </div>
+            )}
           </>
         )}
       </form>
