@@ -39,3 +39,4 @@ id,order,risk,rounds,review,merged,undone
 44,44-tela-da-cozinha,high,3,5,yes,no
 37,37-tela-de-venda,high,3,5,yes,no
 38,38-tela-da-fila,high,2,5,yes,no
+40,40-cupom,high,1,5,yes,no

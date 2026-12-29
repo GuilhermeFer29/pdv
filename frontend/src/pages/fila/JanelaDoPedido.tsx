@@ -9,6 +9,7 @@ import { formatarDinheiro } from '../../formato';
 import { contarPagamento } from '../../pagamento';
 import { contarCancelamento, foiPagoAssim } from '../../pedido';
 import { useSessao } from '../../sessao';
+import { JanelaDoCupom } from '../cupom/JanelaDoCupom';
 import { JanelaDePagamento } from '../pagamento/JanelaDePagamento';
 import { usePedidoAberto, type Passo } from './aberto';
 import { Cancelar } from './Cancelar';
@@ -51,13 +52,18 @@ export function JanelaDoPedido({ id, onChange, onClose }: Props) {
   const receber = <Button variant="receive" onClick={() => irPara('receber')}>Receber {total}</Button>;
   return (
     <>
-      <MoneyDialog title={pedido ? `Pedido ${pedido.numero}` : 'Pedido'} open={!pagando} step={`${passo} ${pedido !== undefined}`} sent={envio} onClose={() => onClose()}>
+      <MoneyDialog title={pedido ? `Pedido ${pedido.numero}` : 'Pedido'} open={!pagando && passo !== 'cupom'} step={`${passo} ${pedido !== undefined}`} sent={envio} onClose={() => onClose()}>
         <Notice tone="success" message={aviso} />
         <Notice tone="failure" message={falha ?? null} action={{ label: 'Ler o pedido de novo', onClick: abrir }} />
         {!pedido && !falha && <p>Carregando…</p>}
         {pedido && cabe && passo === 'ver' && (
           <>
-            <Detalhes pedido={pedido}>{cabe.corrigir && <div><Button onClick={() => irPara('corrigir')}>Corrigir forma de pagamento</Button></div>}</Detalhes>
+            <Detalhes pedido={pedido}>
+              <div className="flex flex-wrap gap-sm empty:hidden">
+                {cabe.corrigir && <Button onClick={() => irPara('corrigir')}>Corrigir forma de pagamento</Button>}
+                {cabe.cupom && <Button onClick={() => irPara('cupom')}>Ver cupom</Button>}
+              </div>
+            </Detalhes>
             <div className="sticky -bottom-xl -mx-xl grid gap-md border-t border-border bg-surface px-xl py-md">
               <p className="flex items-baseline justify-between"><span className="t-section">Total</span><span className="t-number-lg">{total}</span></p>
               <div className="flex flex-wrap items-center gap-sm empty:hidden">
@@ -82,6 +88,7 @@ export function JanelaDoPedido({ id, onChange, onClose }: Props) {
         {pedido && passo === 'cancelar' && <Cancelar pedido={pedido} dono={dono} cancelar={cancelar} voltar={() => irPara('ver')} />}
       </MoneyDialog>
       <JanelaDePagamento title={`${corrigindo ? 'Corrigir pagamento do' : 'Receber'} ${qual}`} total={pedido?.total_centavos ?? 0} open={pagando} caixaFechado={caixa === null} receber={pagar} onClose={abrir} />
+      <JanelaDoCupom id={passo === 'cupom' ? id : null} onClose={() => irPara('ver')} />
     </>
   );
 }
