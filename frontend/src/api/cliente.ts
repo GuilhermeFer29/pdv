@@ -26,9 +26,12 @@ export function lerSessao(): Sessao | null {
 /** Leaving by the button writes "null", and a session that the API refused is erased: this is how the other tabs tell one from the other. */
 export const guardarSessao = (sessao: Sessao | null): void => localStorage.setItem(CHAVE_DA_SESSAO, JSON.stringify(sessao));
 
+/** How long to wait for an answer, in milliseconds. A connection that hangs is as good as lost, and who has a line of people cannot wait for the browser to give up. */
+const ESPERA = 15_000;
+
 /** The sentence for the person. The API writes its own; a list of refused fields is in the English of the library, and what is not JSON did not come from the API. */
 function escreverErro(dados: unknown): string {
-  if (dados === null) return 'Não foi possível falar com o sistema. Confira a internet e tente de novo.';
+  if (dados == null) return 'Não foi possível falar com o sistema. Confira a internet e tente de novo.';
   const { detail } = dados as { detail?: unknown };
   return typeof detail === 'string' ? detail : 'O sistema não aceitou o que foi enviado. Confira e tente de novo.';
 }
@@ -43,13 +46,15 @@ export async function api<T>(caminho: string, { corpo, metodo = corpo === undefi
     method: metodo,
     headers: { ...(corpo !== undefined && { 'Content-Type': 'application/json' }), ...(token && { Authorization: `Bearer ${token}` }) },
     body: JSON.stringify(corpo),
+    signal: AbortSignal.timeout(ESPERA),
   }).catch(() => null);
   // A late refusal of an old session says nothing about the one that is stored now. A call that found none stored, because another tab left, ends here too.
   if (resposta?.status === 401 && !semSessao && lerSessao()?.token === token) {
     localStorage.removeItem(CHAVE_DA_SESSAO);
     window.dispatchEvent(new Event(SESSAO_TERMINOU));
   }
-  const dados: unknown = (await resposta?.json().catch(() => null)) ?? null;
-  if (!resposta?.ok || dados === null) throw new ErroDaApi(escreverErro(dados), resposta?.status ?? 0);
+  // `null` is an answer too: there is no open register.
+  const dados: unknown = await resposta?.json().catch(() => undefined);
+  if (!resposta?.ok || dados === undefined) throw new ErroDaApi(escreverErro(dados), resposta?.status ?? 0);
   return dados as T;
 }

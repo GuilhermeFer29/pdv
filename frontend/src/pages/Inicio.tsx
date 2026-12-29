@@ -36,7 +36,8 @@ export function Inicio() {
 /** A screen of the list, for who uses it. The others read whose it is, and nothing of it is mounted, so nothing is asked to the API. */
 export function Tela({ to }: { to: string }) {
   const tela = useTelas().find((cada) => cada.to === to);
-  return tela?.tela ?? <Page title="Esta tela é do dono"><p>O seu perfil não usa esta tela. Se precisar de algo que está nela, fale com o dono da loja.</p></Page>;
+  const donos = TELAS.find((cada) => cada.to === to)?.perfis.join(' e do ');
+  return tela?.tela ?? <Page title={`Esta tela é do ${donos}`}><p>O seu perfil não usa esta tela. Se precisar de algo que está nela, fale com o dono da loja.</p></Page>;
 }
 
 export function EnderecoQueNaoExiste() {

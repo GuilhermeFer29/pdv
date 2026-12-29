@@ -46,3 +46,15 @@ export function lerQuantidade(texto: string): number | null {
   if (COM_MILHAR.test(digitado) && !digitado.includes(',')) return null;
   return lerDecimal(semMilhar(digitado), 3);
 }
+
+const MOMENTO = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Sao_Paulo' });
+/** An instant of the API as "28/12/2026 às 08:02", in the time of Brasília, wherever the computer thinks it is. */
+export const formatarMomento = (instante: string): string => MOMENTO.format(new Date(instante)).replace(', ', ' às ');
+
+/** How long ago, in whole parts: "8 min", "2 h 5 min", "3 dias". A clock that is behind the one of the API counts as now. */
+export function formatarEspera(instante: string, agora: number): string {
+  const minutos = Math.max(0, Math.floor((agora - Date.parse(instante)) / 60_000));
+  const [horas, dias] = [Math.floor(minutos / 60), Math.floor(minutos / 1440)];
+  if (dias) return dias === 1 ? '1 dia' : `${dias} dias`;
+  return horas ? `${horas} h ${minutos % 60} min` : `${minutos} min`;
+}

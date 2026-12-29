@@ -9,7 +9,7 @@ const abriu = async (page: Page, nome: string) => {
   await expect(titulo(page), nome).toBeFocused();
 };
 
-test.beforeEach(({ api }) => ['/api/categorias', '/api/produtos', '/api/estoque/saldos'].forEach((lista) => { api.respostas[lista] = { json: [] }; }));
+test.beforeEach(({ api }) => ['/api/categorias', '/api/produtos', '/api/estoque/saldos', '/api/caixas', '/api/pedidos/a-receber', '/api/caixa'].forEach((lista) => { api.respostas[lista] = { json: lista === '/api/caixa' ? null : [] }; }));
 
 for (const width of [1366, 1024]) {
   test(`em ${width} px, o menu fica à esquerda, a tela ocupa o resto, e as telas sem dados cumprem as regras do design`, async ({ page }) => {
@@ -25,7 +25,7 @@ for (const width of [1366, 1024]) {
 }
 
 test('depois de entrar, cada perfil vê no menu só as telas que usa e começa na primeira, com o foco no título', async ({ page, api }) => {
-  for (const [perfil, telas, primeira] of [['dono', ['Produtos'], 'Produtos'], ['atendente', [], 'Olá, Davi Reis'], ['cozinha', [], 'Olá, Davi Reis']] as const) {
+  for (const [perfil, telas, primeira] of [['dono', ['Caixa', 'Produtos'], 'Caixa'], ['atendente', ['Caixa'], 'Caixa'], ['cozinha', [], 'Olá, Davi Reis']] as const) {
     api.respostas['/api/entrar'] = { json: { ...DONO, perfil } };
     await abrirTela(page, '/');
     await entrar(page);
@@ -36,12 +36,13 @@ test('depois de entrar, cada perfil vê no menu só as telas que usa e começa n
 });
 
 test('quem abre a tela que o seu perfil não usa lê que ela é do dono, e a API não é chamada', async ({ page, api }) => {
-  for (const perfil of ['atendente', 'cozinha']) {
+  for (const [perfil, caminho, frase] of [['atendente', '/produtos', 'Esta tela é do dono'], ['cozinha', '/caixa', 'Esta tela é do dono e do atendente']] as const) {
     api.respostas['/api/eu'] = { json: { ...EU, perfil } };
-    await abrirComSessao(page, '/produtos', { ...SESSAO, perfil });
-    await abriu(page, 'Esta tela é do dono');
+    await abrirComSessao(page, caminho, { ...SESSAO, perfil });
+    await abriu(page, frase);
     await page.waitForLoadState('networkidle');
     await expect(page.getByRole('button')).toHaveText(['Sair']);
+    await sair(page).click();
   }
   expect(api.pedidos.map((pedido) => new URL(pedido.url()).pathname).filter((caminho) => caminho !== '/api/eu')).toEqual([]);
   // Whoever stops being the owner loses the screen as soon as the check of the session says so.
@@ -54,7 +55,7 @@ test('um endereço que não existe diz isso e leva de volta, e a cada troca de t
   await abriu(page, 'Este endereço não existe');
   await page.keyboard.press('Tab');
   await page.locator(':focus', { hasText: 'Voltar para o começo' }).press('Enter');
-  await abriu(page, 'Produtos');
+  await abriu(page, 'Caixa');
   await page.goBack();
   await abriu(page, 'Este endereço não existe');
 });
@@ -73,5 +74,5 @@ test('quem sai pelo botão começa na primeira tela ao entrar de novo, e quem te
   await sair(page).click();
   for (const aba of [page, outra]) await expect(aba).toHaveURL('/entrar');
   await entrar(outra);
-  for (const aba of [page, outra]) await expect(aba).toHaveURL('/produtos');
+  for (const aba of [page, outra]) await expect(aba).toHaveURL('/caixa');
 });
