@@ -12,6 +12,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 import pytest
+import yaml
 from httpx import ASGITransport, AsyncClient
 
 from app.config import get_settings
@@ -175,6 +176,17 @@ async def test_email_que_ja_entra_no_sistema_ou_senha_junto_do_comando_e_recusad
 
     assert rodada.returncode != 0 and frase in rodada.stderr
     assert (len(await guardado(Store)), len(await guardado(User))) == (1, 1)
+
+
+# --- O banco instalado ---
+
+
+def test_o_banco_da_loja_nao_escreve_no_registro_dele_o_telefone_que_veio_repetido():
+    """Com o registro completo, cada recusa deixa lá uma linha como `DETAIL: Key (loja_id, telefone)=(1, 29900000001) already exists.`"""
+    banco = yaml.safe_load((RAIZ / "docker-compose.instalacao.yml").read_text())["services"]["banco"]
+
+    programa, *opcoes = banco.get("command", [""])
+    assert programa == "postgres" and ("-c", "log_error_verbosity=terse") in zip(opcoes, opcoes[1:])
 
 
 # --- Os scripts, com programas de mentira ---

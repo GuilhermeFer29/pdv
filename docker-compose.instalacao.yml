@@ -35,6 +35,8 @@ services:
   banco:
     <<: *comum
     image: postgres:16-alpine
+    # Sem isto, cada erro deixaria no registro do banco o dado que o causou, como o telefone de um cliente cadastrado duas vezes.
+    command: ["postgres", "-c", "log_error_verbosity=terse"]
     environment: { POSTGRES_USER: pdv, POSTGRES_DB: pdv, POSTGRES_PASSWORD: "${SENHA_DO_BANCO}" }
     volumes: ["banco:/var/lib/postgresql/data"]
     healthcheck:
