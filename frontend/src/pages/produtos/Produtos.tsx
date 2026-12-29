@@ -13,8 +13,7 @@ import { CamposDaCategoria, conferirCategoria, type FichaDeCategoria } from './C
 import { abrirFicha, CamposDoProduto, conferirProduto, FICHA_NOVA, type FichaDeProduto } from './CamposDoProduto';
 
 const SEM_DADOS: Awaited<ReturnType<typeof listarCatalogo>> = { categorias: [], produtos: [], saldos: new Map() };
-// The API counts the stock of a product without a category.
-const SEM_CATEGORIA = { id: null, nome: 'Sem categoria', controla_estoque: true };
+const SEM_CATEGORIA = { id: null, nome: 'Sem categoria', controla_estoque: true }; // as the API does
 
 /** Out of the sale wins: an ingredient that was turned off is not used either. */
 const porQueNaoVende = ({ ativo, vendavel }: Produto) => (!ativo ? 'Fora da venda' : !vendavel ? 'Ingrediente' : null);
@@ -26,8 +25,7 @@ export function Produtos() {
   const tela = useCadastro(listarCatalogo);
   const { categorias, produtos, saldos } = tela.dados ?? SEM_DADOS;
   const [filtro, setFiltro] = useState<number | null>(null);
-  // Without the chosen category in the list, all of them are there.
-  const escolhida = categorias.find(({ id }) => id === filtro);
+  const escolhida = categorias.find(({ id }) => id === filtro); // without it in the list, all of them are there
   const categoriaDe = ({ categoria_id }: Produto) => categorias.find(({ id }) => id === categoria_id)?.id ?? null;
   const secoes = escolhida ? [escolhida] : [...categorias, ...(produtos.some((produto) => categoriaDe(produto) === null) ? [SEM_CATEGORIA] : [])];
   const vazia = categorias.length === 0;
@@ -65,7 +63,7 @@ export function Produtos() {
           </Card>
         ))}
       </Page>
-      <FormDialog title={produtos.find(({ id }) => id === produto.valores?.id)?.nome ?? 'Novo produto'} saveLabel="Salvar produto" {...produto.janela}>
+      <FormDialog title={produtos.find(({ id }) => id === produto.valores?.id)?.nome ?? 'Novo produto'} saveLabel="Salvar produto" enterSaves={false} {...produto.janela}>
         {produto.valores && <CamposDoProduto valores={produto.valores} erros={produto.erros} mudar={produto.mudar} categorias={categorias} produtos={produtos} />}
       </FormDialog>
       <FormDialog title={categoria.valores?.id ? 'Editar categoria' : 'Nova categoria'} saveLabel="Salvar categoria" {...categoria.janela}>

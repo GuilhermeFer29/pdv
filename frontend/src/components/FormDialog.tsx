@@ -1,20 +1,26 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { focarTitulo } from '../cadastro';
 import { Button } from './Button';
 import { Dialog } from './Dialog';
 import { Notice } from './Notice';
 
-type Props = { title: string; saveLabel: string; open: boolean; changed: boolean; attempts: number; sending: boolean; error: string | null; onSave: () => void; onClose: () => void; children: ReactNode };
+type Props = { title: string; saveLabel: string; enterSaves?: boolean; open: boolean; changed: boolean; attempts: number; sending: boolean; error: string | null; onSave: () => void; onClose: () => void; children: ReactNode };
 
 /**
- * A window that saves a record. The first field takes the focus and Enter saves, as in every form of HTML. What went wrong and no field can say (`error`) stays in view below the fields, with the save button.
+ * A window that saves a record. The first field takes the focus and Enter saves, as in every form of HTML, unless `enterSaves` is false: that is for a window used with a barcode reader,
+ * which types the numbers and presses Enter wherever the focus is, and would save the code inside the name. The buttons still answer to Enter. What went wrong and no field can say (`error`) stays in view below the fields, with the save button.
  * At each one of the `attempts` to save, the focus goes to the first field with an error. Closing it with something `changed` and not saved asks first, in the window itself.
+ * When it closes, the focus goes back to what opened it or, if that is gone, to the title of the screen.
  * While it is `sending` it does not close: whoever closed it would not know what came of it.
  */
-export function FormDialog({ title, saveLabel, open, changed, attempts, sending, error, onSave, onClose, children }: Props) {
+export function FormDialog({ title, saveLabel, enterSaves = true, open, changed, attempts, sending, error, onSave, onClose, children }: Props) {
   const ref = useRef<HTMLFormElement>(null);
-  // How many times the person asked to close: each one gives the focus to the question again.
-  const [asked, setAsked] = useState(0);
-  useEffect(() => { if (open) ref.current?.querySelector<HTMLElement>('input, button')?.focus(); }, [open, asked]);
+  const [asked, setAsked] = useState(0); // how many times the person asked to close: each one gives the focus to the question again
+  useEffect(() => {
+    const [form, focused] = [ref.current, document.activeElement];
+    if (open) form?.querySelector<HTMLElement>('input, button')?.focus();
+    else if (focused === document.body || form?.contains(focused)) focarTitulo();
+  }, [open, asked]);
   useEffect(() => { ref.current?.querySelector<HTMLElement>('input[aria-invalid="true"], [aria-invalid="true"] input')?.focus(); }, [attempts]);
 
   const close = () => { setAsked(0); onClose(); };
@@ -37,7 +43,7 @@ export function FormDialog({ title, saveLabel, open, changed, attempts, sending,
           </>
         ) : (
           <>
-            <div className="grid gap-lg [&_:is(input,button)]:scroll-mb-order-panel">{children}</div>
+            <div onKeyDown={(event) => { if (!enterSaves && event.key === 'Enter' && event.target instanceof HTMLInputElement) event.preventDefault(); }} className="grid gap-lg [&_:is(input,button)]:scroll-mb-order-panel">{children}</div>
             <div className="sticky -bottom-xl -mx-xl -mb-xl grid gap-md border-t border-border bg-surface px-xl py-md">
               <Notice tone="failure" message={error} />
               {/* Not `disabled`: that would take the focus from whoever uses the keyboard. */}

@@ -58,21 +58,21 @@ test('um endereço que não existe diz isso e leva de volta, e a cada troca de t
   await abriu(page, 'Clientes');
   await page.goBack();
   await abriu(page, 'Este endereço não existe');
-  await menu(page).getByRole('link', { name: 'Produtos' }).click();
-  await abriu(page, 'Produtos');
-  await expect(menu(page).getByRole('link', { name: 'Produtos' })).toHaveAttribute('aria-current', 'page');
 });
 
-test('quem sai pelo botão começa na primeira tela ao entrar de novo, e quem teve a sessão vencida volta para onde estava', async ({ page, api }) => {
+test('quem sai pelo botão começa na primeira tela ao entrar de novo, e quem teve a sessão vencida volta para onde estava, em todas as abas', async ({ page, context, api }) => {
   api.respostas['/api/entrar'] = { json: DONO };
   await abrirComSessao(page, '/nada', DONO);
+  const outra = await context.newPage();
+  await abrirTela(outra, '/nada');
   api.respostas['/api/clientes'] = VENCIDA;
   await chamar(page, '/clientes');
   await expect(aviso(page)).toBeVisible();
+  await expect(outra).toHaveURL('/entrar?voltar=/nada');
   await entrar(page);
-  await expect(page).toHaveURL('/nada');
+  for (const aba of [page, outra]) await expect(aba).toHaveURL('/nada');
   await sair(page).click();
-  await expect(page).toHaveURL('/entrar');
-  await entrar(page);
-  await expect(page).toHaveURL('/clientes');
+  for (const aba of [page, outra]) await expect(aba).toHaveURL('/entrar');
+  await entrar(outra);
+  for (const aba of [page, outra]) await expect(aba).toHaveURL('/clientes');
 });

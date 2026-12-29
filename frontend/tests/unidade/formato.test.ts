@@ -72,8 +72,7 @@ describe('quantidade em milésimos', () => {
   });
 
   it.each([[1500, '1,5'], [12000, '12'], [5, '0,005'], [1_000_000, '1000'], [999_999_999, '999999,999']])('escreve %i no campo como "%s", que se lê de volta igual', (milesimos, texto) => {
-    expect(digitarQuantidade(milesimos)).toBe(texto);
-    expect(lerQuantidade(texto)).toBe(milesimos);
+    expect([digitarQuantidade(milesimos), lerQuantidade(texto)]).toEqual([texto, milesimos]);
   });
 
   it('trata quantidade quebrada como erro', () => {

@@ -3,7 +3,7 @@ from datetime import date, datetime
 from enum import StrEnum
 from uuid import UUID
 
-from sqlalchemy import JSON, BigInteger, Column, UniqueConstraint
+from sqlalchemy import JSON, BigInteger, Column, Index, UniqueConstraint
 from sqlmodel import Field, SQLModel
 
 from app.models.base import agora, coluna_de_data
@@ -15,19 +15,24 @@ class TipoPedido(StrEnum):
     ENTREGA = "entrega"
 
 
-# O preparo e o pagamento são duas situações separadas. Aqui o pedido só nasce; as que vêm depois entram com os seus pedidos.
+# O preparo e o pagamento são duas situações separadas: a entrega sai antes de ser paga, e o pedido cancelado continua dizendo se tinha sido pago.
 class Preparo(StrEnum):
     NA_FILA = "na_fila"
+    PRONTO = "pronto"
+    ENTREGUE = "entregue"
+    CANCELADO = "cancelado"
 
 
 class Pagamento(StrEnum):
     A_RECEBER = "a_receber"
+    PAGO = "pago"
 
 
 class Order(SQLModel, table=True):
     __tablename__ = "pedidos"
     # A última garantia: nem o número do dia nem o identificador do aparelho se repetem na loja. Duas lojas podem ter os mesmos.
-    __table_args__ = (UniqueConstraint("loja_id", "dia", "numero"), UniqueConstraint("loja_id", "identificador"))
+    # O índice é da fila, consultada a cada 3 segundos: sem ele, cada consulta leria todos os pedidos que a loja já teve.
+    __table_args__ = (UniqueConstraint("loja_id", "dia", "numero"), UniqueConstraint("loja_id", "identificador"), Index("pedidos_por_preparo", "loja_id", "preparo"))
 
     id: int | None = Field(default=None, primary_key=True)
     loja_id: int = Field(foreign_key="lojas.id", index=True)
@@ -73,3 +78,21 @@ class OrderItem(SQLModel, table=True):
     # O nome e o preço de cada um. Sem o número do adicional, que muda a cada edição do produto.
     adicionais: list[dict[str, str | int]] = Field(sa_column=Column(JSON, nullable=False))
     observacao: str = Field(max_length=140)
+
+
+class OrderStep(SQLModel, table=True):
+    """Cada vez que o preparo de um pedido mudou, também quando voltou atrás. Uma linha nunca é alterada nem apagada."""
+
+    __tablename__ = "passos_do_pedido"
+
+    id: int | None = Field(default=None, primary_key=True)
+    loja_id: int = Field(foreign_key="lojas.id", index=True)
+    pedido_id: int = Field(foreign_key="pedidos.id", index=True)
+    # A situação em que o pedido ficou.
+    preparo: Preparo
+    usuario_id: int = Field(foreign_key="usuarios.id")
+    criado_em: datetime = Field(default_factory=agora, sa_column=coluna_de_data())
+    # Só no cancelamento: o motivo, se o lanche já estava feito e, quando a senha dele foi precisa, o dono que autorizou.
+    motivo: str | None = Field(default=None, max_length=200)
+    lanche_feito: bool | None = None
+    autorizado_por: int | None = Field(default=None, foreign_key="usuarios.id")

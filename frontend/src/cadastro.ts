@@ -12,28 +12,23 @@ function lerFalha(falha: unknown): ErroDaApi {
 
 /**
  * The path of a screen of records: it fetches when it opens, says that it is loading or what went wrong, tries again and tells what was done. `pagina` goes whole to the Page.
- * `buscar` comes from outside the component: a new function at each drawing would fetch without end. `atualizar` fetches again with the list still on the screen.
- * If it fails, `dados` stays: a window opened over the list still needs the record that it is changing.
+ * `buscar` comes from outside the component: a new function at each drawing would fetch without end.
+ * An old list is never there to be touched, because saving an old record undoes what was saved after it: `atualizar` keeps it only for whoever covers it with a window until the end, `recarregar` takes it away at once, and a failure takes its place.
  */
 export function useCadastro<Dados>(buscar: () => Promise<Dados>) {
   const [{ dados, falha }, setBusca] = useState<{ dados?: Dados; falha?: string }>({});
   const [aviso, avisar] = useState<string | null>(null);
   const ultima = useRef(0);
   const atualizar = useCallback(async () => {
-    ultima.current += 1;
-    const esta = ultima.current;
-    const busca = await buscar().then((novos) => ({ dados: novos, falha: undefined }), (causa) => ({ falha: lerFalha(causa).message }));
+    const esta = (ultima.current += 1);
+    const busca = await buscar().then((novos) => ({ dados: novos }), (causa) => ({ falha: lerFalha(causa).message }));
     // An answer that arrives after a newer call went out is old.
-    if (esta === ultima.current) setBusca((antes) => ({ ...antes, ...busca }));
+    if (esta === ultima.current) setBusca(busca);
   }, [buscar]);
   useEffect(() => { void atualizar(); }, [atualizar]);
-  const tentarDeNovo = () => { setBusca({}); focarTitulo(); void atualizar(); };
-  const pagina = {
-    loading: !dados && !falha,
-    failure: falha ? { message: falha, onRetry: tentarDeNovo } : undefined,
-    notice: { tone: 'success' as const, message: aviso, onClose: () => { avisar(null); focarTitulo(); } },
-  };
-  return { dados, pagina, atualizar, avisar };
+  const recarregar = () => { setBusca({}); focarTitulo(); void atualizar(); };
+  const notice = { tone: 'success' as const, message: aviso, onClose: () => { avisar(null); focarTitulo(); } };
+  return { dados, atualizar, recarregar, avisar, pagina: { loading: !dados && !falha, failure: falha ? { message: falha, onRetry: recarregar } : undefined, notice } };
 }
 
 type Registros = readonly { id: number; nome: string }[];
@@ -57,9 +52,10 @@ const FECHADA = { inicio: null, valores: null, tentativas: 0, enviando: false, e
 
 /**
  * The path of a window that saves a record: what is typed, what is wrong, sending it once and what came of it. `janela` goes whole to the FormDialog.
+ * After saving, it stays as it is, sending, until the new list arrives or fails.
  * When the answer is lost, nobody knows whether it was saved. So before creating it again it looks for a record with that name that was not on the screen: if there is one, it is changed, and nothing is registered twice.
  */
-export function useFicha<Valores extends { id: number | null }, Dados extends { nome: string }>({ atualizar, avisar }: Pick<ReturnType<typeof useCadastro>, 'atualizar' | 'avisar'>, { conferir, salvar, lista, listar, contar, unico }: Regras<Valores, Dados>) {
+export function useFicha<Valores extends { id: number | null }, Dados extends { nome: string }>({ atualizar, recarregar, avisar }: Pick<ReturnType<typeof useCadastro>, 'atualizar' | 'recarregar' | 'avisar'>, { conferir, salvar, lista, listar, contar, unico }: Regras<Valores, Dados>) {
   const [{ inicio, valores, tentativas, enviando, erro, repetido }, setEstado] = useState<Estado<Valores>>(FECHADA);
   const juntar = (parte: Partial<Estado<Valores>>) => setEstado((antes) => ({ ...antes, ...parte }));
   const perdida = useRef<{ dados: Dados; id: number | null } | null>(null);
@@ -74,7 +70,7 @@ export function useFicha<Valores extends { id: number | null }, Dados extends { 
   };
   const fechar = () => {
     setEstado(FECHADA);
-    if (perdida.current || repetido) void atualizar();
+    if (perdida.current || repetido) recarregar();
   };
   /** The number of the record that a lost answer may have left in the API. */
   const procurarPerdida = async () => {
@@ -92,9 +88,9 @@ export function useFicha<Valores extends { id: number | null }, Dados extends { 
     if (errada) return;
     try {
       await salvar(dados, valores.id ?? (await procurarPerdida()));
+      await atualizar();
       setEstado(FECHADA);
       avisar(contar(dados.nome, valores.id === null));
-      void atualizar();
     } catch (causa) {
       const { status, message } = lerFalha(causa);
       const recusada = status >= 400 && status < 500;

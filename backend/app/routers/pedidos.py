@@ -1,3 +1,5 @@
+from datetime import date
+
 from fastapi import APIRouter, Depends, Response, status
 from fastapi.responses import JSONResponse
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -31,6 +33,17 @@ async def listar_ultimos_do_cliente(cliente_id: int, contexto: Contexto = Depend
 @router.get("/produtos/mais-vendidos", response_model=list[int])
 async def listar_mais_vendidos(contexto: Contexto = Depends(exigir_balcao), session: AsyncSession = Depends(get_session)) -> list[int]:
     return await regras.listar_mais_vendidos(session, contexto.loja_id)
+
+
+@router.get("/pedidos", response_model=list[PedidoSaida])
+async def listar_do_dia(dia: date | None = None, contexto: Contexto = Depends(exigir_balcao), session: AsyncSession = Depends(get_session)) -> list[PedidoSaida]:
+    return await regras.listar_do_dia(session, contexto.loja_id, dia)
+
+
+# Antes da rota com o número, que tomaria "a-receber" por um.
+@router.get("/pedidos/a-receber", response_model=list[PedidoSaida])
+async def listar_a_receber(contexto: Contexto = Depends(exigir_balcao), session: AsyncSession = Depends(get_session)) -> list[PedidoSaida]:
+    return await regras.listar_a_receber(session, contexto.loja_id)
 
 
 @router.get("/pedidos/{pedido_id}", response_model=PedidoSaida)

@@ -23,10 +23,8 @@ export function lerSessao(): Sessao | null {
   }
 }
 
-export function guardarSessao(sessao: Sessao | null): void {
-  if (sessao) localStorage.setItem(CHAVE_DA_SESSAO, JSON.stringify(sessao));
-  else localStorage.removeItem(CHAVE_DA_SESSAO);
-}
+/** Leaving by the button writes "null", and a session that the API refused is erased: this is how the other tabs tell one from the other. */
+export const guardarSessao = (sessao: Sessao | null): void => localStorage.setItem(CHAVE_DA_SESSAO, JSON.stringify(sessao));
 
 /** The sentence for the person. The API writes its own; a list of refused fields is in the English of the library, and what is not JSON did not come from the API. */
 function escreverErro(dados: unknown): string {
@@ -50,7 +48,7 @@ export async function api<T>(caminho: string, { corpo, metodo = corpo === undefi
   }).catch(() => null);
   // A late refusal of an old session says nothing about the one that is stored now. A call that found none stored, because another tab left, ends here too.
   if (resposta?.status === 401 && !semSessao && lerSessao()?.token === token) {
-    guardarSessao(null);
+    localStorage.removeItem(CHAVE_DA_SESSAO);
     window.dispatchEvent(new Event(SESSAO_TERMINOU));
   }
   const dados: unknown = (await resposta?.json().catch(() => null)) ?? null;

@@ -6,7 +6,8 @@ from uuid import UUID
 from pydantic import AfterValidator, BaseModel, BeforeValidator, Field
 
 from app.models import Pagamento, Preparo, TipoPedido
-from app.schemas.base import Aparado
+from app.schemas.base import Aparado, Texto
+from app.schemas.caixa import ParteSaida
 from app.schemas.clientes import EnderecoDados, EnderecoSaida
 
 
@@ -53,6 +54,15 @@ class PedidoDados(BaseModel, extra="forbid"):
     total_centavos: int = Field(ge=0, strict=True)
 
 
+class CancelarDados(BaseModel, extra="forbid"):
+    motivo: Aparado = Field(min_length=1, max_length=200)
+    # Sem valor padrão: é ele que decide se o estoque volta ou vira perda.
+    lanche_feito: bool = Field(strict=True)
+    # Só para o atendente cancelar um pedido pago. O e-mail diz de qual dono é a senha, quando a loja tem mais de um.
+    senha_do_dono: Texto | None = Field(default=None, max_length=128)
+    email_do_dono: Aparado | None = Field(default=None, max_length=254)
+
+
 class AdicionalVendidoSaida(BaseModel):
     nome: str
     preco_centavos: int
@@ -68,6 +78,15 @@ class ItemDoPedidoSaida(BaseModel):
     remocoes: list[str]
     adicionais: list[AdicionalVendidoSaida]
     observacao: str
+
+
+class CancelamentoSaida(BaseModel):
+    motivo: str
+    lanche_feito: bool
+    cancelado_por: str
+    # O dono da senha. Nulo quando ela não foi precisa.
+    autorizado_por: str | None
+    cancelado_em: datetime
 
 
 # Sem `loja_id`: a loja nunca sai na resposta.
@@ -87,3 +106,6 @@ class PedidoSaida(BaseModel):
     criado_em: datetime
     registrado_por: str
     itens: list[ItemDoPedidoSaida]
+    # Só as partes que valem: a que foi trocada numa correção não aparece.
+    pagamentos: list[ParteSaida]
+    cancelamento: CancelamentoSaida | None
