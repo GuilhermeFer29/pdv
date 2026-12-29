@@ -98,7 +98,7 @@ Ele confere o arquivo, explica o que vai acontecer e pede para você escrever um
 
 Se você fechar o terminal, apertar Ctrl+C ou a conexão cair no meio, ele para e liga o sistema de novo sozinho. O que aconteceu fica escrito no arquivo `restaurar.log`, nesta pasta.
 
-Se **faltar luz** no meio, ninguém liga o sistema de novo: quando o computador voltar, rode `./instalar.sh`. Valem os dados de antes ou, se a luz caiu bem no fim, os do backup. Entre no sistema e confira. Se ainda for o de antes, comece a restauração de novo.
+Se **faltar luz** no meio, ninguém liga o sistema de novo: quando o computador voltar, rode `./instalar.sh` (sem internet, veja a parte 4). Valem os dados de antes ou, se a luz caiu bem no fim, os do backup. Entre no sistema e confira. Se ainda for o de antes, comece a restauração de novo.
 
 Cada vez que se restaura, os dados de antes também continuam guardados dentro do banco, ocupando espaço. Quem instalou pode apagar depois, com calma.
 
@@ -162,7 +162,7 @@ Não há instalador para Windows, e este caminho **ainda não foi testado**. O s
 | "Não consigo usar a pasta de backup" | O disco dela pode estar desligado. Ligue e rode de novo. Se a pasta ficou de outro dono: `sudo chown -R "$USER" backups` |
 | A tela **Loja** avisa que falta backup | `docker compose -p pdv-loja logs --tail 20 backup` mostra o motivo. Quase sempre é disco cheio ou desligado |
 | "Falta o arquivo instalacao.env" | Traga de volta a cópia que você guardou. Se ela se perdeu, veja abaixo |
-| O computador ligou e o sistema não voltou | `./instalar.sh` |
+| O computador ligou e o sistema não voltou | `./instalar.sh` (sem internet, veja a parte 4) |
 | "O sistema não subiu", depois de atualizar | Siga os dois passos que ele mostra, os mesmos da parte 5 |
 | O sistema não abre | `docker compose -p pdv-loja logs --tail 50 sistema` mostra o motivo. Mande essas linhas a quem instalou |
 
