@@ -1,22 +1,41 @@
 import { useState, type SubmitEvent } from 'react';
-import { Navigate } from 'react-router-dom';
+import { Navigate, useSearchParams, type Location } from 'react-router-dom';
+import { abrirSessao } from '../api/acesso';
 import { ErroDaApi } from '../api/cliente';
 import { Button } from '../components/Button';
 import { Card } from '../components/Card';
 import { TextField } from '../components/TextField';
 import { useSessao } from '../sessao';
 
+/** The address of this screen for someone who wanted to go somewhere else: it carries that place, with its slashes readable. */
+export function levarAEntrar({ pathname, search, hash }: Location): string {
+  const destino = `${pathname}${search}${hash}`;
+  return destino === '/' ? '/entrar' : `/entrar?voltar=${encodeURIComponent(destino).replaceAll('%2F', '/')}`;
+}
+
+/** Where to go after entering. Anyone can write a link with `voltar`, so only a place of this site is followed; "//name" would be another site. */
+function lerDestino(voltar: string | null): string {
+  try {
+    const { origin, pathname, search, hash } = new URL(voltar ?? '/', window.location.origin);
+    return origin === window.location.origin && !pathname.startsWith('//') ? `${pathname}${search}${hash}` : '/';
+  } catch {
+    return '/';
+  }
+}
+
 export function Entrar() {
   const { sessao, terminou, entrar } = useSessao();
+  const [parametros] = useSearchParams();
   const [enviando, setEnviando] = useState(false);
   const [erro, setErro] = useState<{ email?: string; senha?: string; geral?: string } | null>(null);
-  if (sessao) return <Navigate to="/" replace />;
+  if (sessao) return <Navigate to={lerDestino(parametros.get('voltar'))} replace />;
 
   const enviar = async (evento: SubmitEvent<HTMLFormElement>) => {
     evento.preventDefault();
     if (enviando) return;
     // The password is read from its field only now: it is never kept in the state of the page.
-    const { email, senha } = evento.currentTarget.elements as unknown as Record<'email' | 'senha', HTMLInputElement>;
+    const formulario = evento.currentTarget;
+    const { email, senha } = formulario.elements as unknown as Record<'email' | 'senha', HTMLInputElement>;
     const recusar = (campo: HTMLInputElement, frase: string) => {
       setErro({ [campo.name]: frase });
       campo.focus();
@@ -26,7 +45,9 @@ export function Entrar() {
     setErro(null);
     setEnviando(true);
     try {
-      await entrar(email.value, senha.value);
+      const nova = await abrirSessao(email.value, senha.value);
+      // The form leaves the page when someone enters in another tab. If that person has left since, an answer to the old form would bring in who no longer asks.
+      if (formulario.isConnected) entrar(nova);
     } catch (falha) {
       if (!(falha instanceof ErroDaApi)) throw falha;
       if (falha.status !== 401) return setErro({ geral: falha.message });
