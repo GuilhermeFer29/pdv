@@ -41,7 +41,7 @@ async def test_saldo_e_a_soma_do_livro_e_a_contagem_lanca_a_diferenca_mesmo_quan
     # Do mais recente para o mais antigo. A perda entra negativa, a contagem entra como a diferença, e a segunda contagem, igual ao saldo, fica registrada com zero.
     esperado = [("contagem", 0, ""), ("contagem", -2000, "Balanço"), ("perda", -2000, "amassou"), ("entrada", 24_000, "")]
     # Igualdade exata: a resposta não traz nenhum campo a mais, como a loja.
-    fixos = {"produto_id": refri["id"], "usuario_id": dono.usuario_id}
+    fixos = {"produto_id": refri["id"], "usuario_id": dono.usuario_id, "pedido_id": None}
     assert movimentos == [{**fixos, "id": feito["id"], "criado_em": feito["criado_em"], "tipo": tipo, "quantidade": quantidade, "motivo": motivo} for feito, (tipo, quantidade, motivo) in zip(movimentos, esperado, strict=True)]
     assert movimentos == [resposta.json() for resposta in reversed(lancados)] and sum(movimento["quantidade"] for movimento in movimentos) == 20_000
     # A data vem no formato ISO e com fuso: sem fuso, a comparação nem roda.
@@ -155,7 +155,7 @@ async def test_produto_de_outra_loja_nao_existe_para_o_estoque_e_uma_loja_nao_ve
 async def test_saldo_soma_todo_tipo_de_movimento_da_loja_e_nenhuma_linha_de_outra_loja(client, dono, outra_loja):
     refri = (await gravar(client, dono, "produtos")).json()
     await lancar(client, dono, "entradas", refri, 10_000)
-    # Linhas que a API não escreve: a venda e o cancelamento são da fase 2, e a de outra loja com este produto só existiria por defeito.
+    # Linhas que as rotas do estoque não escrevem: a venda e o cancelamento são do pedido, e a de outra loja com este produto só existiria por defeito.
     for quem, tipo, quantidade in ((dono, "venda", -3000), (dono, "cancelamento", 1000), (outra_loja, "entrada", 70_000)):
         await plantar_movimento(quem, refri, tipo, quantidade)
 

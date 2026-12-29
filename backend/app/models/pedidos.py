@@ -12,7 +12,6 @@ from app.models.base import agora, coluna_de_data
 class TipoPedido(StrEnum):
     BALCAO = "balcao"
     RETIRADA = "retirada"
-    # Ainda recusada: precisa de cliente e endereço.
     ENTREGA = "entrega"
 
 
@@ -40,8 +39,13 @@ class Order(SQLModel, table=True):
     dia: date
     numero: int = Field(ge=1)
     tipo: TipoPedido
-    # De quem pediu. Vazio quando ninguém disse.
+    # De quem pediu: o que o atendente escreveu ou, sem isso, o do cadastro. Vazio quando ninguém disse.
     nome: str = Field(max_length=120)
+    # O cliente do cadastro, quando há. O telefone é uma cópia, como o nome.
+    cliente_id: int | None = Field(default=None, foreign_key="clientes.id", index=True)
+    telefone: str | None = Field(default=None, max_length=11)
+    # Só na entrega: onde o cliente pediu desta vez, que pode não estar no cadastro.
+    endereco: dict[str, str] | None = Field(default=None, sa_column=Column(JSON(none_as_null=True)))
     # Só no balcão. Nula quando o pedido não é de mesa nenhuma.
     mesa: str | None = Field(default=None, max_length=20)
     preparo: Preparo = Field(default=Preparo.NA_FILA)
@@ -66,4 +70,6 @@ class OrderItem(SQLModel, table=True):
     unidades: int = Field(ge=1)
     # As observações prontas escolhidas, como "sem cebola", e a que foi escrita à mão.
     remocoes: list[str] = Field(sa_column=Column(JSON, nullable=False))
+    # O nome e o preço de cada um. Sem o número do adicional, que muda a cada edição do produto.
+    adicionais: list[dict[str, str | int]] = Field(sa_column=Column(JSON, nullable=False))
     observacao: str = Field(max_length=140)

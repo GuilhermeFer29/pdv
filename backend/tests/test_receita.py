@@ -144,7 +144,7 @@ async def test_ingrediente_de_outra_loja_ou_que_nao_existe_nao_entra_na_receita_
 
     # O ingrediente de outra loja recebe a mesma resposta do que não existe, ou de um número que nem cabe no banco, mesmo ao lado de um da própria loja.
     for numero in (itens["pao"]["id"], 999_999, 0, -1, 2**31, 10**30):
-        for campos in ({"tipo": "composto", "receita": [item(feijao), item({"id": numero})]}, {"adicionais": [extra(feijao), extra({"id": numero})]}):
+        for campos in ({"tipo": "composto", "receita": [item(feijao), item({"id": numero})]}, {"adicionais": [extra(feijao), extra({"id": numero}, nome="Outro")]}):
             for rota in ("produtos", f"produtos/{arroz['id']}"):
                 resposta = await gravar(client, outra_loja, rota, **campos)
                 assert (resposta.status_code, resposta.json()) == (404, {"detail": "Ingrediente não encontrado"}), (numero, campos, rota)
@@ -159,7 +159,7 @@ async def test_duas_trocas_da_mesma_receita_ao_mesmo_tempo_deixam_uma_delas_inte
     itens = await montar_lanchonete(client, dono)
     rota = f"produtos/{itens['xbacon']['id']}"
     simples = {"tipo": "composto", "receita": [item(itens["pao"])], "adicionais": [extra()]}
-    duplo = {"tipo": "composto", "receita": [item(itens["carne"], 2000), item(itens["pao"], 2000)], "adicionais": [extra(itens["carne"]), extra(itens["bacon"])]}
+    duplo = {"tipo": "composto", "receita": [item(itens["carne"], 2000), item(itens["pao"], 2000)], "adicionais": [extra(itens["carne"]), extra(itens["bacon"], nome="Outro")]}
 
     trocas = await ao_mesmo_tempo(client, dono, {"rota": rota, **simples}, {"rota": rota, **duplo})
 
