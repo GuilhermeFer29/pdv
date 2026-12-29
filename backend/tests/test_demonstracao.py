@@ -1,10 +1,10 @@
 """A loja de demonstração: o mês inventado, a entrada com um toque, a volta ao início e a recusa de tudo isso numa loja de verdade."""
+import asyncio
 import json
 import re
 import subprocess
 import sys
-from datetime import UTC, date, datetime, timedelta
-from pathlib import Path
+from datetime import UTC, date, datetime
 from types import SimpleNamespace
 
 import pytest
@@ -19,7 +19,7 @@ from app.services.demonstracao import FRASE, LIMITE_DE_ENTRADAS, _entradas
 from app.services.pedidos import BRASILIA
 from scripts.semear import Recusa, semear_demonstracao
 from scripts.voltar_ao_inicio import voltar_ao_inicio
-from tests.ajudas import Acesso, cancelar, enviar, fechar, gravar, guardado, lancar, montar_lanchonete, pedir, ver
+from tests.ajudas import Acesso, cancelar, enviar, fechar, gravar, guardado, lancar, montar_lanchonete, ver
 from tests.test_instalacao import DOCKER, RAIZ, chamadas, configurar, criar_loja, fingir, oficina, rodar  # noqa: F401  As peças que já trocam a configuração e rodam os scripts.
 from tests.test_semear import BACKEND, semear, tudo
 
@@ -56,15 +56,8 @@ async def entrar(http, perfil: Perfil = Perfil.DONO) -> Acesso:
     return Acesso(loja_id=0, usuario_id=0, email="", cabecalho={"Authorization": f"Bearer {sessao['token']}"}, nome=sessao["nome"])
 
 
-async def relatorio(http, quem, de: str, ate: str) -> dict:
-    return (await http.get("/api/relatorios", params={"de": de, "ate": ate}, headers=quem.cabecalho)).json()
-
-
 def comando(modulo: str, *argumentos: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run([sys.executable, "-m", modulo, *argumentos], cwd=BACKEND, capture_output=True, text=True)
-
-
-# --- Só numa demonstração ---
 
 
 async def test_sem_a_configuracao_ou_com_um_valor_estranho_nada_responde_nem_no_banco_da_demonstracao(ligar, configurar, client):  # noqa: F811
@@ -117,21 +110,18 @@ async def test_o_comando_cria_a_demonstracao_uma_vez_e_ela_nao_divide_o_banco_co
     assert volta.returncode == 0 and "voltou ao início" in volta.stdout and [loja["id"] for loja in await guardado(Store)] == [2], volta.stderr
 
 
-# --- O mês ---
-
-
 async def test_o_mes_tem_cara_de_verdade_e_e_sempre_o_mesmo(ligar):
     http = await ligar(dias=30)
     dono = await entrar(http)
-    mes = await relatorio(http, dono, "2026-11-30", "2026-12-29")
+    mes = await ver(http, dono, "relatorios?de=2026-11-30&ate=2026-12-29")
 
     # A foto da tela usa estes números: um gerador que muda, ou que sorteia de outro jeito a cada vez, aparece aqui.
     assert mes == json.loads(FOTO.read_text())
     horas = {linha["hora"]: linha["pedidos"] for linha in mes["horas"]}
     assert min(horas[12], horas[19]) > 2 * max(horas[10], horas[15], horas[16])
-    dias = [date.fromisoformat("2026-11-30") + timedelta(days=dia) for dia in range(29)]
-    por_dia = {dia: (await relatorio(http, dono, str(dia), str(dia)))["resumo"]["pedidos"] for dia in dias[-14:]}
-    assert min(pedidos for dia, pedidos in por_dia.items() if dia.weekday() >= 5) > max(pedidos for dia, pedidos in por_dia.items() if dia.weekday() < 4)
+    # Das duas semanas de 14 a 27 de dezembro, o sábado ou domingo mais fraco vende mais que o melhor dia de segunda a quinta.
+    por_dia = {dia: (await ver(http, dono, f"relatorios?de=2026-12-{dia}&ate=2026-12-{dia}"))["resumo"]["pedidos"] for dia in range(14, 28)}
+    assert min(por_dia[dia] for dia in (19, 20, 26, 27)) > max(por_dia[dia] for dia in (14, 15, 16, 17, 21, 22, 23, 24))
     assert all(tipo["pedidos"] > 200 for tipo in mes["tipos"]) and all(forma["recebido_centavos"] > 500_000 for forma in mes["formas"])
     assert mes["resumo"]["taxas_de_entrega_centavos"] > 0 and mes["recebido"]["devolvido_centavos"] > 0 and mes["perdas"]
     assert 0.01 < len(mes["cancelamentos"]) / mes["resumo"]["pedidos"] < 0.05 and mes["sem_custo"] == []
@@ -143,13 +133,13 @@ async def test_o_mes_tem_cara_de_verdade_e_e_sempre_o_mesmo(ligar):
 async def test_tudo_fecha_pelas_contas_do_relatorio_do_caixa_e_do_estoque(ligar):
     http = await ligar(dias=7)
     dono = await entrar(http)
-    contas = await relatorio(http, dono, "2026-12-22", "2026-12-29")
+    contas = await ver(http, dono, "relatorios?de=2026-12-22&ate=2026-12-29")
     somar = lambda linhas, campo: sum(linha[campo] for linha in linhas)  # noqa: E731
 
     vendido = somar(contas["produtos"], "vendido_centavos") + somar(contas["adicionais"], "vendido_centavos") + contas["resumo"]["taxas_de_entrega_centavos"]
     assert contas["resumo"]["vendido_centavos"] == vendido == somar(contas["tipos"], "vendido_centavos") == somar(contas["horas"], "vendido_centavos")
     # Todo pedido, pelas contas que a API faz de novo com os itens e as partes dele.
-    pedidos = [pedido for dia in range(22, 30) for pedido in (await http.get("/api/pedidos", params={"dia": f"2026-12-{dia}"}, headers=dono.cabecalho)).json()]
+    pedidos = [pedido for dia in range(22, 30) for pedido in await ver(http, dono, f"pedidos?dia=2026-12-{dia}")]
     for pedido in pedidos:
         assert pedido["total_centavos"] == somar(pedido["itens"], "total_centavos") + pedido["taxa_de_entrega_centavos"]
         assert somar(pedido["pagamentos"], "valor_centavos") == (pedido["total_centavos"] if pedido["pagamento"] == "pago" else 0)
@@ -204,9 +194,6 @@ async def test_nenhum_nome_telefone_ou_email_e_de_alguem(ligar):
     assert {pedido["endereco"]["bairro"] for pedido in pedidos if pedido["endereco"]} == {"Centro", "Jardim das Frutas", "Vila do Pomar"}
 
 
-# --- Entrar com um toque ---
-
-
 async def test_cada_perfil_entra_com_um_toque_sem_senha_nenhuma_e_so_como_uma_pessoa_da_demonstracao(ligar):
     http = await ligar()
     for perfil in Perfil:
@@ -243,9 +230,6 @@ async def test_ninguem_muda_a_loja_as_pessoas_nem_as_senhas_e_a_frase_diz_por_qu
     assert await tudo() == antes
 
 
-# --- A volta ao início ---
-
-
 async def test_a_volta_desfaz_o_que_os_visitantes_fizeram_termina_as_sessoes_e_traz_o_movimento_para_hoje(ligar, relogio):
     http = await ligar()
     dono, listas = await entrar(http), ("clientes", "categorias", "fila", "estoque/saldos", "caixas")
@@ -263,14 +247,19 @@ async def test_a_volta_desfaz_o_que_os_visitantes_fizeram_termina_as_sessoes_e_t
     de_volta = await entrar(http)
     assert [sem_numero(await ver(http, de_volta, lista)) for lista in listas] == antes and "Rabisco" not in str(await tudo())
     assert len(await guardado(Store)) == 1 and (await ver(http, de_volta, "caixa")) is not None
-    # Dias depois, a fila que ficou velha volta a ser de agora.
+    # Dias depois, a fila que ficou velha volta a ser de agora. Quem chama no meio espera, e nenhuma chamada cai.
     relogio("2027-01-08T13:00")
     assert min(pedido["minutos"] for pedido in await ver(http, de_volta, "fila")) > 10_000
-    await voltar_ao_inicio()
+    for _ in range(3):
+        volta = asyncio.create_task(voltar_ao_inicio())
+        while not volta.done():
+            await asyncio.sleep(0.05)
+            respostas = await asyncio.gather(http.get("/api/fila", headers=de_volta.cabecalho), enviar(http, de_volta, "caixa/abrir", fundo_centavos=0), *[http.post("/api/demonstracao/entrar", json={"perfil": "dono"}) for _ in range(3)])
+            assert {resposta.status_code for resposta in respostas} <= {200, 401, 409, 503}
     assert max(pedido["minutos"] for pedido in await ver(http, await entrar(http), "fila")) < 30 and max(pedido["dia"] for pedido in await guardado(Order)) == date(2027, 1, 8)
 
 
-async def test_com_outra_loja_no_banco_ou_uma_falha_no_meio_a_demonstracao_fica_como_estava(ligar, monkeypatch):
+async def test_com_outra_loja_no_banco_ou_uma_falha_no_meio_a_demonstracao_fica_como_estava(ligar):
     http = await ligar()
     antes = await tudo()
     async with app_database.async_session_maker() as session:
@@ -289,9 +278,6 @@ async def test_com_outra_loja_no_banco_ou_uma_falha_no_meio_a_demonstracao_fica_
     with pytest.raises(Recusa, match="Nada foi apagado"):
         await voltar_ao_inicio()
     assert await tudo() == com_outra
-
-
-# --- A instalação ---
 
 
 def test_instalada_com_a_variavel_nasce_a_demonstracao_e_a_loja_que_ja_existe_continua_de_verdade(oficina):  # noqa: F811

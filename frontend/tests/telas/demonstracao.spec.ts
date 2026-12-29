@@ -43,8 +43,8 @@ test('com um toque o visitante entra em cada perfil, sem ver nem escrever senha 
     expect(api.pedidos.filter((pedido) => pedido.url().endsWith('/entrar')).splice(i).map((pedido) => pedido.postDataJSON() as unknown)).toEqual([{ perfil }]);
     await sair(page).click();
   }
-  for (const [resposta, frase] of [[recusa(429, 'Muita gente entrou agora. Espere 10 segundos e toque de novo.'), 'Muita gente entrou agora. Espere 10 segundos e toque de novo.'], [null, SEM_CONEXAO]] as const) {
-    api.respostas['/api/demonstracao/entrar'] = resposta;
+  for (const frase of ['Muita gente entrou agora. Espere 10 segundos e toque de novo.', SEM_CONEXAO]) {
+    api.respostas['/api/demonstracao/entrar'] = frase === SEM_CONEXAO ? null : recusa(429, frase);
     await botao(page, 'Ver como dono').click();
     await expect(aviso(page)).toHaveText(frase);
     await expect(entradas(page)).toHaveText(VER_COMO);
