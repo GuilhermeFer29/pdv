@@ -16,6 +16,14 @@ Notas opcionais das revisões, para resolver juntas no último pedido da fase 2.
 - As perdas e os cancelamentos do relatório vêm todos, sem limite de linhas, num período grande.
 - Com muitas estações abertas, duas podem cair na mesma porta de teste; a segunda falha dizendo que a porta está em uso.
 
+## Instalação
+
+- Com o segundo disco desligado, a pasta de backup é criada no disco principal, sem avisar.
+- Várias tentativas de atualizar no mesmo dia ocupam várias das 30 vagas de cópia.
+- Rodado por outro usuário, o `instalar.sh` para num erro cru do `chmod`.
+- O site montado não manda `X-Content-Type-Options` nem `frame-ancestors`.
+- Dois `restaurar.sh`, ou um deles e o `instalar.sh`, podem rodar ao mesmo tempo: um `flock` evitaria.
+
 ## Telas
 
 - Um `aria-describedby` passado de fora para o `TextField` desliga o texto do erro.
@@ -43,11 +51,3 @@ Notas opcionais das revisões, para resolver juntas no último pedido da fase 2.
 - O bloco de produto com o selo "Acabando" precisa de cerca de 170 px: em 1366 px cabem 4 colunas, e não as 5 do `DESIGN.md`.
 - A barra da fila precisa de `relative`, para o texto do leitor de tela não criar rolagem.
 - Tocar num produto esgotado precisa explicar o motivo.
-
-## Instalação
-
-- Com o segundo disco desligado, a pasta de backup é criada no disco principal, sem avisar.
-- Várias tentativas de atualizar no mesmo dia ocupam várias das 30 vagas de cópia.
-- Rodado por outro usuário, o `instalar.sh` para num erro cru do `chmod`.
-- O site montado não manda `X-Content-Type-Options` nem `frame-ancestors`.
-- Dois `restaurar.sh`, ou um deles e o `instalar.sh`, podem rodar ao mesmo tempo: um `flock` evitaria.
