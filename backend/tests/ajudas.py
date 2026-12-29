@@ -52,6 +52,7 @@ CATEGORIA = {"nome": "Bebidas", "ordem": 1, "controla_estoque": True}
 PRODUTO = {
     "nome": "Refrigerante lata", "categoria_id": None, "preco_centavos": 700, "unidade": "un", "estoque_minimo": 6000, "vendavel": True, "ativo": True,
     "remocoes": [], "ncm": None, "cest": None, "origem": None, "csosn": None, "cclasstrib": None,
+    "codigo_de_barras": None, "custo_centavos": None,
     # Os três últimos só existem na resposta: enviados junto, não valem. Quem decide são o tipo, a categoria e o livro do estoque, aqui ainda sem movimento.
     "tipo": "unidade", "receita": [], "adicionais": [], "controla_estoque": True, "disponivel": None, "situacao": "ok",
 }
@@ -63,6 +64,11 @@ FALTA = object()
 
 async def ver(client, quem: Acesso, rota: str):
     return (await client.get(f"/api/{rota}", headers=quem.cabecalho)).json()
+
+
+def como_ve(perfil: Perfil, *produtos: dict) -> list[dict]:
+    """Os produtos como a lista os mostra a este perfil: iguais aos do dono, só que sem o custo."""
+    return [{campo: valor for campo, valor in produto.items() if perfil is Perfil.DONO or campo != "custo_centavos"} for produto in produtos]
 
 
 async def gravar(client, quem: Acesso, rota: str, **campos):

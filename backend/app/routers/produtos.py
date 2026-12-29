@@ -4,7 +4,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from app.database import get_session
 from app.deps import Contexto, exigir_dono, get_contexto
 from app.models import Category
-from app.schemas.produtos import CategoriaDados, CategoriaSaida, ProdutoDados, ProdutoSaida
+from app.schemas.produtos import CategoriaDados, CategoriaSaida, ProdutoAlterar, ProdutoDados, ProdutoDoDono, ProdutoSaida
 from app.services import produtos as regras
 
 router = APIRouter(tags=["produtos"])
@@ -25,16 +25,16 @@ async def alterar_categoria(categoria_id: int, dados: CategoriaDados, contexto: 
     return await regras.salvar_categoria(session, contexto.loja_id, dados, categoria_id)
 
 
-@router.get("/produtos", response_model=list[ProdutoSaida])
-async def listar_produtos(contexto: Contexto = Depends(get_contexto), session: AsyncSession = Depends(get_session)) -> list[ProdutoSaida]:
-    return await regras.listar_produtos(session, contexto.loja_id)
+@router.get("/produtos", response_model=list[ProdutoDoDono] | list[ProdutoSaida])
+async def listar_produtos(contexto: Contexto = Depends(get_contexto), session: AsyncSession = Depends(get_session)) -> list[ProdutoDoDono] | list[ProdutoSaida]:
+    return await regras.listar_produtos(session, contexto)
 
 
-@router.post("/produtos", response_model=ProdutoSaida, status_code=status.HTTP_201_CREATED)
-async def criar_produto(dados: ProdutoDados, contexto: Contexto = Depends(exigir_dono), session: AsyncSession = Depends(get_session)) -> ProdutoSaida:
+@router.post("/produtos", response_model=ProdutoDoDono, status_code=status.HTTP_201_CREATED)
+async def criar_produto(dados: ProdutoDados, contexto: Contexto = Depends(exigir_dono), session: AsyncSession = Depends(get_session)) -> ProdutoDoDono:
     return await regras.salvar_produto(session, contexto.loja_id, dados)
 
 
-@router.put("/produtos/{produto_id}", response_model=ProdutoSaida)
-async def alterar_produto(produto_id: int, dados: ProdutoDados, contexto: Contexto = Depends(exigir_dono), session: AsyncSession = Depends(get_session)) -> ProdutoSaida:
+@router.put("/produtos/{produto_id}", response_model=ProdutoDoDono)
+async def alterar_produto(produto_id: int, dados: ProdutoAlterar, contexto: Contexto = Depends(exigir_dono), session: AsyncSession = Depends(get_session)) -> ProdutoDoDono:
     return await regras.salvar_produto(session, contexto.loja_id, dados, produto_id)
