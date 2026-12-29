@@ -23,13 +23,13 @@ const jaEntrou = (enviado: Interrompida['enviado']) => registrarPedido({ ...envi
 });
 const CHAVE = 'pdv-venda';
 const diaDe = (quando: number) => new Date(quando).toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' }); // "2026-12-29", which compares as a text
-const lerGuardada = (): Partial<Interrompida & { de: string }> => { try { return JSON.parse(localStorage.getItem(CHAVE) ?? '{}') as object; } catch { return {}; } };
+const lerGuardada = (): Partial<Interrompida & { de: string }> => { try { return (JSON.parse(localStorage.getItem(CHAVE) ?? '{}') as object | null) ?? {}; } catch { return {}; } };
 const apagar = () => { try { localStorage.removeItem(CHAVE); } catch { /* with the storage turned off there is nothing in it */ } };
 /** What this person left in the middle today. What is of another day goes away, whoever it is from, and what cannot be read counts as nothing. */
 function lerInterrompida(quem: string): Interrompida | null {
   const { de, ...interrompida } = lerGuardada();
   if (interrompida.quando && diaDe(interrompida.quando) < diaDe(Date.now())) apagar();
-  else if (de === quem && interrompida.enviado?.itens.length) return interrompida as Interrompida;
+  else if (de === quem && interrompida.quando && Array.isArray(interrompida.enviado?.itens) && interrompida.enviado.itens.length) return interrompida as Interrompida;
   return null;
 }
 /** One sale for each browser: the last one that changed. It goes away as soon as it is registered or has nothing in it, and a tab only takes away the one that it wrote (`minha`, its number): another tab may be in the middle of a sale. The answer is whether nothing would be lost now. Without room for it, what was there before goes away too, because it no longer says how the sale is. */

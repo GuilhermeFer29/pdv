@@ -520,3 +520,17 @@ test('com duas abas, uma vazia não apaga a venda que a outra guardou, e cada um
   await tocar(page, 'Descartar');
   expect(await guardado(page)).toBeNull();
 });
+
+test('o que está guardado no navegador e não dá para ler não derruba a tela: a venda começa vazia', async ({ page }) => {
+  await pedir(page, 'X-bacon');
+  const { de, quando, enviado } = JSON.parse((await guardado(page))!) as { de: string; quando: number; enviado: object };
+  for (const estragado of ['isto não é JSON', 'null', '5', { de, quando }, { de, quando, enviado: {} }, { de, quando, enviado: { ...enviado, itens: 'x' } }, { de, enviado }]) {
+    // The page keeps its own sale until it goes away, so the text is changed as the next one opens.
+    await page.addInitScript((texto) => localStorage.setItem('pdv-venda', texto), typeof estragado === 'string' ? estragado : JSON.stringify(estragado));
+    await page.reload();
+    await expect(page.getByText('O pedido está vazio.'), JSON.stringify(estragado)).toBeVisible();
+    await expect(interrompida(page)).toHaveCount(0);
+  }
+  await pedir(page, 'X-tudo');
+  await expect(itens(page)).toHaveCount(1);
+});
