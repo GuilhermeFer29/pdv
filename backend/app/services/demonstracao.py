@@ -35,6 +35,7 @@ async def por_marca(session: AsyncSession, loja_id: int) -> None:
 
 
 async def achar_loja(session: AsyncSession) -> int | None:
+    """O número dela, ou nada: sem a configuração, este banco é o de uma loja comum."""
     return await ler_marca(session) if get_settings().demonstracao else None
 
 
@@ -58,5 +59,8 @@ async def abrir_sessao(session: AsyncSession, perfil: Perfil) -> Sessao:
     if loja_id is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
     _conferir_espera()
-    usuario = (await session.exec(da_loja(User, loja_id).where(User.perfil == perfil, User.ativo).order_by(User.id).limit(1))).one()
+    usuario = (await session.exec(da_loja(User, loja_id).where(User.perfil == perfil, User.ativo).order_by(User.id).limit(1))).first()
+    if usuario is None:
+        # A volta ao início acabou entre as duas consultas: esta loja já não existe.
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="A demonstração acabou de voltar ao início. Toque de novo para entrar.")
     return Sessao(**(await descrever(session, usuario)).model_dump(), token=create_access_token(usuario.id))
