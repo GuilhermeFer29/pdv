@@ -4,7 +4,7 @@ import asyncio
 import pytest
 
 from app.models import Perfil
-from tests.ajudas import CATEGORIA, FALTA, PRODUTO, criar_acesso, gravar, ver
+from tests.ajudas import CATEGORIA, FALTA, PRODUTO, como_ve, criar_acesso, gravar, ver
 
 # Só a categoria e os campos fiscais do produto podem faltar (`FALTA`): o resto não vira zero quando é esquecido.
 RECUSADOS = {
@@ -29,7 +29,7 @@ async def test_qualquer_perfil_ve_as_categorias_e_os_produtos_da_loja(client, do
 
     # Igualdade exata: a resposta não traz nenhum campo a mais, como a loja. Os produtos vêm pelo nome, com os que não são vendáveis.
     assert await ver(client, quem, "categorias") == [{"id": bebidas["id"], **CATEGORIA}]
-    assert await ver(client, quem, "produtos") == [{**amendoim, "vendavel": False}, {"id": refri["id"], **PRODUTO, "categoria_id": bebidas["id"]}]
+    assert await ver(client, quem, "produtos") == como_ve(perfil, {**amendoim, "vendavel": False}, {"id": refri["id"], **PRODUTO, "categoria_id": bebidas["id"]})
 
 
 async def test_dono_cadastra_e_altera_categoria_e_a_lista_segue_a_ordem_e_depois_o_nome(client, dono):
@@ -88,7 +88,7 @@ async def test_produto_so_com_os_campos_obrigatorios_fica_sem_categoria_e_sem_da
 
 async def test_dono_cadastra_produto_com_todos_os_campos_nos_limites_e_depois_troca_tudo(client, dono):
     bebidas = (await gravar(client, dono, "categorias")).json()
-    fiscais = {"ncm": "22021000", "cest": "0300700", "origem": "8", "csosn": "0102", "cclasstrib": "000001"}
+    fiscais = {"ncm": "22021000", "cest": "0300700", "origem": "8", "csosn": "0102", "cclasstrib": "000001", "codigo_de_barras": "00012345678905", "custo_centavos": 99_999_999}
     cheio = {"nome": "x" * 120, "categoria_id": bebidas["id"], "preco_centavos": 99_999_999, "unidade": "ml", "estoque_minimo": 999_999_999}
     cheio |= {"vendavel": False, "ativo": False, "remocoes": ["x" * 40] + [f"sem item {numero}" for numero in range(19)], **fiscais}
     cheio |= {"tipo": "unidade", "receita": [], "adicionais": [], "controla_estoque": True, "disponivel": None, "situacao": "ok"}
@@ -126,7 +126,7 @@ async def test_atendente_e_cozinha_nao_cadastram_nem_alteram_categoria_ou_produt
     recusas = [await gravar(client, quem, rota, nome="Tomado") for rota in rotas]
 
     assert [resposta.status_code for resposta in recusas] == [403] * 4
-    assert (await ver(client, quem, "categorias"), await ver(client, quem, "produtos")) == ([bebidas], [refri])
+    assert (await ver(client, quem, "categorias"), await ver(client, quem, "produtos")) == ([bebidas], como_ve(perfil, refri))
 
 
 @pytest.mark.parametrize("rota", [f"{metodo} /api/{nome}" for nome in ("categorias", "produtos") for metodo in ("GET", "POST")] + ["PUT /api/categorias/1", "PUT /api/produtos/1"])
