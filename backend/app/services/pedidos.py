@@ -97,7 +97,7 @@ async def listar_mais_vendidos(session: AsyncSession, loja_id: int) -> list[int]
 
 
 def _conferir_itens(loja_id: int, dados: PedidoDados, cadastro: CadastroDaVenda) -> list[OrderItem]:
-    """Recusa o que não pode ser vendido e copia do cadastro o nome e o preço de cada item e dos adicionais."""
+    """Recusa o que não pode ser vendido e copia do cadastro o nome, o preço e o custo de cada item e dos adicionais."""
     itens = []
     for posicao, item in enumerate(dados.itens, start=1):
         produto = cadastro.produtos.get(item.produto_id)
@@ -113,7 +113,7 @@ def _conferir_itens(loja_id: int, dados: PedidoDados, cadastro: CadastroDaVenda)
         if not set(item.adicionais) <= do_produto.keys():
             raise _recusar(f"{produto.nome} não tem esse adicional")
         adicionais = [{"nome": nome, "preco_centavos": do_produto[nome].preco_centavos} for nome in item.adicionais]
-        itens.append(OrderItem(loja_id=loja_id, nome=produto.nome, preco_centavos=produto.preco_centavos, adicionais=adicionais, **item.model_dump(exclude={"adicionais"})))
+        itens.append(OrderItem(loja_id=loja_id, nome=produto.nome, preco_centavos=produto.preco_centavos, custo_centavos=produto.custo_centavos, adicionais=adicionais, **item.model_dump(exclude={"adicionais"})))
     return itens
 
 
