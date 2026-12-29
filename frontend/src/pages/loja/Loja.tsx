@@ -51,7 +51,7 @@ export function Loja() {
       // Whoever left while it was being saved, or gave place to someone else in another tab, is not brought back.
       if (lerSessao()?.token === sessao?.token) entrar(nova);
     },
-    duvidar: ({ minha }) => (minha ? 'Não dá para saber se a sua senha foi trocada, porque a resposta não chegou. Salve de novo. Se o sistema pedir para entrar, use a senha nova.' : undefined),
+    duvidar: ({ minha }) => `Não dá para saber se a senha foi trocada, porque a resposta não chegou. Salve de novo${minha ? '. Se o sistema pedir para entrar, use a senha nova.' : ': vale a última que você salvar.'}`,
     contar: (nome, _, { minha }) => (minha ? 'A sua senha foi trocada. Nos outros aparelhos, entre de novo com ela.' : `Senha nova de ${nome} criada. Passe a senha para essa pessoa.`),
   });
   /** One window never opens over another: the one of the person closes first, and gives the focus back to the row, where it returns when the one of the password closes. */

@@ -207,6 +207,26 @@ async def test_duas_mudancas_ao_mesmo_tempo_contam_as_duas_e_a_repetida_conta_um
     assert [resposta.status_code for resposta in respostas] == [200, 200] and (guardada["versao_da_sessao"], guardada["ativo"]) == (versao, "desativar" not in passos)
 
 
+@pytest.mark.parametrize("pedido", ["reativar", "desativar", "senha", "cadastro"])
+@pytest.mark.parametrize("perdeu", ["desativar", "senha"])
+async def test_quem_acabou_de_perder_o_acesso_nao_muda_mais_nada_com_o_pedido_que_ja_estava_a_caminho(client, dono, socia, perdeu, pedido):
+    antes = await guardado(User)
+    tirar = criar_senha(client, dono, socia.usuario_id) if perdeu == "senha" else enviar(client, dono, f"usuarios/{socia.usuario_id}/desativar")
+    pedidos = {
+        "reativar": lambda: enviar(client, socia, f"usuarios/{socia.usuario_id}/reativar"),
+        "desativar": lambda: enviar(client, socia, f"usuarios/{dono.usuario_id}/desativar"),
+        "senha": lambda: criar_senha(client, socia, dono.usuario_id, OUTRA),
+        "cadastro": lambda: enviar(client, socia, "usuarios", nome="Dona nova", email="nova@teste.dev", senha=OUTRA, perfil="dono"),
+    }
+
+    respostas = await em_fila({"id": socia.usuario_id}, tirar, pedidos[pedido](), tabela=User)
+
+    # O outro dono continua igual, ninguém entrou no cadastro, e a sócia ficou como ele a deixou.
+    do_dono, da_socia = await guardado(User)
+    assert [resposta.status_code for resposta in respostas] == [200, 401] and do_dono == antes[0]
+    assert (da_socia["ativo"], da_socia["versao_da_sessao"]) == (perdeu == "senha", 1) and await abrem(client, socia) == [401]
+
+
 def nova_senha(*linhas: str, argumentos: tuple[str, ...] = ()) -> subprocess.CompletedProcess[str]:
     """Roda o comando com as respostas pela entrada padrão, e confere que a senha não apareceu na tela."""
     rodada = subprocess.run([*COMANDO, *argumentos], cwd=BACKEND, input="".join(f"{linha}\n" for linha in linhas), capture_output=True, text=True, timeout=60)

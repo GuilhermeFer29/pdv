@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test';
-import { abrirPronta, botao, campo, conferirErros, conferirTela, deuCerto, fecharSemSalvar, janela, linhas, naoSalvou, PERGUNTA, salvar, salvarSemConexao, segurar, simularLista, teclar, titulo, type Item } from './cadastro';
+import { abrirPronta, botao, campo, conferirErros, conferirTela, deuCerto, fecharSemSalvar, janela, linhas, naoSalvou, PERGUNTA, salvar, segurar, simularLista, teclar, titulo, type Item } from './cadastro';
 import { aviso, DONO as SESSAO_DO_DONO, guardada, guardar, recusa, SESSAO, TERMINOU, test as base, VENCIDA } from './simulacao';
 
 const DONO = { ...SESSAO_DO_DONO, token: `cabeca.${btoa(JSON.stringify({ sub: '1', exp: 4102444800 })).replace(/=+$/, '')}.assinatura` }; // the second part is what the API writes there: the number of the person (`sub`)
@@ -12,6 +12,7 @@ const PESSOAS: Item[] = [
 const [ATUAL, NOVA, EU] = ['a senha de hoje', ' lanche na praça ', 'Davi Reis Você'];
 const NAO_CONFERE = 'A senha atual não confere, e nada mudou. Confira e tente de novo.';
 const CURTA = 'A senha precisa de pelo menos 8 letras ou números.';
+const DUVIDA = 'Não deu certo. Não dá para saber se a senha foi trocada, porque a resposta não chegou. Salve de novo';
 const criada = (nome: string) => `Senha nova de ${nome} criada. Passe a senha para essa pessoa.`;
 
 const test = base.extend<{ pessoas: Awaited<ReturnType<typeof simularLista>> }>({
@@ -139,7 +140,7 @@ test('se a resposta da troca da própria senha se perde, a tela não diz que nad
   await preencherMinha(page);
   api.respostas['/api/eu/senha'] = null;
   await salvar(page);
-  await expect(aviso(page)).toHaveText('Não deu certo. Não dá para saber se a sua senha foi trocada, porque a resposta não chegou. Salve de novo. Se o sistema pedir para entrar, use a senha nova.');
+  await expect(aviso(page)).toHaveText(`${DUVIDA}. Se o sistema pedir para entrar, use a senha nova.`);
   await expect(campo(page, 'Senha nova')).toHaveValue(NOVA);
   api.respostas['/api/eu/senha'] = VENCIDA; // it had been changed, and the session of before is not valid any more
   await salvar(page);
@@ -154,7 +155,8 @@ test('sem conexão a senha digitada continua na janela, que pergunta antes de fe
   await expect(aviso(page)).toHaveText(PERGUNTA);
   await botao(janela(page), 'Continuar editando').tap();
   pessoas.desvios.PUT = null;
-  await salvarSemConexao(page);
+  await salvar(page);
+  await expect(aviso(page)).toHaveText(`${DUVIDA}: vale a última que você salvar.`);
   pessoas.desvios = {};
   await salvar(page, criada('Bia Lima'));
   expect(pessoas.enviados).toEqual(Array(2).fill(['PUT /2/senha', { senha: NOVA }]));

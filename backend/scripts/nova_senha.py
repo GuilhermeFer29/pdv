@@ -6,7 +6,7 @@ from getpass import getpass
 from app.database import async_session_maker, engine
 from app.models import User
 from app.schemas.auth import CriarSenha
-from app.services.auth import gravar_senha
+from app.services.auth import embaralhar, gravar_senha
 
 
 def _perguntar() -> tuple[str, str]:
@@ -25,7 +25,7 @@ def _perguntar() -> tuple[str, str]:
 async def _trocar(email: str, senha: str) -> str:
     try:
         async with async_session_maker() as session:
-            usuario = await gravar_senha(session, User.email == email, senha)
+            usuario = await gravar_senha(session, User.email == email, await embaralhar(senha))
     finally:
         await engine.dispose()
     if usuario is None:

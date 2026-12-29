@@ -37,7 +37,7 @@ async def listar_usuarios(contexto: Contexto = Depends(exigir_dono), session: As
 
 @router.post("/usuarios", response_model=UsuarioSaida, status_code=status.HTTP_201_CREATED)
 async def criar_usuario(dados: UsuarioCriar, contexto: Contexto = Depends(exigir_dono), session: AsyncSession = Depends(get_session)) -> User:
-    return await regras.criar_usuario(session, contexto.loja_id, dados)
+    return await regras.criar_usuario(session, contexto.loja_id, dados, pedido_por=contexto)
 
 
 @router.post("/usuarios/{usuario_id}/desativar", response_model=UsuarioSaida)

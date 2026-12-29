@@ -93,10 +93,13 @@ async def _montar_sessao(session: AsyncSession, usuario: User) -> Sessao:
     return Sessao(**eu.model_dump(), token=create_access_token(usuario.id, usuario.versao_da_sessao))
 
 
-async def gravar_senha(session: AsyncSession, quem: ColumnElement[bool], senha: str) -> User | None:
+async def embaralhar(senha: str) -> str:
+    """É lento de propósito: roda à parte, para não segurar os outros pedidos, e antes de a gravação prender alguma linha."""
+    return await asyncio.to_thread(hash_password, senha)
+
+
+async def gravar_senha(session: AsyncSession, quem: ColumnElement[bool], senha_hash: str) -> User | None:
     """Troca a senha de quem atende à condição, derruba as sessões abertas com a antiga e acaba com a espera de quem errou demais. None quando ninguém atende."""
-    # Embaralhar é lento de propósito: roda à parte, e antes de a gravação prender a linha.
-    senha_hash = await asyncio.to_thread(hash_password, senha)
     # A conta é feita no banco: duas trocas ao mesmo tempo contam as duas.
     troca = update(User).where(quem).values(senha_hash=senha_hash, versao_da_sessao=User.versao_da_sessao + 1).returning(User)
     usuario = (await session.exec(troca, execution_options={"synchronize_session": False, "populate_existing": True})).scalar_one_or_none()
@@ -114,7 +117,7 @@ async def trocar_a_propria_senha(session: AsyncSession, contexto: Contexto, dado
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="A senha atual não confere, e nada mudou. Confira e tente de novo.")
     # Se outra pessoa trocou a senha ou o acesso depois da conferência, vale o que ela fez, e esta sessão já terminou.
     ainda_a_mesma = and_(User.id == usuario.id, User.versao_da_sessao == usuario.versao_da_sessao)
-    trocado = await gravar_senha(session, ainda_a_mesma, dados.senha_nova)
+    trocado = await gravar_senha(session, ainda_a_mesma, await embaralhar(dados.senha_nova))
     if trocado is None:
         raise sem_sessao()
     return await _montar_sessao(session, trocado)

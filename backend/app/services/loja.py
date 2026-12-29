@@ -1,16 +1,13 @@
 """Regras dos dados da loja e de quem trabalha nela."""
-import asyncio
-
 from fastapi import HTTPException, status
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from app.deps import Contexto, buscar_da_loja, da_loja, no_dicionario
+from app.deps import Contexto, buscar_da_loja, da_loja, no_dicionario, sem_sessao
 from app.models import Perfil, Store, User
 from app.schemas.loja import LojaDados, UsuarioCriar
-from app.security import hash_password
-from app.services.auth import gravar_senha
+from app.services.auth import embaralhar, gravar_senha
 from app.services.caixa import segurar
 
 NAO_ACHOU = "Usuário não encontrado"
@@ -39,14 +36,24 @@ async def listar_usuarios(session: AsyncSession, loja_id: int) -> list[User]:
     return list((await session.exec(da_loja(User, loja_id).order_by(no_dicionario(User.nome), User.id))).all())
 
 
-async def criar_usuario(session: AsyncSession, loja_id: int, dados: UsuarioCriar) -> User:
+async def _segurar_donos(session: AsyncSession, contexto: Contexto) -> None:
+    """Segura os donos ativos até o fim da gravação e confere de novo quem pede: outro dono pode ter tirado o acesso dele, ou trocado a senha, com o pedido já a caminho."""
+    # Sempre na ordem do número, e antes de qualquer outra pessoa: assim dois donos não ficam presos à espera um do outro. Só as colunas, porque a pessoa inteira viria da memória.
+    donos = da_loja(User, contexto.loja_id).where(User.perfil == Perfil.DONO, User.ativo).order_by(User.id).with_for_update(key_share=True).with_only_columns(User.id, User.versao_da_sessao)
+    if (contexto.usuario.id, contexto.usuario.versao_da_sessao) not in [tuple(dono) for dono in (await session.exec(donos)).all()]:
+        raise sem_sessao()
+
+
+async def criar_usuario(session: AsyncSession, loja_id: int, dados: UsuarioCriar, pedido_por: Contexto | None = None) -> User:
+    """`pedido_por` é o dono que cadastra. Só os comandos de quem instala o sistema não têm um."""
     # Guardado em minúsculas, que é como a entrada procura.
     email = dados.email.lower()
     # Sem `da_loja` de propósito: o e-mail é o login, então não pode se repetir em loja nenhuma.
     if (await session.exec(select(User.id).where(User.email == email))).first() is not None:
         raise _email_repetido()
-    # Embaralhar senha é lento de propósito; roda à parte para não segurar os outros pedidos.
-    senha_hash = await asyncio.to_thread(hash_password, dados.senha)
+    senha_hash = await embaralhar(dados.senha)
+    if pedido_por:
+        await _segurar_donos(session, pedido_por)
     usuario = User(loja_id=loja_id, nome=dados.nome, email=email, senha_hash=senha_hash, perfil=dados.perfil)
     session.add(usuario)
     try:
@@ -71,11 +78,14 @@ async def criar_senha(session: AsyncSession, contexto: Contexto, usuario_id: int
         # Senão, quem achasse o computador do dono aberto tomaria o acesso dele.
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Para trocar a sua própria senha, envie também a atual")
     usuario = await buscar_da_loja(session, User, usuario_id, contexto.loja_id, NAO_ACHOU)
-    await gravar_senha(session, User.id == usuario.id, senha)
+    senha_hash = await embaralhar(senha)
+    await _segurar_donos(session, contexto)
+    await gravar_senha(session, User.id == usuario.id, senha_hash)
     return usuario
 
 
 async def _mudar_acesso(session: AsyncSession, contexto: Contexto, usuario_id: int, ativo: bool) -> User:
+    await _segurar_donos(session, contexto)
     usuario = await segurar(session, User, usuario_id, contexto.loja_id, NAO_ACHOU)
     # Quem já está assim fica como está, com a sessão que tiver.
     if usuario.ativo is not ativo:
@@ -88,10 +98,7 @@ async def _mudar_acesso(session: AsyncSession, contexto: Contexto, usuario_id: i
 async def desativar_usuario(session: AsyncSession, contexto: Contexto, usuario_id: int) -> User:
     if usuario_id == contexto.usuario.id:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Você não pode desativar o seu próprio acesso")
-    # Segura os donos ativos antes da pessoa, na ordem do número: de dois que se desativam ao mesmo tempo, o segundo espera aqui e já não encontra a si mesmo.
-    donos = da_loja(User, contexto.loja_id).where(User.perfil == Perfil.DONO, User.ativo).order_by(User.id).with_for_update(key_share=True)
-    if [dono.id for dono in (await session.exec(donos)).all()] == [usuario_id]:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Este é o único dono ativo da loja, e continua com o acesso. Cadastre outro dono antes de desativar este")
+    # Quem pede é um dono ativo e não desativa a si mesmo: a loja sempre fica com um.
     return await _mudar_acesso(session, contexto, usuario_id, ativo=False)
 
 
