@@ -89,9 +89,13 @@ if ! dc up -d --wait --wait-timeout 180 sistema; then
   [ -n "$copia" ] || parar "O sistema não subiu. O motivo está nas linhas acima. Mande essas linhas a quem fez a instalação."
   # A de agora só serve na primeira falha: depois dela, o banco já pode ter as tabelas da versão nova, que a anterior não abre.
   [ -f "$VOLTA" ] || echo "$copia" > "$VOLTA"
+  volta="$(cat "$VOLTA")" cuidado=""
+  # Se o sistema voltou por outro caminho depois daquela falha, o nome guardado ficou velho, e só a pessoa sabe.
+  [ "$volta" = "$copia" ] || cuidado="
+Esse backup é de $(sed -E 's/.*pdv-([0-9]+)-([0-9]+)-([0-9]+)-([0-9]{2})([0-9]{2}).*/\3\/\2\/\1 às \4:\5/' "$VOLTA"), de quando uma atualização falhou pela primeira vez. Se o sistema voltou a funcionar depois disso, ele é velho demais: não o use, e chame quem fez a instalação."
   parar "O sistema não subiu. O motivo está nas linhas acima. Se era uma atualização, volte para a versão anterior assim:
   1. Ponha de volta nesta pasta os arquivos da versão anterior.
-  2. Rode: ./restaurar.sh $(cat "$VOLTA")"
+  2. Rode: ./restaurar.sh $volta$cuidado"
 fi
 rm -f -- "$VOLTA"
 # Antes das perguntas, para uma loja criada mais tarde também ter cópia. E sempre um contêiner novo: o copiar.sh é um arquivo solto, e o antigo ficaria com o antigo.

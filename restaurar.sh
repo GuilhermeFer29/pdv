@@ -49,12 +49,16 @@ terminar() {
   trap '' HUP INT TERM PIPE
   set +e
   [ $pronto = nao ] || return
-  # Cortado bem na hora da troca, só o banco sabe se ela aconteceu.
-  if [ $trocando = sim ] && [ "$(no_banco psql -U pdv -d postgres -tAc "SELECT count(*) FROM pg_database WHERE datname = '$antigo'" < /dev/null)" != 0 ]; then
-    avisar "Os dados desse backup já estão valendo, mas o sistema ainda não subiu. Ligando de novo... Se ele não abrir em alguns minutos, volte ao que era antes: ./restaurar.sh $copia"
-  else
-    avisar "A restauração parou, e nada mudou: os dados de antes continuam valendo. Se houve um erro, ele está nas linhas acima. Ligando o sistema de novo..."
-  fi
+  # Um arquivo que não aceita escrita, como o que um `sudo` deixou, não pode impedir a loja de ligar.
+  { : >> "$REGISTRO"; } 2> /dev/null || REGISTRO=/dev/null
+  # Cortado bem na hora da troca, só o banco sabe se ela aconteceu. A espera é para a troca que ainda está acabando lá dentro.
+  local trocou=0
+  [ $trocando = nao ] || { sleep 1; trocou="$(no_banco psql -U pdv -d postgres -tAc "SELECT count(*) FROM pg_database WHERE datname = '$antigo'" < /dev/null)"; }
+  case "$trocou" in
+    0) avisar "A restauração parou, e nada mudou: os dados de antes continuam valendo. Se houve um erro, ele está nas linhas acima. Ligando o sistema de novo..." ;;
+    1) avisar "Os dados desse backup já estão valendo, mas o sistema ainda não subiu. Ligando de novo... Se ele não abrir em alguns minutos, volte ao que era antes: ./restaurar.sh $copia" ;;
+    *) avisar "A restauração parou bem na hora da troca, e o banco não respondeu se ela aconteceu. Nada se perdeu: valem os dados de antes ou os desse backup. Ligando o sistema de novo... Entre nele e confira. Para voltar ao que era antes: ./restaurar.sh $copia" ;;
+  esac
   # Longe do terminal (`setsid`), porque o docker volta a obedecer ao Ctrl+C mesmo que mandem ignorar. O que ele diz vai para o arquivo: escrever num terminal fechado o derrubaria.
   if setsid "${COMPOSE[@]}" up -d sistema backup < /dev/null >> "$REGISTRO" 2>&1; then avisar "O sistema foi ligado."; else avisar "O sistema não ligou. Rode: ./instalar.sh"; fi
 }

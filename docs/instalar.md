@@ -51,7 +51,7 @@ Três cuidados:
 
 ## 4. Desligar e ligar
 
-Pode desligar o computador normalmente. Quando ele liga, o sistema volta sozinho em cerca de um minuto, **desde que estivesse ligado antes**. Se ele não voltar, rode `./instalar.sh`: os dados continuam lá. Isso acontece em dois casos: alguém tinha desligado o sistema com o comando abaixo, ou a luz caiu no meio de uma restauração.
+Pode desligar o computador normalmente. Quando ele liga, o sistema volta sozinho em cerca de um minuto, **desde que estivesse ligado antes**. Se ele não voltar, rode `./instalar.sh`: os dados continuam lá. Isso acontece em dois casos: alguém tinha desligado o sistema com o comando abaixo, ou a luz caiu no meio de uma restauração. O `./instalar.sh` pode precisar de internet; se ela não estiver funcionando, use o comando de ligar abaixo.
 
 Para desligar só o sistema, e ligar de novo:
 
@@ -71,6 +71,8 @@ Se a versão nova não subir, ele mostra o motivo e o comando para voltar, já c
 
 1. Ponha de volta na pasta os arquivos da versão anterior, outra vez sem apagar o `instalacao.env` nem a pasta `backups`.
 2. Rode o comando que ele mostrou, parecido com `./restaurar.sh ./backups/pdv-2026-12-29-101500.dump`.
+
+Se a mensagem trouxer também a data do backup, confira: ele precisa ser de antes **desta** atualização, e não de uma antiga que falhou.
 
 Só trocar os arquivos e rodar o `./instalar.sh` pode não bastar: a versão nova já pode ter mudado as tabelas, e a anterior não as entende.
 

@@ -348,6 +348,8 @@ def test_a_atualizacao_que_nao_sobe_diz_o_nome_da_copia_de_antes_dela_mesmo_se_a
     # A segunda cópia já tem as tabelas da versão nova, e a anterior não a abriria.
     for rodada in (primeira, insistencia):
         assert rodada.returncode != 0 and "versão anterior" in rodada.stderr and "./restaurar.sh ./backups/pdv-2026-12-29-110000.dump" in rodada.stderr
+    # O nome guardado pode ser de outra falha, meses atrás, se o sistema voltou por outro caminho: a data e a condição ficam à vista.
+    assert "29/12/2026 às 11:00" in insistencia.stderr and "velho demais" in insistencia.stderr and "velho demais" not in primeira.stderr
     # Voltou a funcionar, sozinho ou por um dos dois comandos: a falha seguinte é outra história, com outra cópia.
     assert "130000" in atualizar("130000", FALHA="180 sistema").stderr
     assert restaurar(instalada).returncode == 0 and "140000" in atualizar("140000", FALHA="180 sistema", SAUDE="").stderr
@@ -387,6 +389,24 @@ def test_uma_falha_ao_restaurar_deixa_os_dados_de_antes_e_liga_o_sistema_de_novo
 
     assert rodada.returncode != 0 and "nada mudou" in rodada.stderr
     assert chamadas(instalada, *ETAPAS)[-1] == "up -d sistema backup" and (falha == TROCA or not chamadas(instalada, TROCA))
+
+
+def test_se_o_banco_nao_responde_na_hora_da_troca_o_comando_diz_que_nao_sabe_e_o_que_conferir(instalada):
+    fingir(instalada, "docker", f'[[ "$*" != *"{TROCA}"* && "$*" != *pg_database* ]] || exit 1\n{DOCKER}')
+
+    rodada = restaurar(instalada)
+
+    assert rodada.returncode != 0 and "não respondeu" in rodada.stderr and "./restaurar.sh ./backups/pdv-2026-12-29-100000.dump" in rodada.stderr
+    assert "já estão valendo" not in rodada.stderr and "nada mudou" not in rodada.stderr and chamadas(instalada, *ETAPAS)[-1] == "up -d sistema backup"
+
+
+def test_sem_poder_escrever_no_registro_o_sistema_e_ligado_do_mesmo_jeito(instalada):
+    # Uma pasta com esse nome falha para qualquer usuário; na loja, é o arquivo que um `sudo` deixou.
+    (instalada / "restaurar.log").mkdir()
+
+    rodada = restaurar(instalada, FALHA="createdb")
+
+    assert "O sistema foi ligado" in rodada.stderr and chamadas(instalada, *ETAPAS)[-1] == "up -d sistema backup"
 
 
 def test_se_o_sistema_nao_sobe_com_os_dados_restaurados_o_comando_diz_como_voltar(instalada):
