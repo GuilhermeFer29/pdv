@@ -152,18 +152,17 @@ Três adaptações ao PDV:
 
 ### O que falta até o fim da fase 2
 
-As regras de venda, estoque, caixa, fila e cancelamento estão prontas na API. Faltam as telas e a entrega:
+As regras de venda, estoque, caixa, fila e cancelamento estão prontas na API. As telas de entrar e de produtos também. O placar de cada pedido está em `factory/log.csv`. Falta:
 
-1. Menu e produtos (30)
-2. Clientes e loja (34)
-3. Estoque por categoria, com receita e adicionais (35)
-4. Caixa e janela de pagamento (36)
-5. Venda (37)
-6. Fila e cozinha (38)
-7. Relatório do dia (39)
-8. Cupom na tela (40)
-9. Dia simulado de 100 pedidos e ajustes finais
-10. Instalação no computador da loja e na internet, com backup diário
+1. Clientes e loja (34)
+2. Estoque por categoria, com receita e adicionais (35)
+3. Caixa e janela de pagamento (36)
+4. Venda (37)
+5. Fila e cozinha (38)
+6. Relatório do dia (39)
+7. Cupom na tela (40)
+8. Dia simulado de 100 pedidos e ajustes finais
+9. Instalação no computador da loja e na internet, com backup diário
 
 ## 7. Fases
 
@@ -334,8 +333,3 @@ npx @google/design.md export --format css-tailwind DESIGN.md | diff - frontend/s
 cd backend && pytest
 cd frontend && npx vitest run && npx playwright test
 ```
-
-## 14. Pronto para começar quando
-
-- [ ] O dono do projeto aprovar este plano e as três telas de referência.
-- [ ] O repositório privado for criado.
