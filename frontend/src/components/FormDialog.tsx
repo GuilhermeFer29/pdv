@@ -11,7 +11,7 @@ type Props = { title: string; saveLabel?: string; enterSaves?: boolean; open: bo
  * which types the numbers and presses Enter wherever the focus is, and would save the code inside the name. The buttons still answer to Enter. What went wrong and no field can say (`error`) stays in view below the fields, with the save button.
  * At each one of the `attempts` to save, the focus goes to the first field with an error. Closing it with something `changed` and not saved asks first, in the window itself.
  * When it closes, the focus goes back to what opened it or, if that is gone, to the title of the screen.
- * Without a `saveLabel` there is nothing to save yet, such as while the person chooses what to do, and there is no save button.
+ * Without a `saveLabel` there is nothing to save yet, such as while the person chooses what to do.
  * While it is `sending` it does not close: whoever closed it would not know what came of it.
  */
 export function FormDialog({ title, saveLabel, enterSaves = true, open, changed, attempts, sending, error, onSave, onClose, children }: Props) {
@@ -45,13 +45,11 @@ export function FormDialog({ title, saveLabel, enterSaves = true, open, changed,
         ) : (
           <>
             <div onKeyDown={(event) => { if (!enterSaves && event.key === 'Enter' && event.target instanceof HTMLInputElement) event.preventDefault(); }} className="grid gap-lg [&_:is(input,button)]:scroll-mb-order-panel">{children}</div>
-            {(saveLabel || error) && (
-              <div className="sticky -bottom-xl -mx-xl -mb-xl grid gap-md border-t border-border bg-surface px-xl py-md">
-                <Notice tone="failure" message={error} />
-                {/* Not `disabled`: that would take the focus from whoever uses the keyboard. */}
-                {saveLabel && <div className="flex justify-end"><Button type="submit" variant="primary" aria-disabled={sending}>{sending ? 'Salvando…' : saveLabel}</Button></div>}
-              </div>
-            )}
+            <div className={`sticky -bottom-xl -mx-xl -mb-xl gap-md ${saveLabel || error ? 'grid' : 'hidden'} border-t border-border bg-surface px-xl py-md`}>
+              <Notice tone="failure" message={error} />
+              {/* Not `disabled`: that would take the focus from whoever uses the keyboard. */}
+              {saveLabel && <div className="flex justify-end"><Button type="submit" variant="primary" aria-disabled={sending}>{sending ? 'Salvando…' : saveLabel}</Button></div>}
+            </div>
           </>
         )}
       </form>

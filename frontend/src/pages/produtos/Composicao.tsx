@@ -25,12 +25,11 @@ export function escreverComposicao({ tipo, receita, adicionais }: DadosDaComposi
 }
 
 const conferirGasto = (quantidade: string) => conferirQuantidade(quantidade, 'Digite só o número, como 2 ou 0,050.');
-const conferirAdicional = ({ nome, preco, ingrediente_id, quantidade }: AdicionalEscrito, anteriores: AdicionalEscrito[]): Erros<AdicionalEscrito> => ({
-  nome: !nome.trim() ? 'Digite o nome.' : anteriores.some((outro) => outro.nome.trim().toLowerCase() === nome.trim().toLowerCase()) ? 'Este produto já tem um adicional com esse nome.' : undefined,
+const conferirAdicionais = (adicionais: AdicionalEscrito[]) => adicionais.map(({ nome, preco, ingrediente_id, quantidade }, qual): Erros<AdicionalEscrito> => ({
+  nome: !nome.trim() ? 'Digite o nome.' : adicionais.slice(0, qual).some((outro) => outro.nome.trim().toLowerCase() === nome.trim().toLowerCase()) ? 'Este produto já tem um adicional com esse nome.' : undefined,
   preco: conferirPreco(preco, 'Digite o preço, como 5,00.'),
   quantidade: ingrediente_id === null ? undefined : conferirGasto(quantidade),
-});
-const conferirAdicionais = (adicionais: AdicionalEscrito[]) => adicionais.map((cada, qual) => conferirAdicional(cada, adicionais.slice(0, qual)));
+}));
 const temErro = (erros: Erros<AdicionalEscrito>) => Object.values(erros).some(Boolean);
 
 export function conferirComposicao({ tipo, receita, adicionais }: FichaDeComposicao) {

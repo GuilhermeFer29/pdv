@@ -62,8 +62,8 @@ type Regras<Valores, Dados> = {
   acharCampo?: (frase: string, valores: Valores) => keyof Valores | undefined;
   duvidar?: (dados: Dados) => string | undefined;
 };
-type Estado<Valores> = { inicio: Valores | null; valores: Valores | null; tentativas: number; enviando: boolean; erro: string | null; recusado: { campo: keyof Valores; valor: unknown } | null };
-const FECHADA = { inicio: null, valores: null, tentativas: 0, enviando: false, erro: null, recusado: null };
+type Estado<Valores> = { inicio: Valores | null; valores: Valores | null; tentativas: number; enviando: boolean; erro: string | null; repetido: { campo: keyof Valores; valor: unknown } | null };
+const FECHADA = { inicio: null, valores: null, tentativas: 0, enviando: false, erro: null, repetido: null };
 
 /**
  * The path of a window that saves a record: what is typed, what is wrong, sending it once and what came of it. `janela` goes whole to the FormDialog.
@@ -71,12 +71,12 @@ const FECHADA = { inicio: null, valores: null, tentativas: 0, enviando: false, e
  * When the answer is lost, nobody knows whether it was saved. So before creating it again it looks for a record with that name that was not on the screen: if there is one, it is changed, and nothing is registered twice.
  */
 export function useFicha<Valores extends { id: number | null }, Dados extends { nome: string }>({ atualizar, recarregar, avisar }: Pick<ReturnType<typeof useCadastro>, 'atualizar' | 'recarregar' | 'avisar'>, { conferir, salvar, lista, listar, contar, unico, acharCampo, duvidar }: Regras<Valores, Dados>) {
-  const [{ inicio, valores, tentativas, enviando, erro, recusado }, setEstado] = useState<Estado<Valores>>(FECHADA);
+  const [{ inicio, valores, tentativas, enviando, erro, repetido }, setEstado] = useState<Estado<Valores>>(FECHADA);
   const juntar = (parte: Partial<Estado<Valores>>) => setEstado((antes) => ({ ...antes, ...parte }));
   const perdida = useRef<{ dados: Dados; id: number | null } | null>(null);
   const conferida = valores && conferir(valores);
-  // `recusado` is the field, and what was in it, when the API refused it. The sentence leaves when the person changes that field.
-  const noCampo = recusado && valores?.[recusado.campo] === recusado.valor ? { [recusado.campo]: erro } : {};
+  // `repetido` is the field, and what was in it, when the API refused it. The sentence leaves when the person changes that field.
+  const noCampo = repetido && valores?.[repetido.campo] === repetido.valor ? { [repetido.campo]: erro } : {};
 
   const abrir = (iniciais: Valores) => {
     perdida.current = null;
@@ -85,7 +85,7 @@ export function useFicha<Valores extends { id: number | null }, Dados extends { 
   };
   const fechar = () => {
     setEstado(FECHADA);
-    if (perdida.current || recusado) recarregar();
+    if (perdida.current || repetido) recarregar();
   };
   /** The number of the record that a lost answer may have left in the API. */
   const procurarPerdida = async () => {
@@ -99,7 +99,7 @@ export function useFicha<Valores extends { id: number | null }, Dados extends { 
     if (!valores || !conferida || enviando) return;
     const { erros, dados } = conferida;
     const errada = Object.values(erros).some(Boolean);
-    juntar({ tentativas: tentativas + 1, enviando: !errada, erro: null, recusado: null });
+    juntar({ tentativas: tentativas + 1, enviando: !errada, erro: null, repetido: null });
     if (errada) return;
     try {
       await salvar(dados, valores.id ?? (await procurarPerdida()));
@@ -112,7 +112,7 @@ export function useFicha<Valores extends { id: number | null }, Dados extends { 
       if (!recusada) perdida.current ??= { dados, id: valores.id };
       // One more attempt takes the focus to the field that the API refused.
       const campo = status === 409 ? unico : recusada ? acharCampo?.(message, valores) : undefined;
-      if (campo) juntar({ enviando: false, erro: message, recusado: { campo, valor: valores[campo] }, tentativas: tentativas + 2 });
+      if (campo) juntar({ enviando: false, erro: message, repetido: { campo, valor: valores[campo] }, tentativas: tentativas + 2 });
       else juntar({ enviando: false, erro: recusada ? message : duvidar?.(dados) ?? `Não foi salvo. ${message}` });
     }
   };
@@ -122,6 +122,6 @@ export function useFicha<Valores extends { id: number | null }, Dados extends { 
     erros: { ...(tentativas > 0 && conferida?.erros), ...noCampo } as Erros<Valores>,
     abrir,
     mudar: (parte: Partial<Valores>) => setEstado((antes) => ({ ...antes, valores: antes.valores && { ...antes.valores, ...parte } })),
-    janela: { open: valores !== null, changed: JSON.stringify(inicio) !== JSON.stringify(valores), attempts: tentativas, sending: enviando, error: recusado ? null : erro, onSave: enviar, onClose: fechar },
+    janela: { open: valores !== null, changed: JSON.stringify(inicio) !== JSON.stringify(valores), attempts: tentativas, sending: enviando, error: repetido ? null : erro, onSave: enviar, onClose: fechar },
   };
 }

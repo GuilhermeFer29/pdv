@@ -13,7 +13,6 @@ const X_BACON: Omit<Produto, 'id'> = { ...SIMPLES, nome: 'X-bacon', tipo: 'compo
 const PRODUTOS = ([[41, { nome: 'Bacon', unidade: 'kg' }], [43, { nome: 'Mamão', ativo: false }], [42, { nome: 'Melão' }], [44, { nome: 'Misto quente' }], [40, { nome: 'Pão', adicionais: [OVO] }], [45, { nome: 'Pão de queijo' }], [3, X_BACON]] as const).map(([id, campos]) => ({ id, ...SIMPLES, ...campos }));
 /** What goes to the API: what it works out by itself is not sent back. */
 const enviado = ({ controla_estoque: _c, disponivel: _d, situacao: _s, ...dados }: Omit<Produto, 'id'>) => dados;
-const MISTO = { ...SIMPLES, nome: 'Misto quente' };
 
 const test = base.extend<{ cadastro: Awaited<ReturnType<typeof simularLista>> }>({
   hasTouch: true,
@@ -27,9 +26,8 @@ const abrir = async (page: Page, produto: string) => {
   await abrirPronta(page, '/produtos', DONO);
   await botao(page, produto).tap();
 };
-const grupo = (page: Page, nome: string) => janela(page).getByRole('group', { name: nome, exact: true });
-const receita = (page: Page) => grupo(page, 'Receita de uma unidade');
-const adicional = (page: Page, qual: number) => grupo(page, `Adicional ${qual}`);
+const receita = (page: Page) => janela(page).getByRole('group', { name: 'Receita de uma unidade' });
+const adicional = (page: Page, qual: number) => janela(page).getByRole('group', { name: `Adicional ${qual}`, exact: true });
 const dentro = (onde: Locator, nome: string) => onde.getByRole('textbox', { name: nome, exact: true });
 const tipo = (page: Page, nome: string) => janela(page).getByRole('radiogroup', { name: 'Como é vendido?' }).getByRole('radio', { name: nome });
 const [PROCURAR, GASTA] = ['Procurar ingrediente', 'Gasta estoque? Procure o ingrediente'];
@@ -80,7 +78,7 @@ test('só com o teclado o dono monta um produto com ingredientes, achados pelo n
   await teclar(page, '0,05');
   await botao(janela(page), 'Salvar produto').press('Enter');
   await deuCerto(page, 'Misto quente alterado.');
-  expect(cadastro.enviados).toEqual([['PUT /44', enviado({ ...MISTO, tipo: 'composto', receita: [{ ingrediente_id: 40, quantidade: 2000 }, { ingrediente_id: 41, quantidade: 50 }], adicionais: [BACON_EXTRA] })]]);
+  expect(cadastro.enviados).toEqual([['PUT /44', enviado({ ...SIMPLES, nome: 'Misto quente', tipo: 'composto', receita: [{ ingrediente_id: 40, quantidade: 2000 }, { ingrediente_id: 41, quantidade: 50 }], adicionais: [BACON_EXTRA] })]]);
 });
 
 test('o que já está na receita e nos adicionais aparece como se escreve, muda, sai e volta para a API, e o resto fica como veio', async ({ page, cadastro }) => {
