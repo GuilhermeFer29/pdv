@@ -281,13 +281,13 @@ async def test_com_outra_loja_no_banco_ou_uma_falha_no_meio_a_demonstracao_fica_
 
 
 def test_instalada_com_a_variavel_nasce_a_demonstracao_e_a_loja_que_ja_existe_continua_de_verdade(oficina):  # noqa: F811
-    fingir(oficina, "docker", DOCKER)
+    fingir(oficina, "docker", f'[[ -z "${{DEMONSTRACAO-}}" || "$*" != *--env-file* ]] || touch "$HOME/vazou"\n{DOCKER}')
     passos = ("180 sistema", "semear --demonstracao", "criar_loja", "voltar_ao_inicio")
 
     comum = rodar(oficina, "instalar.sh", entrada="s\n", PORTA="18099")
     assert comum.returncode == 0 and chamadas(oficina, *passos) == ["180 sistema", "criar_loja"], comum.stderr
-    # O que vem junto do comando não transforma uma loja que já está instalada.
-    assert rodar(oficina, "instalar.sh", DEMONSTRACAO="sim").returncode == 0 and chamadas(oficina, *passos) == ["180 sistema"]
+    # O que vem junto do comando não transforma uma loja que já está instalada, nem chega ao Compose, que daria razão a ele.
+    assert rodar(oficina, "instalar.sh", DEMONSTRACAO="sim").returncode == 0 and chamadas(oficina, *passos) == ["180 sistema"] and not (oficina / "vazou").exists()
     for arquivo in ("instalacao.env", "instalado", "loja"):
         (oficina / arquivo).unlink()
     demonstracao = rodar(oficina, "instalar.sh", DEMONSTRACAO="sim", PORTA="18099")
