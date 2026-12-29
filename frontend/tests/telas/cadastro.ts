@@ -29,6 +29,12 @@ export async function simularLista(context: BrowserContext, lista: string, itens
 
 /** Opens a screen as someone who entered before, and waits for its data. */
 export const abrirPronta = (page: Page, caminho: string, quem: typeof SESSAO) => abrirComSessao(page, caminho, quem).then(() => expect(page.getByText('Carregando…')).toHaveCount(0));
+/** Holds an answer until the test lets it go: with something in its place, or as it would be. */
+export const segurar = (desvios: Record<string, Desvio>, chamada: string) => {
+  let soltar = (_?: Resposta) => {};
+  desvios[chamada] = new Promise((resolve) => { soltar = resolve; });
+  return soltar;
+};
 export const botao = (onde: Page | Locator, nome: string | RegExp) => onde.getByRole('button', { name: nome, exact: true });
 export const janela = (page: Page) => page.getByRole('dialog');
 export const campo = (page: Page, nome: string) => janela(page).getByLabel(nome, { exact: true });

@@ -1,9 +1,8 @@
 import { expect, type Page } from '@playwright/test';
-import { abrirPronta, botao, campo, conferirErros, conferirTela, deuCerto, fecharSemSalvar, janela, linhas, naoSalvou, salvar, salvarSemConexao, SEM_CONEXAO, simularLista, teclar, titulo, type Item } from './cadastro';
+import { abrirPronta, botao, campo, conferirErros, conferirTela, deuCerto, fecharSemSalvar, janela, linhas, naoSalvou, salvar, salvarSemConexao, segurar, SEM_CONEXAO, simularLista, teclar, titulo, type Item } from './cadastro';
 import { aviso, DONO as SESSAO_DO_DONO, guardada, recusa, test as base } from './simulacao';
 
-// The second part is what the API writes there: the number of the person (`sub`).
-const DONO = { ...SESSAO_DO_DONO, token: `cabeca.${btoa(JSON.stringify({ sub: '1', exp: 4102444800 })).replace(/=+$/, '')}.assinatura` };
+const DONO = { ...SESSAO_DO_DONO, token: `cabeca.${btoa(JSON.stringify({ sub: '1', exp: 4102444800 })).replace(/=+$/, '')}.assinatura` }; // the second part is what the API writes there: the number of the person (`sub`)
 const PESSOAS: Item[] = [
   { id: 2, nome: 'Bia Lima', email: 'bia@lanchonete.com.br', perfil: 'atendente', ativo: true },
   { id: 3, nome: 'Caio Dias', email: 'caio@lanchonete.com.br', perfil: 'cozinha', ativo: false },
@@ -38,8 +37,7 @@ for (const width of [1366, 1024]) {
       await conferirTela(page, janela(page), [salva]);
       await fecharSemSalvar(page);
     }
-    // The longest words that the API takes.
-    pessoas.itens = [{ ...PESSOAS[0]!, nome: 'X'.repeat(120), email: `${'y'.repeat(60)}@${'z'.repeat(60)}.com.br` }];
+    pessoas.itens = [{ ...PESSOAS[0]!, nome: 'X'.repeat(120), email: `${'y'.repeat(60)}@${'z'.repeat(60)}.com.br` }]; // as long as the API takes
     await page.reload();
     await conferirTela(page, page.locator('body'), ['Nova pessoa']);
     await botao(page, 'X'.repeat(120)).click();
@@ -74,8 +72,7 @@ test('o nome novo da loja aparece no menu na hora, e o tempo de atraso vai de 1 
   await expect(page.getByText('Um pedido conta como atrasado a partir de 1 minuto.')).toBeVisible();
   expect(enviados()).toEqual([240, 1].map((minutos_atraso) => ({ nome: 'Lanches do Davi', minutos_atraso })));
   expect(await guardada(page)).toEqual({ ...DONO, loja: 'Lanches do Davi' });
-  // Whoever leaves while it is being saved, as another tab does, is not brought back by the answer.
-  const responder = api.segurar('/api/loja');
+  const responder = api.segurar('/api/loja'); // whoever leaves while it is being saved, as another tab does, is not brought back by the answer
   await botao(page, 'Editar loja').click();
   await salvar(page);
   await page.evaluate(() => localStorage.clear());
@@ -109,8 +106,7 @@ test('só com o teclado o dono cria um acesso, lendo o que cada perfil pode faze
     await expect(botao(janela(page), troca)).toBeFocused();
     await teclar(page, 'Enter');
   }
-  // The browser neither fills the password of the owner here nor keeps the e-mail for later.
-  expect(await janela(page).locator('input:not([type="radio"])').evaluateAll((campos) => campos.map((cada) => cada.getAttribute('autocomplete')))).toEqual(['off', 'off', 'new-password']);
+  expect(await janela(page).locator('input:not([type="radio"])').evaluateAll((campos) => campos.map((cada) => cada.getAttribute('autocomplete')))).toEqual(['off', 'off', 'new-password']); // the browser neither fills the password of the owner here nor keeps the e-mail for later
   await senha.press('Enter');
   await deuCerto(page, CRIADO);
   await expect(botao(page, 'Nova pessoa')).toBeFocused();
@@ -178,8 +174,7 @@ test('desativar pergunta antes, na mesma janela, e só vale para outra pessoa qu
   await expect(botao(page, 'Bia Lima')).toBeFocused();
   expect(pessoas.enviados).toEqual([]);
   await botao(page, 'Bia Lima').click();
-  let responder = () => {};
-  pessoas.desvios.POST = new Promise((resolve) => { responder = () => resolve(undefined); });
+  const responder = segurar(pessoas.desvios, 'POST');
   for (const nome of ['Desativar acesso', 'Sim, desativar']) await botao(janela(page), nome).tap();
   for (const nome of ['Desativando…', 'Não desativar', 'Desativando…']) await botao(janela(page), nome).click({ force: true }); // while it is sent, none of them does anything
   await teclar(page, 'Escape');

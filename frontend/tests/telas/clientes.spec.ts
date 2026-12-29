@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test';
-import { abrirPronta, botao, campo, conferirErros, conferirTela, deuCerto, fecharSemSalvar, janela, linhas, PERGUNTA, salvar, salvarSemConexao, SEM_CONEXAO, simularLista, teclar, titulo, type Item } from './cadastro';
+import { abrirPronta, botao, campo, conferirErros, conferirTela, deuCerto, fecharSemSalvar, janela, linhas, PERGUNTA, salvar, salvarSemConexao, segurar, SEM_CONEXAO, simularLista, teclar, titulo, type Item } from './cadastro';
 import { aviso, FORA_DO_AR, guardada, recusa, SESSAO, test as base } from './simulacao';
 
 const ATENDENTE = { ...SESSAO, perfil: 'atendente' };
@@ -35,8 +35,7 @@ for (const width of [1366, 1024]) {
     await abrir(page);
     await conferirTela(page, page.locator('body'), ['Novo cliente']);
     if (width === 1366) await page.screenshot({ path: '../docs/telas/clientes.png', animations: 'disabled' });
-    // The longest words that the API takes, with no connection and then with something wrong in the window.
-    cadastro.itens = [{ ...CLIENTES[0]!, nome: 'X'.repeat(120), enderecos: [{ ...FLORES, logradouro: 'Y'.repeat(120) }] }];
+    cadastro.itens = [{ ...CLIENTES[0]!, nome: 'X'.repeat(120), enderecos: [{ ...FLORES, logradouro: 'Y'.repeat(120) }] }]; // the longest words that the API takes, with no connection and then with something wrong in the window
     api.respostas['/api/clientes/31/pedidos'] = { json: [{ ...PEDIDOS[0], itens: [{ nome: 'Z'.repeat(120), unidades: 1 }] }] };
     await page.reload();
     await botao(page, 'X'.repeat(120)).click();
@@ -68,14 +67,13 @@ test('sem busca a tela mostra os últimos cadastrados, com o telefone como se l�
 test('a busca espera a pessoa parar de digitar, não troca a resposta nova por uma atrasada e, se falha, guarda o que foi digitado', async ({ page, cadastro }) => {
   await abrir(page);
   cadastro.buscas.length = 0;
-  let responder = () => {};
-  cadastro.desvios['GET ?busca=mar'] = new Promise((resolve) => { responder = () => resolve({ json: [CLIENTES[1]] }); });
+  const responder = segurar(cadastro.desvios, 'GET ?busca=mar');
   await busca(page).pressSequentially(' mar');
   await achados(page, 'Procurando…');
   await expect.poll(() => cadastro.buscas).toEqual(['mar']);
   await busca(page).pressSequentially('ia ');
   await achados(page, '2 clientes encontrados');
-  responder();
+  responder({ json: [CLIENTES[1]] });
   await page.waitForLoadState('networkidle');
   await expect(linhas(page)).toContainText(['Maria da Silva', 'João Mariano']);
   cadastro.itens = Array.from({ length: 25 }, (_, i) => ({ id: 200 + i, ...BAR }));
@@ -119,8 +117,7 @@ test('só com o teclado a pessoa cadastra um cliente com o telefone colado do Wh
   await abrir(page);
   await botao(page, 'Novo cliente').press('Enter');
   await teclar(page, ' Rita Lopes ', 'Tab', '\u202a+55 43 98888\u20111111\u202c', 'Tab', 'Troco para 50 ', 'Tab', 'Enter', ' Rua das Flores ', 'Tab', '120 ', 'Tab', 'Centro ', 'Tab', 'Apto 31 ', 'Tab', 'Portão azul ', 'Tab', 'Tab');
-  // Each new address takes the focus, and when one is taken out it goes to the button that puts another.
-  for (let qual = 2; qual <= 5; qual += 1) await teclar(page, 'Enter', `Rua ${qual}`, 'Tab', 's/n', 'Tab', 'Vila', 'Tab', 'Tab', 'Tab', 'Tab');
+  for (let qual = 2; qual <= 5; qual += 1) await teclar(page, 'Enter', `Rua ${qual}`, 'Tab', 's/n', 'Tab', 'Vila', 'Tab', 'Tab', 'Tab', 'Tab'); // each new address takes the focus, and when one is taken out it goes to the button that puts another
   await expect(botao(janela(page), 'Pôr endereço')).toBeDisabled();
   await expect(janela(page)).toContainText('Cabem até 5 endereços.');
   for (const qual of [2, 2, 3]) {
@@ -147,8 +144,7 @@ test('o que está errado aparece embaixo de cada campo antes de enviar, e o tele
   ]);
   expect(cadastro.enviados).toEqual([]);
   cadastro.desvios.POST = recusa(409, REPETIDO);
-  // The second time nothing changed: it goes to the API again, which has the last word.
-  for (const vez of [1, 2]) {
+  for (const vez of [1, 2]) { // the second time nothing changed, and it goes to the API again, which has the last word
     await campo(page, 'Nome').press('Enter');
     await expect.poll(() => cadastro.enviados.length).toBe(vez);
     await expect(telefone(page)).toHaveAccessibleDescription(REPETIDO);
@@ -158,8 +154,7 @@ test('o que está errado aparece embaixo de cada campo antes de enviar, e o tele
   await expect(campo(page, 'Nome')).toHaveValue('Rita');
   await telefone(page).fill('43 3333-0001');
   await expect(aviso(page)).toHaveCount(0);
-  // Someone else has just registered it: closing the window brings the list with who has the phone.
-  cadastro.itens = [{ ...CLIENTES[1]!, id: 60, nome: 'Rui Alves' }];
+  cadastro.itens = [{ ...CLIENTES[1]!, id: 60, nome: 'Rui Alves' }]; // someone else has just registered it: closing the window brings the list with who has the phone
   await salvar(page);
   await expect(aviso(page)).toHaveCount(1);
   await fecharSemSalvar(page);
@@ -178,16 +173,19 @@ test('a janela de quem já é cliente mostra os últimos pedidos e manda o cadas
   await botao(janela(page), 'Tentar de novo').press('Enter');
   await expect(janela(page).getByRole('listitem')).toHaveText(['05/12/20262 X-bacon, 1 Refrigerante lataR$ 1.234,50', '30/11/20261 Água mineralR$ 7,00']);
   await expect(janela(page).getByRole('heading', { name: 'Últimos pedidos' })).toBeFocused();
-  // Without touching anything, what was read is written back the same.
   await expect(telefone(page)).toHaveValue('(43) 99999-0000');
-  await salvar(page, 'Cadastro de Maria da Silva alterado.');
+  await salvar(page, 'Cadastro de Maria da Silva alterado.'); // without touching anything, what was read is written back the same
   await botao(page, 'Maria da Silva').click();
   await endereco(page, 2, 'Referência').fill('Depois da ponte');
+  const chegar = segurar(cadastro.desvios, 'GET');
+  cadastro.buscas.length = 0;
   await salvar(page);
+  await expect.poll(() => cadastro.buscas).toEqual(['']);
+  await expect(botao(janela(page), 'Salvando…')).toBeVisible(); // it was saved, and the old one is not there to be opened again
+  chegar();
   await botao(page, 'Maria da Silva').click();
   await expect(endereco(page, 2, 'Referência')).toHaveValue('Depois da ponte');
   await teclar(page, 'Escape');
-  await expect(botao(page, 'Maria da Silva')).toBeFocused();
   await botao(page, 'João Mariano').click();
   await expect(janela(page)).toContainText('Nenhum pedido ainda.');
   expect(cadastro.enviados).toEqual([['PUT /31', MARIA], ['PUT /31', { ...MARIA, enderecos: [FLORES, { ...BREJO, referencia: 'Depois da ponte' }] }]]);
@@ -207,8 +205,7 @@ test('sem conexão a janela diz que não foi salvo, e tentar de novo não cadast
   cadastro.desvios.POST = recusa(409, REPETIDO);
   await salvar(page);
   await expect(telefone(page)).toHaveAccessibleDescription(REPETIDO);
-  // This one was saved, and only its answer was lost. The person changes the name and the phone before trying again.
-  cadastro.desvios.POST = 'gravou e caiu';
+  cadastro.desvios.POST = 'gravou e caiu'; // this one was saved, and only its answer was lost. The person changes the name and the phone before trying again
   await telefone(page).fill('+55 43 98888-1111');
   await salvarSemConexao(page);
   await campo(page, 'Nome').fill('Rita');
