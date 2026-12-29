@@ -2,10 +2,12 @@ import { useState } from 'react';
 import { fecharCaixa, type Fechamento, type Forma } from '../../api/caixa';
 import { AmountEntry } from '../../components/AmountEntry';
 import { Button } from '../../components/Button';
+import { Filled } from '../../components/LeaveGuard';
 import { MoneyDialog } from '../../components/MoneyDialog';
 import { useEnvio } from '../../envio';
 import { formatarDinheiro, formatarMomento } from '../../formato';
 import { FORMAS } from '../../pagamento';
+import { useRascunho } from '../../rascunho';
 
 type Linha = readonly [nome: string, valor: number | string];
 /** Names at the left and values at the right. A number is money, in cents. */
@@ -37,12 +39,14 @@ export function JanelaDeFechamento({ caixa, aReceber, open, onClose }: Props) {
   const envio = useEnvio();
   const [{ contado, conferindo, conta }, setEstado] = useState(INICIO);
   const valor = formatarDinheiro(contado);
+  useRascunho('contado', () => contado || null, (antes) => setEstado({ ...INICIO, contado: antes }));
   const conferir = () => setEstado({ contado, conferindo: true, conta: null });
   const fechar = () => envio.enviar(async () => setEstado({ ...INICIO, conta: await fecharCaixa(caixa, contado) }), 'Não sabemos se o caixa fechou.');
   const ficam = aReceber > 0 && <p>{aReceber === 1 ? '1 pedido continua a receber, e fica' : `${aReceber} pedidos continuam a receber, e ficam`} para o próximo caixa.</p>;
   const oQueAcontece = <><p>Você contou <strong>{valor}</strong> na gaveta. O caixa fecha com esse valor e não abre de novo: a próxima venda começa em outro caixa.</p>{ficam}</>;
   return (
     <MoneyDialog title="Fechamento do caixa" open={open} step={`${conferindo} ${conta?.id}`} sent={envio} onClose={() => { setEstado(INICIO); envio.limpar(); onClose(); }}>
+      <Filled when={contado > 0} />
       {conta ? <Conta conta={conta} /> : (
         <AmountEntry label="Contado na gaveta" cents={contado} onChange={(centavos) => setEstado({ ...INICIO, contado: centavos })} onEnter={conferir} action={<Button variant="receive" onClick={conferir}>Continuar com {valor}</Button>}
           question={conferindo ? { text: oQueAcontece, back: 'Contar de novo', onBack: () => setEstado({ ...INICIO, contado }), go: `Fechar caixa com ${valor}`, onGo: fechar } : null}>

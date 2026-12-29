@@ -61,6 +61,7 @@ test('a sangria e o suprimento pedem o valor e o motivo, pelo toque e pelo tecla
 
 test('uma sangria sem resposta vai de novo igual depois de fechar a janela, sair da tela, recarregar ou perder a sessão; outra pessoa não a vê, e quem sai a esquece', async ({ page, loja }) => {
   const [duvida, porque] = ['Não sabemos se a sangria de R$ 50,00 entrou.', 'Toque em Tentar de novo.'];
+  const deAntes = { duvida: 'Não sabemos se a sangria de R$ 50,00, de 28/12/2026 19:30, entrou.', porque };
   await abrir(page);
   await tocar(page, [SANGRIA, '5', '0', '00']);
   await campo(page, 'Motivo').fill('gás');
@@ -69,7 +70,7 @@ test('uma sangria sem resposta vai de novo igual depois de fechar a janela, sair
   await tocar(page, ['Fechar', SANGRIA], { duvida });
   await tocar(page, 'Fechar');
   for (const nome of ['Clientes', 'Caixa']) await page.getByRole('link', { name: nome }).click();
-  await ler(page, { duvida, porque }); // the screen opens with the question
+  await ler(page, deAntes); // the screen opens with the question
   await page.reload();
   loja.desvios['caixa/movimentos'] = VENCIDA;
   await tocar(page, 'Tentar de novo');
@@ -78,7 +79,7 @@ test('uma sangria sem resposta vai de novo igual depois de fechar a janela, sair
   await expect(janela(page)).toHaveCount(0);
   await abrir(page);
   await tocar(page, ['Fechar', SUPRIMENTO], { valores: { Valor: 'R$ 0,00' } });
-  await tocar(page, ['Fechar', SANGRIA], { duvida, porque });
+  await tocar(page, ['Fechar', SANGRIA], deAntes);
   // Refused, it did not enter: the content is still there and, unchanged, keeps its number.
   loja.desvios['caixa/movimentos'] = recusa(409, 'O caixa está fechado, e nada foi gravado.');
   await tocar(page, 'Tentar de novo', { errado: 'O caixa está fechado, e nada foi gravado.' });
@@ -93,6 +94,7 @@ test('uma sangria sem resposta vai de novo igual depois de fechar a janela, sair
   await tocar(page, ['5', '0', '00', 'Tirar R$ 50,00 do caixa'], { duvida });
   await tocar(page, 'Fechar');
   await sair(page).click();
+  await tocar(page, 'Sair mesmo assim');
   await abrir(page);
   await expect(janela(page)).toHaveCount(0);
 });
