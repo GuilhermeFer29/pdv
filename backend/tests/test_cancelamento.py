@@ -1,16 +1,15 @@
 """Cancelar um pedido: quem pode, o que volta ao estoque e o que volta ao cliente. O x-bacon custa R$ 22,00 e gasta pão, hambúrguer e bacon. Estoque em milésimos, dinheiro em centavos."""
 import asyncio
+import re
 from datetime import UTC, datetime
 from threading import Event
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import text
-from sqlmodel import select
 
 from app import database as app_database
-from app.models import CashMovement, CashRegister, Order, OrderStep, Payment, Perfil, User
-from tests.ajudas import FALTA, SENHA, cancelar, criar_acesso, desativar, em_fila, enviar, fechar, gravar, lancar, montar_lanchonete, pagar, pedir, vender, ver
+from app.models import CashMovement, CashRegister, Order, OrderStep, Payment, Perfil, RefusedLogin, StockMovement, User
+from tests.ajudas import FALTA, SENHA, anotar_consultas, cancelar, criar_acesso, desativar, em_fila, enviar, fechar, gravar, guardado, lancar, montar_lanchonete, pagar, pedir, vender, ver
 
 ERRADA = "Zefa-outra-senha"
 JA_CANCELADO = "Este pedido já foi cancelado, e nada mudou: o dinheiro e o estoque voltam uma vez só"
@@ -60,11 +59,6 @@ async def livro(client, quem, pedido: int) -> list[tuple]:
     return [(linha["tipo"], linha["produto_id"], linha["quantidade"], linha["motivo"], linha["usuario_id"]) for linha in reversed(await ver(client, quem, "estoque/movimentos")) if linha["pedido_id"] == pedido]
 
 
-async def guardado(tabela) -> list[dict]:
-    async with app_database.async_session_maker() as session:
-        return [linha.model_dump() for linha in (await session.exec(select(tabela).order_by(tabela.id))).all()]
-
-
 def recusas(respostas: list) -> list[tuple[int, str]]:
     return [(resposta.status_code, resposta.json()["detail"]) for resposta in respostas]
 
@@ -105,17 +99,20 @@ async def test_com_o_lanche_feito_o_saldo_nao_volta_e_o_livro_desfaz_a_venda_e_l
     assert await livro(client, dono, pedido) == esperadas and await saldos(client, dono) == {"Pão": 9000, "Bacon": 950}
 
 
-async def test_o_dinheiro_sai_do_caixa_aberto_agora_na_mesma_forma_e_nada_do_que_ja_fechou_muda(client, dono, cardapio):
+async def test_o_dinheiro_sai_do_caixa_aberto_agora_na_mesma_forma_e_nada_do_que_ja_fechou_muda(client, dono, cardapio, engine):
     await abrir(client, dono, 1000)
     pedido = await vender_lanche(client, dono, cardapio, ("pix", 2200))
     # A parte trocada na correção não volta: só as que valem.
     await pagar(client, dono, pedido, ("dinheiro", 700, 1000), ("pix", 600), ("debito", 500), ("credito", 400), metodo="PUT")
     fechado = (await fechar(client, dono, 1700)).json()
     pagamentos, aberto = await guardado(Payment), await abrir(client, dono, 1000)
-    outro = await vender_lanche(client, dono, cardapio, ("dinheiro", 2200))
+    outro, comandos = await vender_lanche(client, dono, cardapio, ("dinheiro", 2200)), anotar_consultas(engine)
 
     cancelado = await cancelar(client, dono, pedido, motivo="Atrasou")
 
+    # A ordem das travas é a mesma em todo lugar, e a dos produtos é a do número: é o que impede duas gravações de ficarem presas uma na outra.
+    travas = [comando for comando in comandos if "FOR NO KEY UPDATE" in comando]
+    assert [re.search(r"FROM (\w+)", comando)[1] for comando in travas] == ["pedidos", "caixas", "produtos"] and "ORDER BY produtos.id FOR" in travas[2]
     assert (cancelado.status_code, cancelado.json()["pagamento"], len(cancelado.json()["pagamentos"])) == (200, "pago", 4)
     devolvidas = [(linha["loja_id"], linha["caixa_id"], linha["tipo"], linha["forma"], linha["valor_centavos"], linha["pedido_id"], linha["motivo"], linha["usuario_id"]) for linha in await guardado(CashMovement)]
     assert devolvidas == [(dono.loja_id, aberto["id"], "devolucao", forma, valor, pedido, "Atrasou", dono.usuario_id) for forma, valor in zip(FORMAS, (700, 600, 500, 400), strict=True)]
@@ -134,15 +131,15 @@ async def test_o_pedido_pago_precisa_de_caixa_aberto_e_de_dinheiro_na_gaveta_e_a
     gratis = await vender(client, dono, 0)
     assert (await pagar(client, dono, gratis)).status_code == 201
     await fechar(client, dono)
-    antes = [await ver(client, dono, f"pedidos/{numero}") for numero in (em_dinheiro, no_pix)], await ver(client, dono, "estoque/movimentos")
+    tabelas = (Order, StockMovement, CashMovement, OrderStep)
+    antes = [await guardado(tabela) for tabela in tabelas]
 
     sem_caixa = [await cancelar(client, dono, numero) for numero in (em_dinheiro, no_pix, gratis)]
     await abrir(client, dono, 2199)
     sem_dinheiro = await cancelar(client, dono, em_dinheiro)
 
     assert recusas(sem_caixa) == [(409, CAIXA_FECHADO)] * 3 and recusas([sem_dinheiro]) == [(422, SEM_DINHEIRO)]
-    assert ([await ver(client, dono, f"pedidos/{numero}") for numero in (em_dinheiro, no_pix)], await ver(client, dono, "estoque/movimentos")) == antes
-    assert await guardado(CashMovement) == [] and await guardado(OrderStep) == []
+    assert [await guardado(tabela) for tabela in tabelas] == antes and antes[2:] == [[], []]
     # Com um centavo a mais dá, até o último.
     assert (await mover(client, dono, "suprimento", 1)).status_code == 201 and (await cancelar(client, dono, em_dinheiro)).status_code == 200
     # Uma correção depois da sangria deixa a conta da gaveta negativa. O que não é dinheiro volta do mesmo jeito.
@@ -170,9 +167,7 @@ async def test_o_atendente_cancela_sozinho_o_nao_pago_e_o_pago_so_com_a_senha_do
 
     assert [(resposta.status_code, resposta.json()["cancelamento"]["cancelado_por"], resposta.json()["cancelamento"]["autorizado_por"]) for resposta in (certa, sozinho)] == [(200, "atendente Lanchonete A", "dono Lanchonete A"), (200, "dono Lanchonete A", None)]
     # A senha não volta na resposta, nem fica no banco ou no registro.
-    escrito = [certa.text, errada.text, caplog.text, *[str(await guardado(tabela)) for tabela in (OrderStep, CashMovement, Order)]]
-    async with app_database.async_session_maker() as session:
-        escrito.append(str((await session.exec(text("SELECT * FROM entradas_recusadas"))).all()))
+    escrito = [certa.text, errada.text, caplog.text, *[str(await guardado(tabela)) for tabela in (OrderStep, CashMovement, Order, RefusedLogin)]]
     assert not [trecho for trecho in escrito if SENHA in trecho or ERRADA in trecho]
 
 
@@ -208,8 +203,7 @@ async def test_vale_a_senha_de_qualquer_dono_ativo_da_loja_e_a_de_mais_ninguem(c
         session.add(segundo)
         await session.commit()
 
-    qual = await cancelar(client, atendente, pedido, senha_do_dono=SENHA)
-    certa = await cancelar(client, atendente, pedido, senha_do_dono=SENHA, email_do_dono=" Segunda@TESTE.dev ")
+    qual, certa = [await cancelar(client, atendente, pedido, senha_do_dono=SENHA, **campos) for campos in ({}, {"email_do_dono": " Segunda@TESTE.dev "})]
 
     assert recusas([qual]) == [(403, QUAL_DONO)] and (certa.status_code, certa.json()["cancelamento"]["autorizado_por"]) == (200, "Segunda dona")
     # Com um dono só de novo, o e-mail volta a ser dispensado, mesmo que a tela o mande em branco.
@@ -241,7 +235,7 @@ async def test_o_ja_cancelado_nao_se_cancela_nem_se_recebe_nem_se_corrige(client
     await abrir(client, dono)
     pago, a_receber = await vender_lanche(client, dono, cardapio, ("pix", 2200)), await vender_lanche(client, dono, cardapio)
     cancelados = [(await cancelar(client, dono, numero, feito)).json() for numero, feito in ((pago, False), (a_receber, True))]
-    antes = [await guardado(tabela) for tabela in (CashMovement, Payment, OrderStep)], await ver(client, dono, "estoque/movimentos")
+    antes = [await guardado(tabela) for tabela in (CashMovement, Payment, OrderStep, StockMovement)]
 
     # Nem com outro motivo, nem com a senha errada, que assim não gasta tentativa.
     de_novo = [await cancelar(client, quem, numero, True, "Outro", senha_do_dono=ERRADA) for quem in (dono, atendente) for numero in (pago, a_receber)]
@@ -254,9 +248,7 @@ async def test_o_ja_cancelado_nao_se_cancela_nem_se_recebe_nem_se_corrige(client
     assert recusas(recebidos) == [(409, "Este pedido foi cancelado, e o pagamento não foi gravado. Se o cliente já entregou o dinheiro, devolva, e registre um pedido novo se ele ainda quiser")] * 2
     assert recusas(corrigidos) == [(409, "Este pedido foi cancelado, e o pagamento dele não muda mais. O que foi recebido já voltou ao cliente na forma em que estava")] * 2
     assert (repetido.status_code, repetido.json()) == (200, cancelados[0])
-    assert ([await guardado(tabela) for tabela in (CashMovement, Payment, OrderStep)], await ver(client, dono, "estoque/movimentos")) == antes
-    async with app_database.async_session_maker() as session:
-        assert (await session.exec(text("SELECT * FROM entradas_recusadas"))).all() == []
+    assert [await guardado(tabela) for tabela in (CashMovement, Payment, OrderStep, StockMovement)] == antes and await guardado(RefusedLogin) == []
 
 
 async def test_pedido_cancelado_nao_conta_nos_ultimos_do_cliente_nos_mais_vendidos_nem_no_que_falta_receber(client, dono, cardapio):
@@ -276,15 +268,12 @@ async def test_pedido_cancelado_nao_conta_nos_ultimos_do_cliente_nos_mais_vendid
 @pytest.mark.parametrize(("acoes", "situacoes", "devolvido"), [
     (("cancelar", "cancelar"), [200, 409], 0), (("pagar", "cancelar"), [201, 403], 0), (("cancelar", "pagar"), [200, 409], 0),
     # Já pago: as duas senhas são conferidas sem trava, e só um dos dois cancela.
-    (("com senha", "com senha"), [200, 409], 2200), (("corrigir", "com senha"), [200, 200], 2200), (("com senha", "corrigir"), [200, 409], 2200),
-])
+    (("com senha", "com senha"), [200, 409], 2200), (("corrigir", "com senha"), [200, 200], 2200), (("com senha", "corrigir"), [200, 409], 2200)])
 async def test_duas_gravacoes_ao_mesmo_tempo_no_mesmo_pedido_e_tudo_volta_uma_vez_so(client, dono, atendente, cardapio, acoes, situacoes, devolvido):
     await abrir(client, dono, 5000)
     pedido = await vender_lanche(client, dono, cardapio, *([("pix", 2200)] if devolvido else []))
-    fazer = {
-        "cancelar": lambda: cancelar(client, atendente, pedido), "com senha": lambda: cancelar(client, atendente, pedido, senha_do_dono=SENHA),
-        "pagar": lambda: pagar(client, atendente, pedido, ("dinheiro", 2200)), "corrigir": lambda: pagar(client, atendente, pedido, ("dinheiro", 2200), metodo="PUT"),
-    }
+    fazer = {"cancelar": lambda: cancelar(client, atendente, pedido), "com senha": lambda: cancelar(client, atendente, pedido, senha_do_dono=SENHA)}
+    fazer |= {"pagar": lambda: pagar(client, atendente, pedido, ("dinheiro", 2200)), "corrigir": lambda: pagar(client, atendente, pedido, ("dinheiro", 2200), metodo="PUT")}
 
     respostas = await em_fila({"id": pedido}, *[fazer[acao]() for acao in acoes], tabela=Order)
 
@@ -297,8 +286,7 @@ async def test_duas_gravacoes_ao_mesmo_tempo_no_mesmo_pedido_e_tudo_volta_uma_ve
 
 @pytest.mark.parametrize("entra", [True, False])
 async def test_a_devolucao_que_chega_junto_com_o_fechamento_entra_na_conta_ou_e_recusada(client, dono, cardapio, entra):
-    caixa = await abrir(client, dono, 1000)
-    pedido = await vender_lanche(client, dono, cardapio, ("dinheiro", 2200))
+    caixa, pedido = await abrir(client, dono, 1000), await vender_lanche(client, dono, cardapio, ("dinheiro", 2200))
     chamadas = [cancelar(client, dono, pedido), fechar(client, dono)]
 
     respostas = await em_fila(caixa, *(chamadas if entra else reversed(chamadas)), tabela=CashRegister)
@@ -334,10 +322,8 @@ async def test_vender_receber_cancelar_lancar_e_fechar_ao_mesmo_tempo_nunca_fica
 
 async def test_recusa_o_que_vem_fora_do_formato_e_nada_muda(client, dono, atendente, cardapio):
     pedido, certo = await vender_lanche(client, dono, cardapio), {"motivo": "x" * 200, "lanche_feito": False}
-    campos = {
-        "motivo": ("", "   ", "Zefa" * 51, "Zefa\x00", "Zefa\ud800", 7, None, FALTA), "lanche_feito": ("false", 0, 1, None, FALTA),
-        "senha_do_dono": ("Zefa" * 33, "Zefa\x00", 7), "email_do_dono": ("Zefa" * 64, "Zefa\x00", 7), "senha": ("Zefa",), "usuario_id": (1,),
-    }
+    campos = {"motivo": ("", "   ", "Zefa" * 51, "Zefa\x00", "Zefa\ud800", 7, None, FALTA), "lanche_feito": ("false", 0, 1, None, FALTA)}
+    campos |= {"senha_do_dono": ("Zefa" * 33, "Zefa\x00", 7), "email_do_dono": ("Zefa" * 64, "Zefa\x00", 7), "senha": ("Zefa",), "usuario_id": (1,)}
 
     for campo, valor in [(campo, valor) for campo, valores in campos.items() for valor in valores]:
         recusa = await enviar(client, atendente, f"pedidos/{pedido}/cancelar", **certo | {campo: valor})

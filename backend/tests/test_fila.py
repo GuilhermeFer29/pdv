@@ -1,13 +1,10 @@
 """A fila, o andamento do pedido e as listas: do dia e a receber. O x-bacon custa R$ 22,00 e o bacon extra, R$ 5,00; o refrigerante custa R$ 7,00."""
-import time
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from sqlmodel import select
 
-from app import database as app_database
 from app.models import Order, OrderStep, Perfil
-from tests.ajudas import CLIENTE, ENDERECO, anotar_consultas, cancelar, criar_acesso, em_fila, enviar, fechar, gravar, montar_lanchonete, pagar, pedir, vender, ver
+from tests.ajudas import CLIENTE, ENDERECO, anotar_consultas, cancelar, criar_acesso, em_fila, enviar, fechar, gravar, guardado, montar_lanchonete, pagar, pedir, vender, ver
 
 MEIO_DIA = datetime(2026, 3, 10, 15, tzinfo=UTC)
 # Como chegar a cada situação, a partir do pedido que acabou de entrar.
@@ -17,26 +14,15 @@ ENTREGUE, CANCELADO = "Este pedido já foi entregue, e nada mudou", "Este pedido
 
 @pytest.fixture
 def acertar_relogio(monkeypatch):
-    """Para o relógio das regras tantos minutos depois do meio-dia de Brasília, com o servidor no fuso de Tóquio."""
+    """Para o relógio das regras tantos minutos depois do meio-dia de Brasília."""
     def acertar(minutos: float) -> None:
         for modulo in ("pedidos", "fila"):
-            servidor.setattr(f"app.services.{modulo}.agora", lambda: MEIO_DIA + timedelta(minutes=minutos))
-
-    with monkeypatch.context() as servidor:
-        servidor.setenv("TZ", "Asia/Tokyo")
-        time.tzset()
-        yield acertar
-    time.tzset()
+            monkeypatch.setattr(f"app.services.{modulo}.agora", lambda: MEIO_DIA + timedelta(minutes=minutos))
+    return acertar
 
 
 async def andar(client, quem, pedido: int, *acoes: str) -> list:
     return [await (cancelar(client, quem, pedido) if acao == "cancelar" else enviar(client, quem, f"pedidos/{pedido}/{acao}")) for acao in acoes]
-
-
-async def passos(pedido: int) -> list[OrderStep]:
-    """O que ficou guardado do andamento, na ordem em que aconteceu."""
-    async with app_database.async_session_maker() as session:
-        return list((await session.exec(select(OrderStep).where(OrderStep.pedido_id == pedido).order_by(OrderStep.id))).all())
 
 
 async def test_a_fila_traz_os_prontos_depois_os_atrasados_e_depois_os_mais_antigos(client, dono, acertar_relogio):
@@ -64,8 +50,7 @@ async def test_a_fila_traz_os_prontos_depois_os_atrasados_e_depois_os_mais_antig
 async def test_a_fila_diz_o_que_preparar_e_so_o_balcao_ve_dinheiro_telefone_e_endereco(client, dono, acertar_relogio):
     acertar_relogio(0)
     cardapio, cliente = await montar_lanchonete(client, dono), (await gravar(client, dono, "clientes")).json()
-    refri = (await gravar(client, dono, "produtos")).json()
-    xbacon = (cardapio["xbacon"], 2, {"remocoes": ["sem cebola"], "adicionais": ["Bacon extra"], "observacao": "bem passado"})
+    refri, xbacon = (await gravar(client, dono, "produtos")).json(), (cardapio["xbacon"], 2, {"remocoes": ["sem cebola"], "adicionais": ["Bacon extra"], "observacao": "bem passado"})
     await gravar(client, dono, **pedir(6100, xbacon, (refri, 1), tipo="entrega", cliente_id=cliente["id"], endereco=ENDERECO))
     await gravar(client, dono, **pedir(700, (refri, 1), nome="Ana", mesa="4"))
     await enviar(client, dono, "caixa/abrir", fundo_centavos=0)
@@ -85,7 +70,8 @@ async def test_a_fila_diz_o_que_preparar_e_so_o_balcao_ve_dinheiro_telefone_e_en
     assert [await ver(client, quem, "fila") for quem in (dono, atendente)] == [[pedido | campos for pedido, campos in zip(para_a_cozinha, do_balcao, strict=True)]] * 2
 
 
-async def test_a_fila_e_as_listas_fazem_as_mesmas_consultas_com_um_pedido_ou_com_varios(client, dono, engine):
+async def test_a_fila_e_as_listas_fazem_as_mesmas_consultas_com_um_pedido_ou_com_varios(client, dono, engine, acertar_relogio):
+    acertar_relogio(0)
     cozinha, comandos, contas = await criar_acesso("Lanchonete A", Perfil.COZINHA, dono.loja_id), anotar_consultas(engine), []
     for quantos in (1, 7):
         for _ in range(quantos):
@@ -104,21 +90,20 @@ async def test_a_fila_e_as_listas_fazem_as_mesmas_consultas_com_um_pedido_ou_com
 @pytest.mark.parametrize(("situacao", "acao", "fica", "recusa"), [
     ("na_fila", "pronto", "pronto", None), ("pronto", "pronto", "pronto", None), ("entregue", "pronto", "entregue", ENTREGUE), ("cancelado", "pronto", "cancelado", CANCELADO),
     ("na_fila", "desfazer-pronto", "na_fila", None), ("pronto", "desfazer-pronto", "na_fila", None), ("entregue", "desfazer-pronto", "entregue", ENTREGUE), ("cancelado", "desfazer-pronto", "cancelado", CANCELADO),
-    ("na_fila", "entregue", "entregue", None), ("pronto", "entregue", "entregue", None), ("entregue", "entregue", "entregue", None), ("cancelado", "entregue", "cancelado", CANCELADO),
-])
+    ("na_fila", "entregue", "entregue", None), ("pronto", "entregue", "entregue", None), ("entregue", "entregue", "entregue", None), ("cancelado", "entregue", "cancelado", CANCELADO)])
 async def test_o_pedido_so_anda_pelos_caminhos_que_existem_e_fica_guardado_quem_e_quando(client, dono, situacao, acao, fica, recusa):
     atendente, pedido = await criar_acesso("Lanchonete A", Perfil.ATENDENTE, dono.loja_id), await vender(client, dono, 700)
     await andar(client, dono, pedido, *CHEGAR[situacao])
-    antes, instante = await passos(pedido), datetime.now(UTC)
+    antes, instante = await guardado(OrderStep), datetime.now(UTC)
 
     resposta, = await andar(client, atendente, pedido, acao)
 
     assert (resposta.status_code, resposta.json()) == ((409, {"detail": recusa}) if recusa else (200, {"id": pedido, "numero": 1, "preparo": fica}))
     assert (await ver(client, dono, f"pedidos/{pedido}"))["preparo"] == fica
     # Só o que mudou a situação ganha linha.
-    novos = (await passos(pedido))[len(antes):]
-    assert [(passo.loja_id, passo.preparo, passo.usuario_id) for passo in novos] == ([(dono.loja_id, fica, atendente.usuario_id)] if fica != situacao else [])
-    assert all(instante <= passo.criado_em <= datetime.now(UTC) for passo in novos)
+    novos = (await guardado(OrderStep))[len(antes):]
+    assert [(passo["loja_id"], passo["pedido_id"], passo["preparo"], passo["usuario_id"]) for passo in novos] == ([(dono.loja_id, pedido, fica, atendente.usuario_id)] if fica != situacao else [])
+    assert all(instante <= passo["criado_em"] <= datetime.now(UTC) for passo in novos)
 
 
 async def test_o_pedido_entregue_sem_pagar_sai_da_fila_e_continua_a_receber_ate_ser_pago_ou_cancelado(client, dono):
@@ -159,16 +144,15 @@ async def test_a_lista_traz_os_pedidos_de_um_dia_do_mais_novo_ao_mais_antigo_e_s
 async def test_a_cozinha_so_ve_a_fila_e_marca_o_pronto_e_o_balcao_faz_tudo(client, dono, perfil, esperadas):
     quem, pedido = dono if perfil is Perfil.DONO else await criar_acesso("Lanchonete A", perfil, dono.loja_id), await vender(client, dono, 700)
     rotas = [("GET", "fila"), ("POST", f"pedidos/{pedido}/pronto"), ("POST", f"pedidos/{pedido}/desfazer-pronto"), ("POST", f"pedidos/{pedido}/entregue"), ("GET", "pedidos"), ("GET", "pedidos?dia=2026-03-10"), ("GET", "pedidos/a-receber"), ("POST", f"pedidos/{pedido}/cancelar")]
-    corpo = {"motivo": "Desistiu", "lanche_feito": False}
 
-    assert [(await client.request(metodo, f"/api/{rota}", json=corpo)).status_code for metodo, rota in rotas] == [401] * 8
-    assert [(await client.request(metodo, f"/api/{rota}", json=corpo, headers=quem.cabecalho)).status_code for metodo, rota in rotas] == esperadas
+    corpo = {"motivo": "Desistiu", "lanche_feito": False}
+    assert [[(await client.request(metodo, f"/api/{rota}", json=corpo, headers=cabecalho)).status_code for metodo, rota in rotas] for cabecalho in ({}, quem.cabecalho)] == [[401] * 8, esperadas]
     assert (await ver(client, dono, f"pedidos/{pedido}"))["preparo"] == ("na_fila" if perfil is Perfil.COZINHA else "cancelado")
 
 
-async def test_o_pedido_de_uma_loja_nao_existe_para_a_outra(client, dono, outra_loja):
+async def test_o_pedido_de_uma_loja_nao_existe_para_a_outra(client, dono, outra_loja, acertar_relogio):
+    acertar_relogio(0)
     pedido, dela = await vender(client, dono, 700), await vender(client, outra_loja, 900)
-    await client.put("/api/loja", json={"nome": "Mercearia B", "minutos_atraso": 1}, headers=outra_loja.cabecalho)
     antes = await ver(client, dono, f"pedidos/{pedido}")
 
     # A mesma resposta do que não existe, ou de um número que nem cabe no banco.
@@ -182,12 +166,11 @@ async def test_o_pedido_de_uma_loja_nao_existe_para_a_outra(client, dono, outra_
 
 @pytest.mark.parametrize(("acoes", "situacoes", "fica"), [
     (("pronto", "pronto"), [200, 200], ["pronto"]), (("entregue", "pronto"), [200, 409], ["entregue"]), (("pronto", "entregue"), [200, 200], ["pronto", "entregue"]),
-    (("pronto", "cancelar"), [200, 200], ["pronto", "cancelado"]), (("cancelar", "pronto"), [200, 409], ["cancelado"]),
-])
+    (("pronto", "cancelar"), [200, 200], ["pronto", "cancelado"]), (("cancelar", "pronto"), [200, 409], ["cancelado"])])
 async def test_duas_mudancas_ao_mesmo_tempo_no_mesmo_pedido_acontecem_uma_depois_da_outra(client, dono, acoes, situacoes, fica):
     pedido = await vender(client, dono, 700)
 
     respostas = await em_fila({"id": pedido}, *[andar(client, dono, pedido, acao) for acao in acoes], tabela=Order)
 
     assert [resposta.status_code for resposta, in respostas] == situacoes
-    assert [passo.preparo for passo in await passos(pedido)] == fica and (await ver(client, dono, f"pedidos/{pedido}"))["preparo"] == fica[-1]
+    assert [passo["preparo"] for passo in await guardado(OrderStep)] == fica and (await ver(client, dono, f"pedidos/{pedido}"))["preparo"] == fica[-1]

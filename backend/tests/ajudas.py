@@ -148,6 +148,12 @@ async def cancelar(client, quem: Acesso, pedido_id: int, lanche_feito: object = 
     return await enviar(client, quem, f"pedidos/{pedido_id}/cancelar", motivo=motivo, lanche_feito=lanche_feito, **campos)
 
 
+async def guardado(tabela: type[SQLModel]) -> list[dict]:
+    """Tudo o que está na tabela, na ordem em que entrou."""
+    async with app_database.async_session_maker() as session:
+        return [linha.model_dump() for linha in (await session.exec(select(tabela).order_by(tabela.id))).all()]
+
+
 async def plantar_movimento(quem: Acesso, produto: dict, tipo: str, quantidade: int) -> None:
     """Escreve direto no livro, em nome de `quem`, uma linha que as rotas do estoque não gravam: de venda, de cancelamento, ou de uma loja com o produto de outra."""
     async with app_database.async_session_maker() as session:
