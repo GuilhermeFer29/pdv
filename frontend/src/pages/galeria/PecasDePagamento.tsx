@@ -15,8 +15,7 @@ function Venda() {
   const [identificador] = useState(() => crypto.randomUUID());
   const [venda, setVenda] = useState('nenhuma');
   const explicar = (frase: string) => ({ message, status }: ErroDaApi) => { throw new ErroDaApi(`${frase} ${message}`, status); };
-  const registrar = () => api<Pedido>('/pedidos', { corpo: { identificador, total_centavos: 5100 } }).catch(explicar('O pedido não foi confirmado.'));
-  const receber = (partes: Parte[]) => registrar().then(({ id, numero }) => pagarPedido(id, partes).catch(explicar(`O pedido ${numero} já está registrado.`))).then((pago) => setVenda(contarPagamento(pago)));
+  const receber = (partes: Parte[]) => api<Pedido>('/pedidos', { corpo: { identificador, total_centavos: 5100 } }).catch(explicar('O pedido não foi confirmado.')).then(({ id, numero }) => pagarPedido(id, partes).catch(explicar(`O pedido ${numero} já está registrado.`))).then((pago) => setVenda(contarPagamento(pago)));
   return (
     <Card title="Pagamento">
       <Button onClick={() => setVenda('aberta')}>Receber a venda</Button>

@@ -47,7 +47,7 @@ async def saldos(client, quem) -> dict[str, int]:
 async def vendas(client, quem, pedido) -> dict[int, int]:
     """O que o pedido escreveu no livro, pelo número do produto. Falha se um produto aparecer em duas linhas."""
     linhas = [linha for linha in await ver(client, quem, "estoque/movimentos") if linha["pedido_id"] == pedido.json()["id"]]
-    assert {(linha["tipo"], linha["motivo"], linha["usuario_id"]) for linha in linhas} <= {("venda", "", quem.usuario_id)}
+    assert {(linha["tipo"], linha["motivo"], linha["registrado_por"]) for linha in linhas} <= {("venda", "", quem.nome)}
     assert len({linha["produto_id"] for linha in linhas}) == len(linhas)
     return {linha["produto_id"]: linha["quantidade"] for linha in linhas}
 
