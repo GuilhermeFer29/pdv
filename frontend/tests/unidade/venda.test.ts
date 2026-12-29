@@ -1,7 +1,6 @@
 import { expect, it } from 'vitest';
-import type { PedidoDoCliente } from '../../src/api/clientes';
 import type { Produto } from '../../src/api/produtos';
-import { acharEnviado, aceitaDepois, adicionar, alterar, calcularTotal, escreverEscolhas, interromper, juntarIguais, montarPedido, paraQuem, porQueNaoRecebe, refazer, retomar, somar, trocarPrecos, valorDaLinha, verEstoque, type Linha, type Venda } from '../../src/venda';
+import { aceitaDepois, adicionar, alterar, calcularTotal, escreverEscolhas, interromper, juntarIguais, montarPedido, paraQuem, porQueNaoRecebe, refazer, retomar, somar, trocarPrecos, valorDaLinha, verEstoque, type Linha, type Venda } from '../../src/venda';
 
 const produto = (id: number, nome: string, categoria_id: number | null, mais: object = {}) => ({ id, nome, categoria_id, preco_centavos: 1000, tipo: 'unidade', estoque_minimo: 0, disponivel: null, situacao: 'ok', vendavel: true, ativo: true, receita: [], remocoes: [], adicionais: [], ...mais }) as unknown as Produto;
 const LATA = produto(7, 'Refrigerante lata', 2, { preco_centavos: 700, disponivel: 5, estoque_minimo: 2000 });
@@ -98,13 +97,6 @@ it('o que fica no navegador não tem nada do cadastro de clientes, e a venda vol
   const enviada = guardar({ envio: 'sem resposta' });
   expect(montarPedido({ ...retomar(enviada, MARIA, hoje, () => true).venda, endereco: CASA })).toEqual({ ...enviada.enviado, endereco: CASA });
   expect(guardar({ tipo: 'balcao', cliente: null, mesa: '4' })).toMatchObject({ enviado: { nome: 'Rosa', mesa: '4' } });
-});
-
-it('acha entre os últimos pedidos do cliente a entrega que tinha entrado: a mais nova igual a ela, e nenhuma diferente', () => {
-  const { enviado } = interromper(entrega({ linhas: [linha(LANCHE, 1, { ...ESCOLHAS, observacao: 'bem passado ' })] }));
-  const pedido = (id: number, mais = {}, item = {}) => ({ id, tipo: 'entrega', total_centavos: 3500, itens: [{ produto_id: 3, nome: 'Pão', unidades: 1, ...ESCOLHAS, adicionais: [{ nome: 'Bacon extra' }], ...item }], ...mais }) as unknown as PedidoDoCliente;
-  const outros = [pedido(1, { tipo: 'retirada' }), pedido(2, { total_centavos: 3400 }), pedido(3, {}, { remocoes: [] })];
-  expect([outros, [...outros, pedido(4), pedido(5)]].map((pedidos) => acharEnviado(pedidos, enviado)?.id)).toEqual([undefined, 4]);
 });
 
 it('diz por que não dá para receber, quando dá para receber depois e para quem é o pedido', () => {

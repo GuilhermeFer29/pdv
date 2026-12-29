@@ -26,7 +26,7 @@ function ClienteEscolhido({ cliente, onChoose, onRepeat }: DoCliente & { cliente
       </div>
       {failure
         ? <Button onClick={() => void atualizar()}>Buscar o último pedido de novo</Button>
-        : <Button disabled={!ultimo || repetido} onClick={() => setRepetido(onRepeat(ultimo!))}>{repetido ? 'Último pedido repetido' : dados && !ultimo ? 'Nenhum pedido para repetir' : 'Repetir último pedido'}</Button>}
+        : <Button disabled={!ultimo || repetido} onClick={() => setRepetido(onRepeat(ultimo!))}>{repetido ? 'Último pedido repetido' : dados && !ultimo ? 'Nenhum pedido anterior' : 'Repetir último pedido'}</Button>}
     </>
   );
 }

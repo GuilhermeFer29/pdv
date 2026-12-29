@@ -13,7 +13,7 @@ import { TextField } from '../../components/TextField';
 import { formatarDinheiro } from '../../formato';
 import { useLeitor } from '../../leitor';
 import { useAssentar, useRepetir } from '../../repetir';
-import { aceitaDepois, adicionar, calcularTotal, escolherProdutos, estaAVenda, juntarIguais, lerItens, lerRegistrado, listarAbas, porQueNaoRecebe, refazer, trocarPrecos, verDeHoje, verEstoque, type Linha } from '../../venda';
+import { aceitaDepois, adicionar, calcularTotal, escolherProdutos, estaAVenda, juntarIguais, lerRegistrado, listarAbas, porQueNaoRecebe, refazer, trocarPrecos, verDeHoje, verEstoque, type Linha } from '../../venda';
 import { useVenda } from '../../vendaAberta';
 import { bastaParaSugerir, useBuscaDeClientes } from '../clientes/buscaDeClientes';
 import { ENDERECO_NOVO } from '../clientes/CamposDoCliente';
@@ -74,9 +74,9 @@ export function Venda() {
   const cadastrar = () => ficha.abrir({ ...comecarFicha(clientes.procurada), enderecos: venda.tipo === 'entrega' ? [{ ...ENDERECO_NOVO }] : [] });
   const acabouNoEstoque = (produto: Produto) => estoque?.(produto).resta === 0;
   /** Whether the items went in: not into what was already sent, and not before the products are here to say the price of today. */
-  const repetir = (pedido: PedidoDoCliente) => {
+  const repetir = ({ itens }: PedidoDoCliente) => {
     if (travado || !catalogo) return false;
-    const { linhas: refeitas, faltas } = refazer(linhas, lerItens(pedido), catalogo.produtos, acabouNoEstoque);
+    const { linhas: refeitas, faltas } = refazer(linhas, itens.map((item) => ({ ...item, adicionais: item.adicionais.map(({ nome }) => nome) })), catalogo.produtos, acabouNoEstoque);
     mexer(() => ({ linhas: refeitas }));
     if (faltas.length) dizer(`Confira com o cliente: ${faltas.join('; ')}.`);
     return true;

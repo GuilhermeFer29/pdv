@@ -1,5 +1,5 @@
 import type { Pedido } from './api/caixa';
-import type { Cliente, Endereco, PedidoDoCliente } from './api/clientes';
+import type { Cliente, Endereco } from './api/clientes';
 import type { DadosDoPedido } from './api/pedidos';
 import type { Categoria, Produto, Saldo } from './api/produtos';
 import { formatarDinheiro, lerDinheiro } from './formato';
@@ -88,9 +88,6 @@ export function refazer(antes: readonly Linha[], itens: readonly (DadosDoPedido[
     };
   }, { linhas: [...antes], faltas: [] });
 }
-/** What was in an order of a client, as the sale writes it. */
-export const lerItens = ({ itens }: PedidoDoCliente) => itens.map(({ produto_id, nome, unidades, remocoes, adicionais, observacao }) => ({ produto_id, nome, unidades, remocoes, adicionais: adicionais.map((cada) => cada.nome), observacao }));
-
 const semAcento = (texto: string) => texto.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 /** What the screen shows: what has every word of the search, in any category, or what is in the chosen tab. The first one, `null`, has the best sellers. */
 export function escolherProdutos(catalogo: Omit<Catalogo, 'saldos'>, busca: string, aba: number | null) {
@@ -140,6 +137,3 @@ export function retomar({ taxa, quando, envio, enviado }: Interrompida, cliente:
   const linhas = itens.flatMap(({ produto_id, ...item }, qual) => produtos.filter(({ id }) => id === produto_id).map((produto) => ({ ...item, id: qual + 1, produto })));
   return { venda: { ...venda, linhas, totalCerto: total_centavos }, faltas: [] };
 }
-/** The delivery that is known to have entered, among the last orders of its client, the newest first: the address was not kept, so what tells it is all the rest. A client who always asks for the same thing has other orders like it, and they are older. */
-export const acharEnviado = (pedidos: readonly PedidoDoCliente[], { tipo, total_centavos, itens }: Interrompida['enviado']) => pedidos.find((pedido) => pedido.tipo === tipo && pedido.total_centavos === total_centavos
-  && JSON.stringify(lerItens(pedido).map(({ nome, ...item }) => item)) === JSON.stringify(itens.map((item) => ({ ...item, observacao: item.observacao.trim() }))));

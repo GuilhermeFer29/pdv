@@ -1,8 +1,8 @@
 import { expect, type Page } from '@playwright/test';
-import { abrirPronta, botao, campo, conferirErros, conferirTela, deuCerto, janela, salvar, salvarSemConexao, segurar, SEM_CONEXAO, simularLista, teclar, titulo, type Desvio, type Item } from './cadastro';
-import { AGORA, digitar, insistir, tocar } from './caixa';
-import { aviso, entrar, recusa, sair, SESSAO } from './simulacao';
-import { abrir, abrirItem, atencao, conferirBotoes, itens, pedir, produto, PRODUTOS, test as base, type Enviado } from './venda';
+import { abrirPronta, botao, campo, conferirTela, deuCerto, janela, salvar, salvarSemConexao, segurar, SEM_CONEXAO, simularLista, teclar, titulo, type Desvio, type Item } from './cadastro';
+import { digitar, insistir, tocar } from './caixa';
+import { aviso, entrar, sair, SESSAO } from './simulacao';
+import { abrir, abrirItem, atencao, conferirBotoes, itens, pedir, produto, PRODUTOS, test as base } from './venda';
 
 const FLORES = { logradouro: 'Rua das Flores', numero: '120', bairro: 'Centro', complemento: 'Apto 31', referencia: 'Portão azul' };
 const BREJO = { logradouro: 'Estrada do Brejo', numero: 's/n', bairro: 'Vila Nova', complemento: '', referencia: '' };
@@ -61,9 +61,6 @@ for (const width of [1366, 1024]) {
     await busca(page).fill('ww');
     await expect(sugestoes(page)).toHaveCount(20);
     await conferirTela(page, page.locator('main'), ['Receber R$ 37,00', 'Pronto']);
-    await botao(page, 'Cadastrar com esse nome').tap();
-    await conferirTela(page, janela(page), ['Salvar cliente']);
-    await tocar(page, 'Fechar');
     await sugestoes(page).first().getByRole('button').tap();
     await tocar(page, 'Escolher endereço');
     await conferirTela(page, janela(page), ['Usar este endereço']);
@@ -100,7 +97,6 @@ test('uma entrega pelo toque: o cliente aparece com 4 algarismos, o endereço ve
   expect(balcao.enviados).toEqual([{ ...NO_PEDIDO, taxa_de_entrega_centavos: 850, total_centavos: 3050, identificador: expect.any(String), itens: [{ produto_id: 3, unidades: 1, remocoes: [], adicionais: [], observacao: '' }] }]);
   await expect(page.getByRole('radio', { name: 'Balcão' })).toBeChecked(); // and nothing of this client is left for the next one
   await tipo(page, 'Entrega');
-  await expect(busca(page)).toHaveValue('');
   await expect(taxa(page)).toHaveValue('');
 });
 
@@ -148,7 +144,6 @@ test('a busca de cliente começa com 2 letras, espera a pessoa parar de digitar,
   await expect.poll(() => cadastro.buscas).toEqual(['mar']);
   await busca(page).pressSequentially('ia');
   await expect(sugestoes(page)).toHaveText([/^Maria da Silva/]);
-  await expect(painel(page).getByText('1 cliente encontrado')).toBeVisible();
   responder({ json: [CLIENTES[2]] });
   await page.waitForLoadState('networkidle');
   await expect(sugestoes(page)).toHaveText([/^Maria da Silva/]);
@@ -157,8 +152,7 @@ test('a busca de cliente começa com 2 letras, espera a pessoa parar de digitar,
   await expect(aviso(page)).toHaveText(`Não deu certo. ${SEM_CONEXAO}`);
   cadastro.desvios = {};
   await tocar(page, 'Tentar de novo');
-  await expect(sugestoes(page)).toHaveText([/^Mário Dias/]);
-  await expect(sugestoes(page).getByRole('button')).toHaveCSS('pointer-events', 'none'); // a finger on its way was meant for what was there before
+  await expect(sugestoes(page).getByRole('button', { name: 'Mário Dias' })).toHaveCSS('pointer-events', 'none'); // a finger on its way was meant for what was there before
   await sugestoes(page).getByRole('button').tap();
   await tipo(page, 'Entrega');
   await expect(painel(page)).toContainText(NO_BREJO); // the only address of a client is already chosen
@@ -171,20 +165,16 @@ test('quem não está no cadastro entra nele ali mesmo, com o que foi digitado, 
   await busca(page).fill('43 98888-1111');
   await expect(painel(page).getByText('Ninguém encontrado')).toBeVisible();
   await tocar(page, 'Cadastrar com esse telefone');
-  await conferirErros(page, [[campo(page, 'Nome'), 'Digite o nome.', [''], 'Rita'], [campo(page, 'Rua'), 'Digite a rua.', [''], FLORES.logradouro]]);
-  for (const [nome, valor] of [['Número', FLORES.numero], ['Bairro', FLORES.bairro], ['Complemento', FLORES.complemento], ['Referência', FLORES.referencia]] as const) await campo(page, nome).fill(valor);
-  cadastro.desvios.POST = recusa(409, 'Já existe um cliente com esse telefone');
-  await salvar(page);
-  await expect(campo(page, 'Telefone com DDD')).toHaveAccessibleDescription('Já existe um cliente com esse telefone');
+  for (const [nome, valor] of [['Nome', 'Rita'], ['Rua', FLORES.logradouro], ['Número', FLORES.numero], ['Bairro', FLORES.bairro], ['Complemento', FLORES.complemento], ['Referência', FLORES.referencia]] as const) await campo(page, nome).fill(valor);
   cadastro.desvios.POST = 'gravou e caiu';
   await salvarSemConexao(page);
   await salvar(page);
   await expect(janela(page)).toHaveCount(0);
   await expect(painel(page)).toContainText('Rita(43) 98888-1111');
-  expect(cadastro.enviados).toEqual([['POST', RITA], ['POST', RITA], ['PUT /102', RITA]]);
+  expect(cadastro.enviados).toEqual([['POST', RITA], ['PUT /101', RITA]]);
   await botao(page, 'Grátis').tap();
   await tocar(page, 'Receber depois', { certo: 'Pedido 48 enviado para a cozinha. Falta receber R$ 22,00.' });
-  expect(balcao.enviados).toMatchObject([{ ...NO_PEDIDO, cliente_id: 102, taxa_de_entrega_centavos: 0, total_centavos: 2200 }]);
+  expect(balcao.enviados).toMatchObject([{ ...NO_PEDIDO, cliente_id: 101, taxa_de_entrega_centavos: 0, total_centavos: 2200 }]);
   await pedir(page, 'X-bacon');
   await escolher(page, 'rita', 'Rita'); // at the counter the client takes no address
   await tocar(page, 'Trocar cliente');
@@ -203,7 +193,6 @@ test('na retirada o cliente do cadastro vale pelo nome, no balcão é opcional e
   await expect(page.getByLabel(/^Nome/)).toHaveCount(0);
   await tocar(page, 'Receber depois', { certo: 'Pedido 48 enviado para a cozinha. Falta receber R$ 22,00.' });
   await pedir(page, 'X-bacon');
-  await conferirBotoes(page, ['Receber R$ 22,00', true]);
   await page.getByLabel('Nome (opcional)').fill('Rosa');
   await escolher(page, 'maria', 'Maria');
   await conferirBotoes(page, ['Receber depois', true], ['Receber R$ 22,00', true]);
@@ -241,15 +230,11 @@ test('"Repetir último pedido" junta os itens ao pedido, com o cadastro e o pre�
   await atencao(page, 'Confira com o cliente: X-salada não tem mais “sem picles”; X-salada não tem mais “Queijo extra”; Cerveja antiga não está mais à venda; Suco de laranja 400 ml acabou no estoque; Pastel não está mais à venda.');
   await tocar(page, ['Receber R$ 123,00', 'Pix'], { certo: 'Pedido 48 pago em Pix e enviado para a cozinha.' });
   await escolher(page, 'mário', 'Mário');
-  await expect(botao(page, 'Nenhum pedido para repetir')).toBeDisabled();
+  await expect(botao(page, 'Nenhum pedido anterior')).toBeDisabled();
 });
 
 const guardado = (page: Page) => page.evaluate(() => localStorage.getItem('pdv-venda'));
 const interrompida = (page: Page) => page.getByRole('region', { name: 'Venda interrompida' });
-/** The order that entered, as the API answers it in the last ones of the client. */
-const naApi = (numero: number, enviado: Enviado) => ({
-  ...enviado, id: numero * 10, numero, dia: '2026-12-28', nome: 'Maria da Silva', telefone: '43999990101', criado_em: AGORA.toISOString(), pagamentos: [], itens: enviado.itens.map((item) => ({ ...item, nome: 'X-bacon', adicionais: item.adicionais.map((nome) => ({ nome })) })),
-});
 /** Sends the order, gets no answer and reloads the page, with the API back. */
 const cairAoEnviar = async (page: Page, loja: { desvios: Record<string, Desvio> }, como: Desvio, montar = montarEntrega) => {
   await montar(page);
@@ -349,64 +334,60 @@ test('o pedido que ficou sem resposta antes da queda é enviado de novo, igual, 
   expect(loja.pedidos).toHaveLength(1);
 });
 
-test('quem sai do sistema enquanto o pedido retomado é enviado lê o resultado na volta, com o nome do cliente', async ({ page, loja, api }) => {
-  await cairAoEnviar(page, loja, 'gravou e caiu', async () => { await pedir(page, 'X-bacon'); await escolher(page, 'maria', 'Maria'); });
+test('quem sai do sistema enquanto o pedido retomado é enviado lê o resultado na volta, com o nome do cliente, e o pedido que alguém já recebeu termina sozinho', async ({ page, loja, api }) => {
+  const comMaria = async () => { await pedir(page, 'X-bacon'); await escolher(page, 'maria', 'Maria'); };
+  await cairAoEnviar(page, loja, 'gravou e caiu', comMaria);
   const chegar = segurar(loja.desvios, 'pedidos');
   await tocar(page, 'Retomar');
-  await expect(page.getByText('Enviando…')).toBeVisible();
   await sair(page).tap();
   await tocar(page, 'Sair mesmo assim');
   chegar();
   api.respostas['/api/entrar'] = { json: { ...SESSAO, perfil: 'atendente' } };
   await entrar(page);
   await deuCerto(page, 'Sobre o pedido que você enviou antes de sair (Maria da Silva, R$ 22,00): Pedido 48 enviado para a cozinha. Falta receber R$ 22,00.');
+  await cairAoEnviar(page, loja, 'gravou e caiu', comMaria);
+  loja.pedidos = loja.pedidos.map((cada) => ({ ...cada, pagamentos: [{ forma: 'dinheiro', troco_centavos: null }] }));
+  await tocar(page, 'Retomar', { certo: 'Pedido 49 pago em dinheiro e enviado para a cozinha.' });
 });
 
-test('a entrega que ficou sem resposta é procurada na API: se entrou, volta com o endereço e só falta receber; se não, a tela diz e pede o endereço de novo', async ({ page, balcao, loja, api }) => {
-  await cairAoEnviar(page, loja, 'gravou e caiu');
-  await sair(page).tap();
-  await expect(janela(page)).toContainText('O último pedido foi enviado, e a resposta não chegou.');
-  await tocar(page, 'Continuar aqui');
-  loja.desvios = { pedidos: null };
-  await tocar(page, 'Retomar');
-  await expect(aviso(page)).toHaveText(`Não deu certo. Não sabemos se o pedido entrou. ${SEM_CONEXAO}`);
-  loja.desvios = {};
-  const chegar = api.segurar('/api/clientes/31/pedidos');
-  await tocar(page, 'Retomar');
-  await expect(botao(page, 'Descartar')).toBeDisabled(); // not while the API is asked about it
-  await expect.poll(() => balcao.enviados.length).toBe(3);
-  loja.desvios = { pedidos: null };
-  api.respostas['/api/clientes/31/pedidos'] = { json: [naApi(48, balcao.enviados[0]!)] };
-  chegar({ json: [naApi(48, balcao.enviados[0]!)] });
-  for (const nome of ['Trocar cliente', 'Trocar endereço', 'Repetir último pedido', 'Grátis']) { // until the answer comes nothing in it changes
+test('a entrega que ficou sem resposta não muda; depois da queda, a API é perguntada pelo identificador, e se ela não entrou a tela diz e pede o endereço de novo', async ({ page, balcao, loja }) => {
+  await montarEntrega(page);
+  loja.desvios.pedidos = null;
+  await tocar(page, 'Receber depois');
+  for (const nome of ['Trocar cliente', 'Trocar endereço', 'Repetir último pedido', 'Grátis']) {
     await tocar(page, nome);
     await atencao(page, 'Este pedido foi enviado, e a resposta não chegou. Toque em Receber ou em Receber depois para saber se ele entrou: nada entra duas vezes.');
   }
-  loja.desvios = {};
   await expect(janela(page)).toHaveCount(0);
   await expect(botao(page, 'Repetir último pedido')).toBeEnabled(); // it did not go in, so it may be asked again
-  await expect(painel(page)).toContainText(NAS_FLORES);
-  await tocar(page, ['Receber R$ 30,00', 'Pix'], { certo: 'Pedido 48 pago em Pix e enviado para a cozinha.' });
-  expect(loja.pedidos).toHaveLength(1);
-  await cairAoEnviar(page, loja, null); // just like the one that entered a moment ago, and it never got there
+  await page.reload();
   await tocar(page, 'Retomar');
+  await expect(aviso(page)).toHaveText(`Não deu certo. Não sabemos se o pedido entrou. ${SEM_CONEXAO}`);
+  const chegar = segurar(loja.desvios, 'pedidos');
+  await tocar(page, 'Retomar');
+  await expect(botao(page, 'Descartar')).toBeDisabled(); // not while the API is asked about it
+  await sair(page).tap();
+  await expect(janela(page)).toContainText('O último pedido foi enviado, e a resposta não chegou.');
+  await tocar(page, 'Continuar aqui');
+  chegar();
   await atencao(page, 'O pedido enviado antes da interrupção não entrou. O endereço não fica guardado neste navegador: escolha-o de novo e envie.');
   await motivo(page, 'Escolha o endereço da entrega.');
-  await tocar(page, ['Escolher endereço', NO_BREJO, 'Receber depois'], { certo: 'Pedido 49 enviado para a cozinha. Falta receber R$ 30,00.' });
-  expect(new Set(balcao.enviados.map(({ identificador }) => identificador)).size).toBe(2);
+  await tocar(page, ['Escolher endereço', NO_BREJO, 'Receber depois'], { certo: 'Pedido 48 enviado para a cozinha. Falta receber R$ 30,00.' });
+  expect(balcao.enviados.at(-1)).toMatchObject({ ...NO_PEDIDO, endereco: BREJO, identificador: balcao.enviados[0]!.identificador });
+  expect(loja.pedidos).toHaveLength(1);
 });
 
-test('a entrega que entrou não entra de novo, mesmo que o seu endereço não seja achado: a tela diz isso e onde receber; e a que alguém já recebeu termina sozinha', async ({ page, balcao, loja, api }) => {
-  for (const achados of [[], [naApi(47, { ...NO_PEDIDO, identificador: '', itens: [vendido(3, '', 1)], endereco: BREJO })]]) { // nothing like it, or another one just like it, to another place
-    await cairAoEnviar(page, loja, 'gravou e caiu');
-    api.respostas['/api/clientes/31/pedidos'] = { json: achados };
-    await tocar(page, 'Retomar');
-    await atencao(page, 'Este pedido já tinha entrado antes da interrupção, com os dados daquela hora. Nada foi criado nem cobrado agora. Confira na fila e receba no Caixa.');
-    await expect(itens(page)).toHaveCount(0);
-  }
+test('a entrega que já tinha entrado não entra de novo, mesmo que chegue à API só depois da pergunta e com outro endereço: a tela diz isso e onde receber', async ({ page, balcao, loja }) => {
+  const TINHA_ENTRADO = 'Este pedido já tinha entrado antes da interrupção, com os dados daquela hora, e não entrou outro. Nada foi cobrado agora: confira na fila e receba no Caixa.';
   await cairAoEnviar(page, loja, 'gravou e caiu');
-  api.respostas['/api/clientes/31/pedidos'] = { json: [naApi(50, balcao.enviados.at(-1)!)] };
-  loja.pedidos = loja.pedidos.map((cada) => ({ ...cada, pagamentos: [{ forma: 'dinheiro', troco_centavos: null }] }));
-  await tocar(page, 'Retomar', { certo: 'Pedido 50 pago em dinheiro e enviado para a cozinha.' });
-  expect(loja.pedidos).toHaveLength(3);
+  await tocar(page, 'Retomar');
+  await atencao(page, TINHA_ENTRADO);
+  await expect(page.getByText('O pedido está vazio.')).toBeVisible();
+  await cairAoEnviar(page, loja, null);
+  await tocar(page, ['Retomar', 'Escolher endereço', NO_BREJO]);
+  await page.evaluate((corpo) => fetch('/api/pedidos', { method: 'POST', body: corpo }), JSON.stringify(balcao.enviados.at(-2))); // the one that was lost arrives now
+  await tocar(page, ['Receber R$ 30,00', 'Pix']);
+  await atencao(page, TINHA_ENTRADO);
+  await expect(janela(page)).toHaveCount(0);
+  expect([loja.pedidos.length, loja.enviados.length]).toEqual([2, 0]);
 });

@@ -5,7 +5,7 @@ export interface Endereco { logradouro: string; numero: string; bairro: string; 
 /** What is registered about a client, as the API takes it: the phone is only digits. A change replaces everything, with the addresses. */
 export interface DadosDoCliente { nome: string; telefone: string; observacao: string; enderecos: Endereco[] }
 export interface Cliente extends DadosDoCliente { id: number }
-export interface PedidoDoCliente extends Pedido { dia: string; telefone: string | null; endereco: Endereco | null; itens: { produto_id: number; nome: string; unidades: number; remocoes: string[]; adicionais: { nome: string }[]; observacao: string }[] }
+export interface PedidoDoCliente extends Pedido { dia: string; telefone: string | null; itens: { produto_id: number; nome: string; unidades: number; remocoes: string[]; adicionais: { nome: string }[]; observacao: string }[] }
 
 export const MAIS_NA_BUSCA = 20; // the most that the API answers to one search
 /** Who has this piece of name or of phone, the newest first. An empty search brings the last ones that were registered. */
