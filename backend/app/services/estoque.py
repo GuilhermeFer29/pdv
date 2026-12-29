@@ -10,8 +10,8 @@ from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 from sqlmodel.sql.expression import Select
 
-from app.deps import MAIOR_ID, Contexto, buscar_da_loja, da_loja
-from app.models import Addon, Category, Product, RecipeItem, StockMovement, TipoMovimento, TipoProduto, Unidade, User
+from app.deps import MAIOR_ID, Contexto, buscar_da_loja, da_loja, no_dicionario
+from app.models import Addon, Category, Order, Product, RecipeItem, StockMovement, TipoMovimento, TipoProduto, Unidade, User
 from app.schemas.estoque import EntradaDados, MovimentoSaida, SaldoSaida
 from app.schemas.pedidos import ItemDoPedidoDados
 
@@ -54,7 +54,7 @@ async def segurar_desligadas(session: AsyncSession, loja_id: int, produtos: Iter
 def _com_desligada(loja_id: int, produto: type[Product]) -> Select[tuple[Product, int | None]]:
     """A consulta das listas: cada produto, pelo nome, e o número da categoria dele quando ela é da loja e não controla estoque."""
     desligada = da_loja(Category, loja_id).where(Category.controla_estoque.is_(False)).subquery()
-    return select(produto, desligada.c.id).join(desligada, desligada.c.id == produto.categoria_id, isouter=True).order_by(produto.nome, produto.id)
+    return select(produto, desligada.c.id).join(desligada, desligada.c.id == produto.categoria_id, isouter=True).order_by(no_dicionario(produto.nome), produto.id)
 
 
 def _somas_do_livro(loja_id: int, produtos: Collection[int] | None = None) -> Select[tuple[int, int]]:
@@ -106,16 +106,17 @@ async def listar_saldos(session: AsyncSession, loja_id: int) -> list[SaldoSaida]
 
 
 async def listar_movimentos(session: AsyncSession, loja_id: int, produto_id: int | None = None) -> list[MovimentoSaida]:
-    """Uma consulta a mais que a dos movimentos, seja um ou cem: a dos nomes de quem lançou."""
+    """Uma consulta a mais que a dos movimentos, seja um ou cem: a dos nomes de quem lançou. O número do pedido vem junto com o movimento."""
     consulta = da_loja(StockMovement, loja_id)
     if produto_id is not None:
         # O produto de outra loja recebe o mesmo 404 de um que não existe.
         produto = await buscar_da_loja(session, Product, produto_id, loja_id, "Produto não encontrado")
         consulta = consulta.where(StockMovement.produto_id == produto.id)
-    movimentos = (await session.exec(consulta.order_by(StockMovement.id.desc()).limit(MOVIMENTOS_NA_LISTA))).all()
-    pessoas = da_loja(User, loja_id).where(User.id.in_({movimento.usuario_id for movimento in movimentos}))
+    movimento, pedido = aliased(StockMovement, consulta.order_by(StockMovement.id.desc()).limit(MOVIMENTOS_NA_LISTA).subquery()), aliased(Order, da_loja(Order, loja_id).subquery())
+    linhas = (await session.exec(select(movimento, pedido.numero).join(pedido, pedido.id == movimento.pedido_id, isouter=True).order_by(movimento.id.desc()))).all()
+    pessoas = da_loja(User, loja_id).where(User.id.in_({feito.usuario_id for feito, _ in linhas}))
     quem = {usuario.id: usuario.nome for usuario in (await session.exec(pessoas)).all()}
-    return [MovimentoSaida(**movimento.model_dump(), registrado_por=quem[movimento.usuario_id]) for movimento in movimentos]
+    return [MovimentoSaida(**feito.model_dump(), registrado_por=quem[feito.usuario_id], pedido_numero=numero) for feito, numero in linhas]
 
 
 async def lancar(session: AsyncSession, contexto: Contexto, tipo: TipoMovimento, dados: EntradaDados) -> MovimentoSaida:
@@ -158,8 +159,9 @@ async def _ler_receitas(session: AsyncSession, loja_id: int, itens: list[ItemDoP
     receitas, adicionais = defaultdict(list), defaultdict(dict)
     for linha in (await session.exec(da_loja(RecipeItem, loja_id).where(RecipeItem.produto_id.in_(vendidos)))).all():
         receitas[linha.produto_id].append(linha)
-    for linha in (await session.exec(da_loja(Addon, loja_id).where(Addon.produto_id.in_(vendidos)))).all():
-        adicionais[linha.produto_id][linha.nome] = linha
+    # O cadastro antigo aceitava dois adicionais de mesmo nome: vale sempre o primeiro.
+    for linha in (await session.exec(da_loja(Addon, loja_id).where(Addon.produto_id.in_(vendidos)).order_by(Addon.id))).all():
+        adicionais[linha.produto_id].setdefault(linha.nome, linha)
     # O nome que o produto não tem é recusado depois, já com a trava.
     escolhidos = [adicionais[item.produto_id][nome] for item in itens for nome in item.adicionais if nome in adicionais[item.produto_id]]
     gastos = [linha.ingrediente_id for linha in (*escolhidos, *(linha for receita in receitas.values() for linha in receita))]

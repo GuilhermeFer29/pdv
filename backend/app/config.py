@@ -13,8 +13,8 @@ class DatabaseSettings(BaseSettings):
 
 class Settings(DatabaseSettings):
     cors_origins: str = "http://localhost:5173"
-    # Assina as sessões. Sem ele, ou com menos de 32 caracteres, a API não sobe.
-    jwt_secret: str = Field(min_length=32)
+    # Assina as sessões. Sem ele, ou com menos de 32 caracteres, sem contar os espaços das pontas, a API não sobe.
+    jwt_secret: str = Field(min_length=32, pattern=r"\S.{30,}\S")
 
 
 @lru_cache

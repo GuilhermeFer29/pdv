@@ -10,7 +10,7 @@ from app.models import CashMovement, CashRegister, FormaPagamento, Payment, Perf
 from tests.ajudas import FALTA, criar_acesso, em_fila, enviar, fechar, pagar, vender, ver
 
 FECHADO = "Este caixa já foi fechado com outro valor contado, e nada mudou. O dono vê o resultado na lista de fechamentos"
-REPETIDO = "Esse identificador já é de outra sangria ou suprimento, e nada foi gravado. Confira o valor e lance de novo"
+REPETIDO = "O primeiro envio deste lançamento já está gravado, e este, com outro conteúdo, não entrou. Se faltar algum valor, faça um lançamento novo"
 SEM_CAIXA = "O caixa está fechado, e nada foi gravado. Abra o caixa e lance de novo"
 SEM_DINHEIRO = "A sangria não foi gravada: não há esse dinheiro na gaveta. Confira o valor e lance de novo"
 VALORES = (-1, 1.5, 1000.0, "1000", True, None, FALTA, 10**15, 10**30)

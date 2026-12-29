@@ -6,8 +6,8 @@ from sqlalchemy.exc import IntegrityError
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from app.deps import Contexto, buscar_da_loja, da_loja
-from app.models import Store, User
+from app.deps import Contexto, buscar_da_loja, da_loja, no_dicionario
+from app.models import Perfil, Store, User
 from app.schemas.loja import LojaDados, UsuarioCriar
 from app.security import hash_password
 
@@ -32,7 +32,7 @@ async def alterar_loja(session: AsyncSession, loja_id: int, dados: LojaDados) ->
 
 
 async def listar_usuarios(session: AsyncSession, loja_id: int) -> list[User]:
-    return list((await session.exec(da_loja(User, loja_id).order_by(User.nome, User.id))).all())
+    return list((await session.exec(da_loja(User, loja_id).order_by(no_dicionario(User.nome), User.id))).all())
 
 
 async def criar_usuario(session: AsyncSession, loja_id: int, dados: UsuarioCriar) -> User:
@@ -58,6 +58,10 @@ async def desativar_usuario(session: AsyncSession, contexto: Contexto, usuario_i
     if usuario_id == contexto.usuario.id:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Você não pode desativar o seu próprio acesso")
     usuario = await buscar_da_loja(session, User, usuario_id, contexto.loja_id, "Usuário não encontrado")
+    # Segura os donos ativos, na ordem do número: de dois que se desativam ao mesmo tempo, o segundo espera aqui e já não encontra a si mesmo.
+    donos = da_loja(User, contexto.loja_id).where(User.perfil == Perfil.DONO, User.ativo).order_by(User.id).with_for_update(key_share=True)
+    if [dono.id for dono in (await session.exec(donos)).all()] == [usuario.id]:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Este é o único dono ativo da loja, e continua com o acesso. Cadastre outro dono antes de desativar este")
     usuario.ativo = False
     await session.commit()
     return usuario

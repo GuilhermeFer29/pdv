@@ -5,7 +5,7 @@ from sqlalchemy.ext.asyncio import create_async_engine
 from sqlmodel import SQLModel
 
 from tests.ajudas import criar_acesso
-from tests.conftest import BANCO, URL
+from tests.conftest import BANCO, URL_POSTGRES
 
 # As tabelas que cada volta do teste abaixo encontrou: o número interno muda quando uma tabela é recriada.
 _ENCONTRADAS: list[dict[str, int]] = []
@@ -13,7 +13,7 @@ _ENCONTRADAS: list[dict[str, int]] = []
 
 async def _tentar_trava(nome: str) -> bool:
     """Tenta, por outra conexão, a trava que uma rodada no banco `nome` pegaria. Solta em seguida."""
-    outra = create_async_engine(URL.rsplit("/", 1)[0] + "/pdv", isolation_level="AUTOCOMMIT")
+    outra = create_async_engine(URL_POSTGRES, isolation_level="AUTOCOMMIT")
     async with outra.connect() as conn:
         conseguiu = await conn.scalar(text("SELECT pg_try_advisory_lock(hashtext(:nome))"), {"nome": nome})
         if conseguiu:
@@ -24,6 +24,13 @@ async def _tentar_trava(nome: str) -> bool:
 
 async def test_outra_rodada_no_mesmo_banco_espera_a_vez(client):
     assert await _tentar_trava(BANCO) is False
+
+
+async def test_a_rodada_nao_abre_o_banco_de_quem_usa_o_sistema(client, engine):
+    async with engine.connect() as conn:
+        # A trava só existe no banco em que foi pedida: aqui se vê onde a rodada a segura.
+        donos = await conn.scalars(text("SELECT DISTINCT datname FROM pg_locks JOIN pg_database ON pg_database.oid = database WHERE locktype = 'advisory' AND objid::bigint = hashtext(:nome)::bigint & 4294967295"), {"nome": BANCO})
+        assert list(donos) == ["postgres"]
 
 
 async def test_rodada_em_outro_banco_de_teste_nao_espera(client):

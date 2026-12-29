@@ -8,7 +8,7 @@ from sqlalchemy.orm import aliased
 from sqlmodel import SQLModel, func, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from app.deps import da_loja
+from app.deps import da_loja, no_dicionario
 from app.models import CashMovement, FormaPagamento, Order, OrderItem, OrderStep, Pagamento, Payment, Preparo, Product, StockMovement, TipoMovimento, TipoMovimentoCaixa, TipoPedido, User
 from app.schemas.relatorios import RelatorioSaida
 from app.services.pedidos import BRASILIA
@@ -100,7 +100,7 @@ async def _contar_perdas(session: AsyncSession, loja_id: int, de: date, ate: dat
     produto = _so_da_loja(Product, loja_id)
     # No livro a perda é negativa, porque sai.
     por_motivo = select(perda.produto_id, produto.nome, produto.unidade, perda.motivo, (-func.sum(perda.quantidade)).label("quantidade")).join(produto, produto.id == perda.produto_id)
-    por_motivo = por_motivo.group_by(perda.produto_id, produto.nome, produto.unidade, perda.motivo).order_by(produto.nome, perda.produto_id, func.sum(perda.quantidade), perda.motivo)
+    por_motivo = por_motivo.group_by(perda.produto_id, produto.nome, produto.unidade, perda.motivo).order_by(no_dicionario(produto.nome), perda.produto_id, func.sum(perda.quantidade), perda.motivo)
     return {"perdas": (await session.exec(por_motivo)).all()}
 
 

@@ -4,6 +4,7 @@ import os
 from functools import partial
 
 from pydantic import ValidationError
+from sqlalchemy.exc import DBAPIError
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -29,6 +30,10 @@ CLIENTES = [
     {"nome": "Beto Fictício", "telefone": "29900000002", "observacao": "Prefere sem cebola", "enderecos": [{"logradouro": "Avenida Inventada", "numero": "200", "bairro": "Bairro Modelo", "complemento": "Apto 31"}]},
     {"nome": "Oficina Faz de Conta", "telefone": "2930000003", "enderecos": [{"logradouro": "Travessa do Teste", "numero": "s/n", "bairro": "Vila Modelo"}, {"logradouro": "Rua do Exemplo", "numero": "55", "bairro": "Bairro Modelo"}]},
 ]
+
+
+SEM_BANCO = "O banco de dados não respondeu. Na pasta do projeto, rode `docker compose up -d --wait postgres` e depois este comando de novo."
+SEM_TABELAS = "Faltam tabelas neste banco, ou elas são de uma versão antiga. Em `backend/`, rode `uv run alembic upgrade head` e depois este comando de novo."
 
 
 class Recusa(Exception):
@@ -119,6 +124,14 @@ async def semear(usuarios: list[UsuarioCriar]) -> str:
 async def _rodar(senha: str) -> None:
     try:
         print(await semear(_conferir_usuarios(senha)))
+    except OSError:
+        raise Recusa(SEM_BANCO) from None
+    except DBAPIError as erro:
+        # Os códigos são do PostgreSQL: a conexão caiu (08), ele está ligando ou desligando (57), a tabela ou a coluna não existe.
+        codigo = erro.orig.sqlstate or ""
+        if codigo[:2] in ("08", "57") or codigo in ("42P01", "42703"):
+            raise Recusa(SEM_TABELAS if codigo.startswith("42") else SEM_BANCO) from None
+        raise
     finally:
         await engine.dispose()
     for perfil, email in EMAILS.items():

@@ -5,7 +5,8 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.config import get_settings
 
-engine = create_async_engine(get_settings().database_url, echo=False, future=True)
+# Um erro do banco mostra o comando sem os valores enviados: ali há nome e telefone de cliente.
+engine = create_async_engine(get_settings().database_url, echo=False, future=True, hide_parameters=True)
 async_session_maker = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
 
 
