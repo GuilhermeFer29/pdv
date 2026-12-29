@@ -5,7 +5,9 @@ import { ErroDaApi } from '../api/cliente';
 import { Button } from '../components/Button';
 import { Card } from '../components/Card';
 import { TextField } from '../components/TextField';
+import { DEMONSTRACAO } from '../demonstracao';
 import { useSessao } from '../sessao';
+import { VerComo } from './VerComo';
 
 /** The address of this screen for someone who wanted to go somewhere else: it carries that place, with its slashes readable. */
 export function levarAEntrar({ pathname, search, hash }: Location): string {
@@ -29,6 +31,7 @@ export function Entrar() {
   const [enviando, setEnviando] = useState(false);
   const [erro, setErro] = useState<{ email?: string; senha?: string; geral?: string } | null>(null);
   if (sessao) return <Navigate to={lerDestino(parametros.get('voltar'))} replace />;
+  if (DEMONSTRACAO) return <VerComo />;
 
   const enviar = async (evento: SubmitEvent<HTMLFormElement>) => {
     evento.preventDefault();

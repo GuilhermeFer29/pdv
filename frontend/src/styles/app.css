@@ -34,6 +34,8 @@
 
 @layer base {
   html, body, #raiz { height: 100%; }
+  /* The banner of the demonstration has a row of its own, and the screen has the rest of the height. */
+  #raiz:has(> .banner) { display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); }
 
   body {
     font: var(--font-weight-body) var(--text-body) / var(--leading-body) var(--font-body);
