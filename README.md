@@ -14,7 +14,13 @@ cp -n backend/.env.example backend/.env    # só na primeira vez: preencha o JWT
 (cd frontend && npm install && npm run dev)    # em outro terminal
 ```
 
-O site abre em http://localhost:5173 e a API responde em http://127.0.0.1:8000/api/saude. O banco nasce sem nenhuma loja e sem nenhum usuário.
+O site abre em http://localhost:5173 e a API responde em http://127.0.0.1:8000/api/saude. Para ter com o que entrar, crie a loja de exemplo, a "Lanchonete Modelo", com produtos, estoque, clientes e três usuários:
+
+```bash
+(cd backend && read -rsp "Escolha uma senha de 8 letras ou mais: " SENHA_INICIAL && echo && export SENHA_INICIAL && uv run python -m scripts.semear)
+```
+
+A senha não aparece na tela nem fica em arquivo. No fim, o comando diz os três e-mails de entrada: dono, atendente e cozinha. Rodar de novo não muda nada, e ele se recusa se o banco já tiver outra loja: não é para banco de verdade.
 
 ## Mudar uma tabela
 
