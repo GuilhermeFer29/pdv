@@ -1,0 +1,13 @@
+# Order: README para quem chega pelo portfólio, e fotos boas
+
+Who hurts: quem abre o repositório vindo do portfólio (recrutador, dono de comércio, outro programador) e encontra um texto só para quem já desenvolve o projeto, sem uma foto; e quem quer rodar e não sabe por onde começar
+Now: o `README.md` tem 60 linhas, começa pela instalação e gasta metade explicando migração. As fotos de `docs/telas/` são retratos dos testes, com pouca coisa na tela
+Want:
+1. **`README.md` novo, em português simples**, nesta ordem: o que é e para quem; foto grande da venda; o que faz, tela por tela, com foto; como experimentar com a loja de demonstração (pedido 48), passo a passo numerado, dizendo o que instalar antes, cada comando, o que aparece quando dá certo e o que fazer quando dá errado; como instalar numa loja (resumo e link para `docs/instalar.md`); como desenvolver; como testar; como é por dentro (um desenho simples: navegador, API, banco, e a regra "telas mostram, serviços decidem, dados carregam"); três ou quatro decisões técnicas com o porquê (dinheiro em centavos, pedido que não se repete quando a rede falha, venda e estoque na mesma transação, senha do dono para cancelar pedido pago); como foi construído (ordem, prova e revisão, com crédito ao método de Shubh Jain); o que ele ainda não faz; licença
+2. **"Mudar uma tabela" vai para `docs/desenvolver.md`**, sem perder nenhuma frase útil
+3. **Fotos boas em `docs/fotos/`**: `scripts` de captura que abre a loja de demonstração e salva venda, pagamento, fila, cozinha, caixa, estoque, produtos, relatórios e a venda no celular, em 1440×900 (celular em 390×844), com densidade 2, em webp, até 250 KB cada. Dá para repetir com um comando
+4. **Licença:** sem licença aberta. O README diz: "O código está aqui para leitura. Para usar, fale comigo." As licenças de terceiros (fontes e referência de design) continuam citadas
+Proof: `backend/tests/test_readme.py` confere que todo link e toda imagem do README e de `docs/*.md` existe, que todo arquivo e script citado nos comandos existe, que nenhuma foto passa do tamanho, e que não há caminho desta máquina, senha ou e-mail pessoal em arquivo do repositório. Os passos do README são seguidos um a um numa cópia limpa do repositório, com banco e porta à parte, e o card diz o que apareceu
+Don't: dizer que faz o que não faz (nota fiscal, funcionar sem internet, Pix automático, impressora testada); citar número de usuários ou cliente; prometer endereço no ar; usar foto com dado de pessoa real; tocar no banco `pdv`; mexer em `factory/` ou `DESIGN.md`
+Expected risk: `low`; `high: too big to check` é possível só pelo texto
+Size: under 500 lines, fotos à parte
