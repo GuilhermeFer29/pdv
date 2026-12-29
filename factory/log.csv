@@ -20,3 +20,7 @@ id,order,risk,rounds,review,merged,undone
 20,20-quantos-da-para-vender,high,2,5,yes,no
 16,16-clientes,medium,4,5,yes,no
 22,22-migracoes,high,3,5,yes,no
+21,21-tela-de-entrar,high,1,5,yes,no
+25,25-estoque-por-categoria,high,1,5,yes,no
+28,28-fabrica-agil,high,3,5,yes,no
+23,23-pedido,high,1,5,yes,no
