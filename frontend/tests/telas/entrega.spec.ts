@@ -1,6 +1,7 @@
 import { expect, type Page } from '@playwright/test';
 import { abrirPronta, botao, campo, conferirTela, deuCerto, janela, salvar, salvarSemConexao, segurar, SEM_CONEXAO, simularLista, teclar, titulo, type Desvio, type Item } from './cadastro';
 import { AGORA, digitar, insistir, tocar } from './caixa';
+import { pedido } from './fila';
 import { abrirTela } from './regras';
 import { aviso, entrar, recusa, sair, SESSAO } from './simulacao';
 import { abrir, abrirItem, atencao, conferirBotoes, itens, pedir, produto, PRODUTOS, test as base, type Enviado } from './venda';
@@ -100,6 +101,20 @@ test('uma entrega pelo toque: o cliente aparece com 4 algarismos, o endereço ve
   await expect(page.getByRole('radio', { name: 'Balcão' })).toBeChecked(); // and nothing of this client is left for the next one
   await tipo(page, 'Entrega');
   await expect(taxa(page)).toHaveValue('');
+});
+
+test('o aviso da entrega registrada traz "Ver cupom", e a via do cliente mostra a taxa, o endereço e, só enquanto não foi paga, "RECEBER"', async ({ page, balcao, api }) => {
+  for (const [numero, toques, certo, pago] of [[48, ['Receber depois'], 'enviado para a cozinha. Falta receber R$ 30,00.', {}], [49, ['Receber R$ 30,00', 'Pix'], 'pago em Pix e enviado para a cozinha.', { pagamento: 'pago', pagamentos: [{ forma: 'pix', valor_centavos: 3000, recebido_centavos: null, troco_centavos: 0 }] }]] as const) {
+    await montarEntrega(page);
+    await tocar(page, toques, { certo: `Pedido ${numero} ${certo}` });
+    const { tipo: qual, endereco, taxa_de_entrega_centavos, total_centavos } = balcao.enviados.at(-1)!;
+    api.respostas[`/api/pedidos/${numero}0`] = { json: pedido(numero, 0, { tipo: qual, nome: 'Maria da Silva', telefone: '43999990101', endereco, taxa_de_entrega_centavos, total_centavos, itens: [{ ...vendido(3, 'X-bacon', 1), total_centavos: 2200 }], ...pago }) };
+    await tocar(page, 'Ver cupom');
+    const papel = janela(page).getByRole('region', { name: 'Cupom do cliente' });
+    for (const linha of [`Pedido ${numero}`, /Taxa de entrega +R\$\s8,00/, 'Rua das Flores, 120, Centro', 'Apto 31', 'Portão azul']) await expect(papel).toContainText(linha);
+    await expect(papel.getByText('RECEBER R$ 30,00')).toHaveCount(numero === 48 ? 1 : 0);
+    await tocar(page, 'Fechar');
+  }
 });
 
 test('depois de escolher o cliente, o painel fica sem toque um instante só: a lista que já saiu da tela não tira um segundo toque', async ({ page }) => {
