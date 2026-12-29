@@ -36,3 +36,4 @@ id,order,risk,rounds,review,merged,undone
 39,39-relatorios,high,2,5,yes,no
 35,35-estoque-e-receita,high,2,5,yes,no
 36,36-tela-do-caixa,high,2,5,yes,no
+44,44-tela-da-cozinha,high,3,5,yes,no

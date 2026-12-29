@@ -9,7 +9,7 @@ const abriu = async (page: Page, nome: string) => {
   await expect(titulo(page), nome).toBeFocused();
 };
 
-test.beforeEach(({ api }) => ['/api/categorias', '/api/produtos', '/api/estoque/saldos', '/api/clientes'].forEach((lista) => { api.respostas[lista] = { json: [] }; }));
+test.beforeEach(({ api }) => ['/api/categorias', '/api/produtos', '/api/estoque/saldos', '/api/clientes', '/api/fila'].forEach((lista) => { api.respostas[lista] = { json: [] }; }));
 
 for (const width of [1366, 1024]) {
   test(`em ${width} px, o menu fica à esquerda, a tela ocupa o resto, e as telas sem dados cumprem as regras do design`, async ({ page }) => {
@@ -25,7 +25,7 @@ for (const width of [1366, 1024]) {
 }
 
 test('depois de entrar, cada perfil vê no menu só as telas que usa e começa na primeira, com o foco no título', async ({ page, api }) => {
-  for (const [perfil, telas, primeira] of [['dono', ['Estoque', 'Clientes', 'Caixa', 'Produtos', 'Loja', 'Relatórios'], 'Estoque'], ['atendente', ['Estoque', 'Clientes', 'Caixa'], 'Estoque'], ['cozinha', [], 'Olá, Davi Reis']] as const) {
+  for (const [perfil, telas, primeira] of [['dono', ['Estoque', 'Clientes', 'Caixa', 'Cozinha', 'Produtos', 'Loja', 'Relatórios'], 'Estoque'], ['atendente', ['Estoque', 'Clientes', 'Caixa', 'Cozinha'], 'Estoque'], ['cozinha', [], 'Cozinha'], ['novo', [], 'Olá, Davi Reis']] as const) {
     api.respostas['/api/entrar'] = { json: { ...DONO, perfil } };
     await abrirTela(page, '/');
     await entrar(page);
