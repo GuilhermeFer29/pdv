@@ -21,14 +21,13 @@ export function Estoque() {
   const [mostrar, setMostrar] = useState<'tudo' | 'atencao'>('tudo');
   const visiveis = mostrar === 'tudo' ? secoes : secoes.map((secao) => ({ ...secao, itens: secao.itens.filter(({ situacao }) => situacao !== 'ok') })).filter(({ itens }) => itens.length > 0);
 
-  const ficha = useFicha<FichaDeLancamento, DadosDoLancamento>(tela, {
+  const { valores, erros, abrir, mudar, janela } = useFicha<FichaDeLancamento, DadosDoLancamento>(tela, {
     conferir: conferirLancamento, lista: [], listar: async () => [],
     salvar: ({ tipo, lancamento }) => lancarNoEstoque(tipo, lancamento),
     contar: (nome, _, { tipo, unidade, lancamento }) => `${LANCAMENTOS[tipo].palavra} de ${formatarQuantidade(lancamento.quantidade, unidade)} em ${nome}.`,
     // To count again changes nothing. An entry or a loss written twice would.
     duvidar: ({ tipo }) => (tipo === 'contagens' ? undefined : `Não dá para saber se a ${LANCAMENTOS[tipo].palavra.toLowerCase()} foi gravada, porque a resposta não chegou. Confira os últimos movimentos antes de lançar de novo.`),
   });
-  const { valores, janela } = ficha;
 
   return (
     <>
@@ -41,7 +40,7 @@ export function Estoque() {
             {visiveis.map(({ id, nome, itens }) => (
               <Card key={id}>
                 <h2 className="mb-md t-section wrap-anywhere">{nome}</h2>
-                <Table label={nome} empty="Nenhum produto nesta categoria ainda. O cadastro é na tela Produtos." rows={itens} rowKey={({ produto_id }) => produto_id} onOpen={(produto) => ficha.abrir(abrirFicha(produto))}
+                <Table label={nome} empty="Nenhum produto nesta categoria ainda. O cadastro é na tela Produtos." rows={itens} rowKey={({ produto_id }) => produto_id} onOpen={(produto) => abrir(abrirFicha(produto))}
                   columns={[
                     { header: 'Produto', cell: (produto) => produto.nome },
                     { header: 'Em estoque', cell: ({ saldo, estoque_minimo, unidade, situacao }) => <StockMeter balanceThousandths={saldo} minimumThousandths={estoque_minimo} unit={unidade} status={situacao} /> },
@@ -54,7 +53,7 @@ export function Estoque() {
       </Page>
       {/* To have chosen what to do is not something typed. */}
       <FormDialog title={valores?.produto.nome ?? ''} saveLabel={valores?.tipo ? `Salvar ${LANCAMENTOS[valores.tipo].palavra.toLowerCase()}` : undefined} {...janela} changed={Boolean(valores?.quantidade.trim() || valores?.motivo.trim())}>
-        {valores && <ProdutoDoEstoque valores={valores} erros={ficha.erros} mudar={ficha.mudar} dono={sessao?.perfil === 'dono'} falhou={janela.error !== null} />}
+        {valores && <ProdutoDoEstoque valores={valores} erros={erros} mudar={mudar} dono={sessao?.perfil === 'dono'} falhou={janela.error !== null} />}
       </FormDialog>
     </>
   );

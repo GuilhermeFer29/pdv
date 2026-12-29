@@ -52,11 +52,8 @@ export function lerQuantidade(texto: string): number | null {
 
 const [MAIOR_VALOR, MAIOR_QUANTIDADE] = [99_999_999, 999_999_999]; // the limits of the API
 
-/** What is wrong in a price as it was typed, if anything. `frase` is for what is not a price. */
-export function conferirPreco(texto: string, frase: string): string | undefined {
-  const lido = lerDinheiro(texto);
-  return lido === null ? frase : lido > MAIOR_VALOR ? `O maior preço é ${formatarDinheiro(MAIOR_VALOR)}.` : undefined;
-}
+/** What is wrong in a price that was read, if anything. */
+export const conferirValor = (lido: number | null, frase: string) => (lido === null ? frase : lido > MAIOR_VALOR ? `O maior preço é ${formatarDinheiro(MAIOR_VALOR)}.` : undefined);
 
 /** What is wrong in a quantity as it was typed, if anything. */
 export function conferirQuantidade(texto: string, frase: string, { inteira = false, comZero = false } = {}): string | undefined {

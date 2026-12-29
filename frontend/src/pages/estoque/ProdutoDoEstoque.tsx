@@ -47,8 +47,7 @@ type Props = Campos<FichaDeLancamento> & { dono: boolean; falhou: boolean };
 
 /**
  * What the window of a product shows: how much there is now, the three things that can be written in its stock, one form at a time, and its last movements.
- * It asks the API when it opens and each time an attempt to write fails (`falhou`): what is on the screen may be old, and an entry whose answer was lost may be there.
- * How much there is and how it will be are never shown from an old answer.
+ * It asks the API when it opens and each time an attempt to write fails (`falhou`), because an entry whose answer was lost may be there. How much there is and how it will be are never shown from an old answer.
  */
 export function ProdutoDoEstoque({ dono, falhou, ...campos }: Props) {
   const { valores: { id, produto, tipo }, valores, mudar } = campos;
@@ -56,8 +55,7 @@ export function ProdutoDoEstoque({ dono, falhou, ...campos }: Props) {
   const { dados, recarregar, pagina: { loading, failure } } = useCadastro(useCallback(() => verNoEstoque(id), [id]));
   useEffect(() => { if (falhou) recarregar(); }, [falhou]);
   const conferido = conferirLancamento(valores);
-  // Out of the list of the API, the stock of this product was turned off: the attempt to write says so.
-  const atual = dados && (dados.atual ?? produto);
+  const atual = dados && (dados.atual ?? produto); // out of the list of the API, the stock of this product was turned off: the attempt to write says so
   return (
     <>
       {atual && <StockMeter balanceThousandths={atual.saldo} minimumThousandths={atual.estoque_minimo} unit={atual.unidade} status={atual.situacao} />}

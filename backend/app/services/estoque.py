@@ -105,10 +105,6 @@ async def listar_saldos(session: AsyncSession, loja_id: int) -> list[SaldoSaida]
     return [_montar_saldo(achado, saldos.get(achado.id)) for achado, desligada in linhas if controla_estoque(achado, {desligada})]
 
 
-def _montar_movimento(movimento: StockMovement, registrado_por: str) -> MovimentoSaida:
-    return MovimentoSaida.model_validate(movimento.model_dump() | {"registrado_por": registrado_por})
-
-
 async def listar_movimentos(session: AsyncSession, loja_id: int, produto_id: int | None = None) -> list[MovimentoSaida]:
     """Uma consulta a mais que a dos movimentos, seja um ou cem: a dos nomes de quem lançou."""
     consulta = da_loja(StockMovement, loja_id)
@@ -119,7 +115,7 @@ async def listar_movimentos(session: AsyncSession, loja_id: int, produto_id: int
     movimentos = (await session.exec(consulta.order_by(StockMovement.id.desc()).limit(MOVIMENTOS_NA_LISTA))).all()
     pessoas = da_loja(User, loja_id).where(User.id.in_({movimento.usuario_id for movimento in movimentos}))
     quem = {usuario.id: usuario.nome for usuario in (await session.exec(pessoas)).all()}
-    return [_montar_movimento(movimento, quem[movimento.usuario_id]) for movimento in movimentos]
+    return [MovimentoSaida(**movimento.model_dump(), registrado_por=quem[movimento.usuario_id]) for movimento in movimentos]
 
 
 async def lancar(session: AsyncSession, contexto: Contexto, tipo: TipoMovimento, dados: EntradaDados) -> MovimentoSaida:
@@ -144,7 +140,7 @@ async def lancar(session: AsyncSession, contexto: Contexto, tipo: TipoMovimento,
     movimento = StockMovement(loja_id=contexto.loja_id, produto_id=produto.id, tipo=tipo, quantidade=quantidade, motivo=dados.motivo, usuario_id=contexto.usuario.id)
     session.add(movimento)
     await session.commit()
-    return _montar_movimento(movimento, contexto.usuario.nome)
+    return MovimentoSaida(**movimento.model_dump(), registrado_por=contexto.usuario.nome)
 
 
 @dataclass(frozen=True)

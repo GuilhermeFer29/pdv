@@ -17,7 +17,7 @@ const PRODUTOS: Item[] = [
   { id: 11, nome: 'Misto quente', categoria_id: 5, preco_centavos: 1000, ativo: false, vendavel: false }, { id: 40, nome: 'Pão', categoria_id: 9, preco_centavos: 0, vendavel: false },
   { id: 7, ...LATA }, { id: 3, ...X_BACON },
 ].map((produto) => ({ ...CALCULADOS, ...SIMPLES, ...produto }));
-const SALDOS = [{ produto_id: 41, saldo: 800, situacao: 'ok' }, { produto_id: 40, saldo: 0, situacao: 'sem_contagem' }, { produto_id: 7, saldo: 48_000, situacao: 'ok' }, { produto_id: 12, saldo: 0, situacao: 'esgotado' }];
+const SALDOS = [{ produto_id: 41, saldo: 800, situacao: 'ok' }, { produto_id: 40, saldo: 0, situacao: 'sem_contagem' }, { produto_id: 7, saldo: 48_000, situacao: 'ok' }, { produto_id: 12, saldo: 0, situacao: 'esgotado' }].map((saldo) => ({ nome: 'Produto', categoria_id: null, unidade: 'un', estoque_minimo: 0, ...saldo })); // whole, because whoever is in passes by the stock before coming here
 const NOVO = { ...SIMPLES, nome: 'Suco de uva', categoria_id: 2, preco_centavos: 123450 };
 const SEM_CONEXAO = 'Não foi possível falar com o sistema. Confira a internet e tente de novo.';
 const PERGUNTA = 'O que você digitou ainda não foi salvo. Quer fechar assim mesmo?';

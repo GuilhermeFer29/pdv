@@ -195,17 +195,13 @@ async def test_lista_traz_os_cem_movimentos_mais_recentes_e_filtra_por_produto(c
 
 async def test_cada_movimento_traz_o_nome_de_quem_lancou_mesmo_desativado_com_as_mesmas_consultas_para_um_ou_varios(client, dono, engine):
     refri, atendente = (await gravar(client, dono, "produtos")).json(), await criar_acesso("Lanchonete A", Perfil.ATENDENTE, dono.loja_id)
-    comandos = anotar_consultas(engine)
-    # Quem lança recebe o seu nome, e não o de outra pessoa da loja.
-    assert (await lancar(client, atendente, "entradas", refri)).json()["registrado_por"] == "atendente Lanchonete A"
-    comandos.clear()
-    await ver(client, dono, f"estoque/movimentos?produto_id={refri['id']}")
-    com_um = len(comandos)
-    for quem in (dono, atendente, dono):
-        await lancar(client, quem, "entradas", refri)
+    comandos, consultas = anotar_consultas(engine), set()
+    for quem in (atendente, dono, atendente, dono):
+        # Quem lança recebe o seu nome, e não o de outra pessoa da loja.
+        assert (await lancar(client, quem, "entradas", refri)).json()["registrado_por"] == quem.nome
+        comandos.clear()
+        await ver(client, dono, f"estoque/movimentos?produto_id={refri['id']}")
+        consultas.add(len(comandos))
     await desativar(atendente.usuario_id)
-    comandos.clear()
 
-    movimentos = await ver(client, dono, f"estoque/movimentos?produto_id={refri['id']}")
-
-    assert ([movimento["registrado_por"] for movimento in movimentos], len(comandos)) == ([dono.nome, atendente.nome, dono.nome, atendente.nome], com_um)
+    assert [movimento["registrado_por"] for movimento in await ver(client, dono, "estoque/movimentos")] == [dono.nome, atendente.nome] * 2 and len(consultas) == 1

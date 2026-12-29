@@ -4,7 +4,7 @@ import type { Erros } from '../../cadastro';
 import { Button } from '../../components/Button';
 import { ChoiceField } from '../../components/ChoiceField';
 import { TextField } from '../../components/TextField';
-import { conferirPreco, digitarQuantidade, formatarDinheiro, lerDinheiro, lerQuantidade } from '../../formato';
+import { conferirValor, digitarQuantidade, formatarDinheiro, lerDinheiro, lerQuantidade } from '../../formato';
 import { SimOuNao } from './CamposDaCategoria';
 import { Composicao, conferirComposicao, escreverComposicao, type FichaDeComposicao } from './Composicao';
 
@@ -15,7 +15,7 @@ const UNIDADES: { value: Unidade; label: string }[] = [{ value: 'un', label: 'un
 /** The product as it is typed: money and quantities are the words of the person until they are saved. `observacao` is the one being written. */
 export interface FichaDeProduto extends Pick<DadosDoProduto, 'nome' | 'unidade' | 'remocoes' | 'vendavel' | 'ativo'>, FichaDeComposicao { id: number | null; categoria: number | null; preco: string; custo: string; codigo: string; observacao: string; minimo: string }
 
-export const FICHA_NOVA: FichaDeProduto = { id: null, nome: '', categoria: null, preco: '', custo: '', codigo: '', unidade: 'un', remocoes: [], observacao: '', vendavel: true, ativo: true, minimo: '', tipo: 'unidade', receita: [], adicionais: [] };
+export const FICHA_NOVA: FichaDeProduto = { id: null, nome: '', categoria: null, preco: '', custo: '', codigo: '', unidade: 'un', remocoes: [], observacao: '', vendavel: true, ativo: true, minimo: '', tipo: 'unidade', receita: [], busca: '', adicionais: [] };
 const CADASTRO_NOVO: Omit<DadosDoProduto, 'nome'> = { categoria_id: null, codigo_de_barras: null, preco_centavos: 0, custo_centavos: null, unidade: 'un', tipo: 'unidade', estoque_minimo: 0, vendavel: true, ativo: true, remocoes: [], receita: [], adicionais: [], ncm: null, cest: null, origem: null, csosn: null, cclasstrib: null };
 
 export const abrirFicha = ({ id, nome, categoria_id, preco_centavos, custo_centavos, codigo_de_barras, unidade, remocoes, vendavel, ativo, estoque_minimo, ...resto }: Produto): FichaDeProduto => ({
@@ -31,13 +31,13 @@ const juntarObservacao = ({ remocoes, observacao }: FichaDeProduto) => [...new S
 
 /** `original` is the product being changed: what is not in the window, such as its tax codes, goes back to the API as it came. */
 export function conferirProduto(ficha: FichaDeProduto, categorias: readonly Categoria[], original?: Produto) {
-  const [nome, codigo, remocoes, comMinimo] = [ficha.nome.trim(), ficha.codigo.trim(), juntarObservacao(ficha), avisaNoMinimo(ficha, categorias)];
-  const [composicao, minimo] = [conferirComposicao(ficha), ficha.minimo.trim() ? lerQuantidade(ficha.minimo) : 0];
+  const [composicao, nome, codigo, remocoes, comMinimo] = [conferirComposicao(ficha), ficha.nome.trim(), ficha.codigo.trim(), juntarObservacao(ficha), avisaNoMinimo(ficha, categorias)];
+  const [preco, custo, minimo] = [lerDinheiro(ficha.preco), ficha.custo.trim() ? lerDinheiro(ficha.custo) : 0, ficha.minimo.trim() ? lerQuantidade(ficha.minimo) : 0];
   const erros: Erros<FichaDeProduto> = {
     nome: nome ? undefined : 'Digite o nome.',
     categoria: ficha.categoria === null ? 'Escolha a categoria.' : undefined,
-    preco: conferirPreco(ficha.preco, 'Digite o preço, como 22,00.'),
-    custo: ficha.custo.trim() ? conferirPreco(ficha.custo, 'Digite o custo, como 8,50, ou deixe vazio.') : undefined,
+    preco: conferirValor(preco, 'Digite o preço, como 22,00.'),
+    custo: conferirValor(custo, 'Digite o custo, como 8,50, ou deixe vazio.'),
     codigo: !codigo || /^\d{4,14}$/.test(codigo) ? undefined : 'O código tem de 4 a 14 números. Confira ou deixe vazio.',
     observacao: remocoes.length > MAIS_OBSERVACOES ? `Cabem até ${MAIS_OBSERVACOES} observações. Tire alguma.` : undefined,
     minimo: !comMinimo ? undefined : minimo === null ? 'Digite só o número, como 6 ou 1,5.' : minimo > MAIOR_QUANTIDADE ? `A maior quantidade é ${digitarQuantidade(MAIOR_QUANTIDADE)}.` : undefined,
@@ -46,8 +46,8 @@ export function conferirProduto(ficha: FichaDeProduto, categorias: readonly Cate
   // What the API works out by itself is not sent back.
   const { id, controla_estoque, disponivel, situacao, ...cadastro } = original ?? ({ ...CADASTRO_NOVO } as Produto);
   const dados: DadosDoProduto = {
-    ...cadastro, ...composicao.dados, nome, remocoes, unidade: ficha.unidade, vendavel: ficha.vendavel, ativo: ficha.ativo, categoria_id: ficha.categoria || null, preco_centavos: lerDinheiro(ficha.preco) ?? 0,
-    custo_centavos: lerDinheiro(ficha.custo), codigo_de_barras: codigo || null, estoque_minimo: comMinimo ? minimo ?? 0 : cadastro.estoque_minimo,
+    ...cadastro, ...composicao.dados, nome, remocoes, unidade: ficha.unidade, vendavel: ficha.vendavel, ativo: ficha.ativo, categoria_id: ficha.categoria || null, preco_centavos: preco ?? 0,
+    custo_centavos: ficha.custo.trim() ? custo : null, codigo_de_barras: codigo || null, estoque_minimo: comMinimo ? minimo ?? 0 : cadastro.estoque_minimo,
   };
   return { erros, dados };
 }

@@ -26,10 +26,9 @@ export function Produtos() {
   const { escolhida, filtrar, secoes } = usePorCategoria(categorias, produtos);
   const vazia = categorias.length === 0;
 
-  const achar = (numero?: number | null) => produtos.find(({ id }) => id === numero);
   const produto = useFicha<FichaDeProduto, ReturnType<typeof conferirProduto>['dados']>(tela, {
-    conferir: (ficha) => conferirProduto(ficha, categorias, achar(ficha.id)),
-    acharCampo: (frase, ficha) => acharCampo(frase, ficha, achar(ficha.id)),
+    conferir: (ficha) => conferirProduto(ficha, categorias, produtos.find(({ id }) => id === ficha.id)),
+    acharCampo: (frase, ficha) => acharCampo(frase, ficha, produtos.find(({ id }) => id === ficha.id)),
     salvar: salvarProduto, lista: produtos, listar: listarProdutos,
     contar: (nome, novo) => `${nome} ${novo ? 'cadastrado' : 'alterado'}.`,
   });
@@ -61,7 +60,7 @@ export function Produtos() {
           </Card>
         ))}
       </Page>
-      <FormDialog title={achar(produto.valores?.id)?.nome ?? 'Novo produto'} saveLabel="Salvar produto" enterSaves={false} {...produto.janela}>
+      <FormDialog title={produtos.find(({ id }) => id === produto.valores?.id)?.nome ?? 'Novo produto'} saveLabel="Salvar produto" enterSaves={false} {...produto.janela}>
         {produto.valores && <CamposDoProduto valores={produto.valores} erros={produto.erros} mudar={produto.mudar} categorias={categorias} produtos={produtos} />}
       </FormDialog>
       <FormDialog title={categoria.valores?.id ? 'Editar categoria' : 'Nova categoria'} saveLabel="Salvar categoria" {...categoria.janela}>
