@@ -25,7 +25,7 @@ for (const width of [1366, 1024]) {
 }
 
 test('depois de entrar, cada perfil vê no menu só as telas que usa e começa na primeira, com o foco no título', async ({ page, api }) => {
-  for (const [perfil, telas, primeira] of [['dono', ['Produtos'], 'Produtos'], ['atendente', [], 'Olá, Davi Reis'], ['cozinha', [], 'Olá, Davi Reis']] as const) {
+  for (const [perfil, telas, primeira] of [['dono', ['Produtos', 'Relatórios'], 'Produtos'], ['atendente', [], 'Olá, Davi Reis'], ['cozinha', [], 'Olá, Davi Reis']] as const) {
     api.respostas['/api/entrar'] = { json: { ...DONO, perfil } };
     await abrirTela(page, '/');
     await entrar(page);
