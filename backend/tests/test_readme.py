@@ -24,6 +24,9 @@ def git(*partes: str) -> list[str]:
     return subprocess.run(["git", *partes], cwd=RAIZ, capture_output=True, text=True, check=True).stdout.splitlines()
 
 
+if subprocess.run(["git", "rev-parse"], cwd=RAIZ, capture_output=True).returncode:
+    pytest.skip("O projeto foi baixado sem o git, e só ele diz quais arquivos são do repositório", allow_module_level=True)
+
 # Como o GitHub os vê: um arquivo que o .gitignore esconde, ou com outra letra maiúscula, existe aqui e não existe lá.
 ARQUIVOS = set(git("-c", "core.quotePath=off", "ls-files", "--cached", "--others", "--exclude-standard"))
 PASTAS = {str(pasta) for arquivo in ARQUIVOS for pasta in Path(arquivo).parents}

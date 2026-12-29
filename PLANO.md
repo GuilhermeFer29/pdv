@@ -1,10 +1,10 @@
 # Plano de construção do PDV Balcão
 
-Atualizado em 29 de dezembro de 2026. **As fases 0 a 2 estão prontas**, e o que o sistema faz hoje está no [README](README.md). As fases 3 a 5 ficaram para depois, sem data. As seções abaixo guardam o plano como foi escrito, com as decisões e os motivos. Este plano e o [DESIGN.md](DESIGN.md) são os dois documentos de partida, e o nome "PDV Balcão" é provisório.
+Atualizado em 29 de dezembro de 2026. **As fases 0 a 2 estão prontas**, e o que o sistema faz hoje está no [README](README.md). As fases 3 a 5 ficaram para depois, sem data. Das fases prontas, três coisas ficaram de fora: o logo da loja, os módulos que se ligam e desligam, e os testes rodando sozinhos a cada envio. As seções abaixo guardam o plano como foi escrito, com as decisões e os motivos. Este plano e o [DESIGN.md](DESIGN.md) são os dois documentos de partida, e o nome "PDV Balcão" é provisório.
 
 ## 1. O que vamos construir
 
-Um ponto de venda (PDV) que roda no navegador, para comércio de bairro. A primeira loja é uma lanchonete com mais de 100 pedidos por dia e **uma pessoa só no atendimento**, que cuida do balcão e do WhatsApp ao mesmo tempo. O núcleo serve a qualquer loja. O que é próprio de um tipo de comércio entra como módulo que cada loja liga ou desliga.
+Um ponto de venda (PDV) que roda no navegador, para comércio de bairro. O caso que guia o plano é uma lanchonete com cerca de 100 pedidos por dia e **uma pessoa só no atendimento**, que cuida do balcão e do WhatsApp ao mesmo tempo. O núcleo serve a qualquer loja. O que é próprio de um tipo de comércio entra como módulo que cada loja liga ou desliga.
 
 Três metas guiam as decisões:
 
@@ -17,7 +17,7 @@ Três metas guiam as decisões:
 | Decisão | Motivo |
 |---|---|
 | Núcleo igual para todas as lojas, com módulos | Atender qualquer comércio sem refazer o sistema |
-| Lanchonete primeiro | É a loja disponível para testar e a que mais sofre com um atendente só |
+| Lanchonete primeiro | É o comércio que mais sofre com um atendente só |
 | Um sistema só, instalado na internet ou num computador da loja: FastAPI, PostgreSQL e React | Na internet, atualiza várias lojas de uma vez, com as regras fiscais mudando em 2027. No computador da loja, fica privado e não depende da internet |
 | Dados separados por loja desde o primeiro dia | Fazer isso depois custa caro |
 | Dinheiro em centavos inteiros e quantidade em milésimos inteiros | O navegador soma o pedido na hora e não tem número decimal exato |
@@ -119,16 +119,16 @@ pdv/
 
 ## 6. Padrões a seguir
 
-O projeto novo copia a forma do Gestor Financeiro IA, do mesmo autor, que fica na pasta ao lado.
+O projeto novo copia a forma do [Gestor Financeiro IA](https://github.com/GuilhermeFer29/gestor-financeiro-ia), do mesmo autor. Os arquivos da tabela são de lá, menos o da última linha.
 
 | Assunto | Onde está o exemplo | Padrão |
 |---|---|---|
-| Nomes | `../gestor-financeiro-ia/backend/app/routers/transacoes.py:50` | Rotas, campos e funções em português (`listar_transacoes`). Classes de modelo em inglês |
-| Erros | `../gestor-financeiro-ia/backend/app/routers/transacoes.py:149` | `HTTPException` com o código certo e mensagem em português |
-| Registro | `../gestor-financeiro-ia/backend/app/scheduler.py:18` | `logging.getLogger("app.<módulo>")` |
-| Acesso a dados | `../gestor-financeiro-ia/backend/app/database.py:26` e `app/services/transactions.py:65` | Sessão assíncrona por dependência. A regra fica no service, a rota só chama |
-| Testes | `../gestor-financeiro-ia/backend/tests/conftest.py` | pytest assíncrono contra um PostgreSQL de teste, usando a mesma fábrica de sessão do sistema |
-| Separação por loja | Projeto Compras Industriais (repositório `AutomatizadorOrdensDeCompras`) | Filtro em um lugar só, com teste que falha se o filtro for retirado. Conferir o arquivo ao começar |
+| Nomes | `backend/app/routers/transacoes.py:50` | Rotas, campos e funções em português (`listar_transacoes`). Classes de modelo em inglês |
+| Erros | `backend/app/routers/transacoes.py:149` | `HTTPException` com o código certo e mensagem em português |
+| Registro | `backend/app/scheduler.py:18` | `logging.getLogger("app.<módulo>")` |
+| Acesso a dados | `backend/app/database.py:26` e `app/services/transactions.py:65` | Sessão assíncrona por dependência. A regra fica no service, a rota só chama |
+| Testes | `backend/tests/conftest.py` | pytest assíncrono contra um PostgreSQL de teste, usando a mesma fábrica de sessão do sistema |
+| Separação por loja | [Compras Industriais](https://github.com/GuilhermeFer29/AutomatizadorOrdensDeCompras), também do mesmo autor | Filtro em um lugar só, com teste que falha se o filtro for retirado. Conferir o arquivo ao começar |
 
 **Onde este projeto se afasta do Gestor:** o Gestor guarda dinheiro em decimal (`app/models/transaction.py:31`). Aqui o dinheiro é guardado em centavos inteiros, pelo motivo da seção 2.
 

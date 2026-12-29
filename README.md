@@ -54,9 +54,9 @@ Há também o cadastro de **clientes**, com endereços e últimos pedidos, e a t
 
 ## Experimentar no seu computador
 
-O caminho é pelo Docker, porque ele é a única coisa a instalar: o resto vem dentro dele. No fim, você terá a loja das fotos, com um mês de vendas, e entra sem senha. Só foi testado em Linux.
+O caminho é pelo Docker: fora ele e o git, que baixa o projeto, não há mais nada a instalar. No fim, você terá a loja das fotos, com um mês de vendas, e entra sem senha. Só foi testado em Linux.
 
-**1. Instale o Docker**, na versão 25 ou mais nova, pela [página oficial](https://docs.docker.com/engine/install/), e deixe 5 GB livres no disco. De memória, o sistema inteiro usa cerca de 110 MB. Depois rode, uma vez só:
+**1. Instale o Docker**, na versão 25 ou mais nova, pela [página oficial](https://docs.docker.com/engine/install/), e o **git**, se `git --version` disser que ele falta ([como instalar](https://git-scm.com/downloads/linux)). Deixe 5 GB livres no disco; ligado, o sistema usa cerca de 110 MB de memória. Depois rode, uma vez só:
 
 ```bash
 sudo systemctl enable --now docker    # liga o Docker agora e sempre que o computador ligar
@@ -78,7 +78,7 @@ cd pdv
 DEMONSTRACAO=sim PORTA=8090 ./instalar.sh
 ```
 
-Na primeira vez leva alguns minutos, e passam muitas linhas na tela: ele monta o sistema, cria o banco e inventa o mês de vendas. Deu certo quando as últimas linhas são parecidas com estas:
+Na primeira vez leva alguns minutos, e passam muitas linhas na tela: ele monta o sistema, cria o banco e inventa o mês de vendas. Deu certo quando aparecem, no fim, linhas parecidas com estas. Depois delas vêm só o endereço para os outros aparelhos e a pasta dos backups:
 
 ```text
 A Lanchonete Modelo de demonstração foi criada. Na tela de entrar, escolha um dos três perfis: não há senha.
@@ -110,7 +110,7 @@ docker compose -p pdv-demonstracao exec sistema python -m scripts.voltar_ao_inic
 
 ### Sem montar a imagem
 
-Para quem já vai mexer no código. O banco continua no Docker, mas a API e o site rodam direto na máquina. Faça os passos 1 e 2 de [Desenvolver](#desenvolver) e depois:
+Para quem já vai mexer no código. O banco continua no Docker, mas a API e o site rodam direto na máquina, que precisa também do uv e do Node.js. Instale o que [Desenvolver](#desenvolver) pede, faça os passos 1 e 2 de lá e depois:
 
 ```bash
 docker exec pdv-db createdb -U pdv pdv_demonstracao    # só na primeira vez
@@ -212,7 +212,7 @@ A regra é uma direção só: **telas mostram, serviços decidem, dados carregam
 
 ## Como foi construído
 
-Com agentes de IA escrevendo o código, num processo em que nada entra sem prova. O método é o do playbook "Como construir uma fábrica de software", de **Shubh Jain** (edição 2027), adaptado a este projeto:
+Dirigi agentes de IA na escrita do código, num processo em que nada entra sem prova. O método é o do playbook "Como construir uma fábrica de software", de **Shubh Jain** (edição 2027), adaptado a este projeto:
 
 1. **Ordem.** Cada função começa num texto curto: quem sofre, como é hoje, o que se quer, como se prova e o que não fazer. Estão em [orders/](orders).
 2. **Prova.** O teste precisa falhar no código antigo e passar no novo. Quem confere é um script, o [factory/prove.sh](factory/prove.sh), que depois roda todos os outros testes.
@@ -227,6 +227,7 @@ As regras completas estão no [AGENTS.md](AGENTS.md), e o plano, no [PLANO.md](P
 - **Não confirma Pix nem conversa com a maquininha.** A pessoa confere e registra.
 - **Não foi testado numa impressora de verdade.** O cupom é uma prévia, já no formato de 80 mm.
 - **Não recebe pedido por WhatsApp nem por cardápio on-line.** O atendente digita.
+- **Não dá desconto.** O preço que vale é o do cadastro.
 - **Não tem** fornecedores, compras, balança nem fiado.
 - **Não foi testado** no Windows nem no Mac.
 
