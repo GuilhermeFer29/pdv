@@ -46,7 +46,7 @@ const test = base.extend<{ loja: Loja }>({
 const abrir = (page: Page) => abrirComSessao(page, '/produtos', DONO);
 const botao = (onde: Page | Locator, nome: string | RegExp) => onde.getByRole('button', { name: nome, exact: true });
 const janela = (page: Page) => page.getByRole('dialog');
-const campo = (page: Page, nome: string) => janela(page).getByRole('textbox', { name: nome, exact: true });
+const campo = (page: Page, nome: string) => janela(page).getByRole('textbox', { name: nome, exact: true }).first(); // the extras have a name and a price too, further down
 const opcao = (onde: Page | Locator, grupo: string, nome: string) => onde.getByRole('radiogroup', { name: grupo }).getByRole('radio', { name: nome, exact: true });
 const tabela = (page: Page, nome: string) => page.getByRole('table', { name: nome });
 const linhas = (page: Page, nome: string) => tabela(page, nome).locator('tbody tr');
@@ -85,15 +85,15 @@ for (const width of [1366, 1024]) {
       await expect(aviso(page)).toHaveText(erro);
       await conferir(janela(page), ['Salvar produto']);
     }
-    // From the name to the save button, twelve stops, what has the focus is never under what went wrong, which stays in view.
+    // From the name to the save button, twenty-eight stops, what has the focus is never under what went wrong, which stays in view.
     await campo(page, 'Nome').focus();
-    for (let i = 1; i <= 12; i += 1) {
+    for (let i = 1; i <= 28; i += 1) {
       await teclar(page, 'Tab');
       expect(await page.locator(':focus').evaluate((el) => { const { x, bottom, width } = el.getBoundingClientRect(); return el.contains(document.elementFromPoint(x + width / 2, bottom - 2)); }), `parada ${i} à vista`).toBe(true);
     }
     await expect(botao(janela(page), 'Salvar produto')).toBeFocused();
     await expect(aviso(page)).toBeInViewport({ ratio: 1 });
-    expect(await janela(page).evaluate((el) => { el.scrollTop = el.scrollHeight; return el.querySelector('.sticky')!.getBoundingClientRect().top - el.querySelector('.bg-background')!.getBoundingClientRect().bottom; }), 'o fim do conteúdo aparece acima do botão').toBeGreaterThanOrEqual(0);
+    expect(await janela(page).evaluate((el) => { el.scrollTop = el.scrollHeight; return el.querySelector('.sticky')!.getBoundingClientRect().top - el.querySelector('[name="por-adicional"]')!.getBoundingClientRect().bottom; }), 'o fim do conteúdo aparece acima do botão').toBeGreaterThanOrEqual(0);
     await teclar(page, 'Escape');
     await conferir(janela(page).filter({ hasText: PERGUNTA }), []);
     await botao(janela(page), 'Fechar sem salvar').click();
@@ -200,7 +200,7 @@ test('o que está errado aparece embaixo de cada campo antes de enviar, e o foco
 test('editar um produto composto manda de volta a receita, os adicionais e o que a tela não mostra, sem mudar nada', async ({ page, loja }) => {
   await tabela(page, 'Lanches').getByText('R$ 22,00').click({ force: true });
   await expect(janela(page).getByRole('heading')).toHaveText('X-bacon');
-  for (const frase of ['Receita: 1 un de Pão, 0,050 kg de Bacon.', 'Adicionais: Bacon extra (R$ 5,00), Ovo (R$ 3,00).']) await expect(janela(page)).toContainText(frase);
+  expect(await janela(page).getByRole('group').getByRole('textbox').evaluateAll((campos) => campos.map((cada) => (cada as HTMLInputElement).value)), 'a receita e os adicionais').toEqual(['1', '0,050', '', 'Bacon extra', '5,00', '0,050', 'Ovo', '3,00', '']);
   // What is made of others has no stock of its own to warn about, wherever it is.
   for (const nome of ['Bebidas', 'Lanches']) {
     await opcao(janela(page), 'Categoria', nome).click();

@@ -10,6 +10,7 @@ import { Table } from '../../components/Table';
 import { formatarDinheiro, formatarQuantidade } from '../../formato';
 import { CamposDaCategoria, conferirCategoria, type FichaDeCategoria } from './CamposDaCategoria';
 import { abrirFicha, CamposDoProduto, conferirProduto, FICHA_NOVA, type FichaDeProduto } from './CamposDoProduto';
+import { acharCampo } from './Composicao';
 
 const SEM_DADOS: Awaited<ReturnType<typeof listarCatalogo>> = { categorias: [], produtos: [], saldos: new Map() };
 
@@ -25,8 +26,10 @@ export function Produtos() {
   const { escolhida, filtrar, secoes } = usePorCategoria(categorias, produtos);
   const vazia = categorias.length === 0;
 
+  const achar = (numero?: number | null) => produtos.find(({ id }) => id === numero);
   const produto = useFicha<FichaDeProduto, ReturnType<typeof conferirProduto>['dados']>(tela, {
-    conferir: (ficha) => conferirProduto(ficha, categorias, produtos.find(({ id }) => id === ficha.id)),
+    conferir: (ficha) => conferirProduto(ficha, categorias, achar(ficha.id)),
+    acharCampo: (frase, ficha) => acharCampo(frase, ficha, achar(ficha.id)),
     salvar: salvarProduto, lista: produtos, listar: listarProdutos,
     contar: (nome, novo) => `${nome} ${novo ? 'cadastrado' : 'alterado'}.`,
   });
@@ -49,7 +52,7 @@ export function Produtos() {
               <Badge tone="neutral">{secao.controla_estoque ? 'Controla estoque' : 'Não controla estoque'}</Badge>
               {'ordem' in secao && <div className="ml-auto"><Button aria-label={`Editar categoria ${secao.nome}`} onClick={() => categoria.abrir(secao)}>Editar categoria</Button></div>}
             </div>
-            <Table label={secao.nome} empty="Nenhum produto nesta categoria. Toque em Novo produto para cadastrar o primeiro." rows={secao.itens} rowKey={({ id }) => id} onOpen={(cada) => produto.abrir(abrirFicha(cada))}
+            <Table label={secao.nome} empty="Nenhum produto nesta categoria. Toque em Novo produto para cadastrar o primeiro." rows={secao.itens} rowKey={({ id }) => id} onOpen={(cada) => produto.abrir(abrirFicha(cada, produtos))}
               columns={[
                 { header: 'Produto', cell: (cada) => <span className="inline-flex flex-wrap items-center gap-sm">{cada.nome}{porQueNaoVende(cada) && <Badge tone="neutral">{porQueNaoVende(cada)}</Badge>}</span> },
                 { header: 'Preço', cell: ({ preco_centavos }) => formatarDinheiro(preco_centavos), numeric: true },
@@ -58,7 +61,7 @@ export function Produtos() {
           </Card>
         ))}
       </Page>
-      <FormDialog title={produtos.find(({ id }) => id === produto.valores?.id)?.nome ?? 'Novo produto'} saveLabel="Salvar produto" enterSaves={false} {...produto.janela}>
+      <FormDialog title={achar(produto.valores?.id)?.nome ?? 'Novo produto'} saveLabel="Salvar produto" enterSaves={false} {...produto.janela}>
         {produto.valores && <CamposDoProduto valores={produto.valores} erros={produto.erros} mudar={produto.mudar} categorias={categorias} produtos={produtos} />}
       </FormDialog>
       <FormDialog title={categoria.valores?.id ? 'Editar categoria' : 'Nova categoria'} saveLabel="Salvar categoria" {...categoria.janela}>
