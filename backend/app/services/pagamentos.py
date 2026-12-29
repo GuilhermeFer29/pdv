@@ -54,7 +54,7 @@ async def receber(session: AsyncSession, contexto: Contexto, pedido_id: int, dad
             raise conflito("O caixa está fechado, e o pagamento não foi gravado. Abra o caixa e receba de novo")
         _gravar(session, contexto, pedido, caixa, dados.partes)
         pedido.pagamento = Pagamento.PAGO
-    elif _contar(await partes_que_valem(session, pedido)) != _contar(dados.partes):
+    elif _contar((await partes_que_valem(session, contexto.loja_id, pedido.id))[pedido.id]) != _contar(dados.partes):
         raise conflito("Este pedido já foi pago de outra forma, e nada mudou. Se a forma está errada, corrija o pagamento")
     saida = await ver_pedido(session, contexto.loja_id, pedido_id)
     await session.commit()
@@ -66,7 +66,7 @@ async def corrigir(session: AsyncSession, contexto: Contexto, pedido_id: int, da
     pedido = await segurar(session, Order, pedido_id, contexto.loja_id, "Pedido não encontrado")
     if pedido.pagamento is not Pagamento.PAGO:
         raise conflito("Este pedido ainda não foi pago, e não há o que corrigir. Receba o pagamento")
-    anteriores = await partes_que_valem(session, pedido)
+    anteriores = (await partes_que_valem(session, contexto.loja_id, pedido.id))[pedido.id]
     caixa = await segurar_aberto(session, contexto.loja_id)
     if caixa is None or any(parte.caixa_id != caixa.id for parte in anteriores):
         raise conflito("O caixa em que este pedido entrou já fechou, e o pagamento continua como estava. Avise o dono da diferença")

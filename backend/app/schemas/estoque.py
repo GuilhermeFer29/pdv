@@ -34,6 +34,8 @@ class MovimentoSaida(BaseModel):
     quantidade: int
     motivo: str
     usuario_id: int
+    # Só na venda.
+    pedido_id: int | None
     criado_em: datetime
 
 

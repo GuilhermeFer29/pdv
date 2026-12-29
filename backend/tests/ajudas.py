@@ -144,7 +144,7 @@ async def fechar(client, quem: Acesso, contado: int = 0, caixa_id: int | None = 
 
 
 async def plantar_movimento(quem: Acesso, produto: dict, tipo: str, quantidade: int) -> None:
-    """Escreve direto no livro, em nome de `quem`, uma linha que a API não grava: de venda, de cancelamento, ou de uma loja com o produto de outra."""
+    """Escreve direto no livro, em nome de `quem`, uma linha que as rotas do estoque não gravam: de venda, de cancelamento, ou de uma loja com o produto de outra."""
     async with app_database.async_session_maker() as session:
         session.add(StockMovement(loja_id=quem.loja_id, produto_id=produto["id"], tipo=TipoMovimento(tipo), quantidade=quantidade, motivo="", usuario_id=quem.usuario_id))
         await session.commit()
