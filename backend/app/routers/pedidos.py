@@ -1,11 +1,10 @@
-from datetime import date
-
 from fastapi import APIRouter, Depends, Response, status
 from fastapi.responses import JSONResponse
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.database import get_session
 from app.deps import Contexto, exigir_balcao
+from app.schemas.base import Dia
 from app.schemas.pedidos import PedidoDados, PedidoSaida
 from app.services import pedidos as regras
 
@@ -36,7 +35,7 @@ async def listar_mais_vendidos(contexto: Contexto = Depends(exigir_balcao), sess
 
 
 @router.get("/pedidos", response_model=list[PedidoSaida])
-async def listar_do_dia(dia: date | None = None, contexto: Contexto = Depends(exigir_balcao), session: AsyncSession = Depends(get_session)) -> list[PedidoSaida]:
+async def listar_do_dia(dia: Dia | None = None, contexto: Contexto = Depends(exigir_balcao), session: AsyncSession = Depends(get_session)) -> list[PedidoSaida]:
     return await regras.listar_do_dia(session, contexto.loja_id, dia)
 
 

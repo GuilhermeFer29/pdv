@@ -1,4 +1,5 @@
 """O comando `uv run python -m scripts.semear`, rodado como se digita em `backend/`, e o que os três usuários encontram ao entrar."""
+import asyncio
 import os
 import secrets
 import subprocess
@@ -19,9 +20,9 @@ EMAILS = {perfil: f"{perfil.value}@lanchonete.example" for perfil in Perfil}
 SENHA = secrets.token_urlsafe(12)
 
 
-def semear(senha: str | None = SENHA) -> subprocess.CompletedProcess[str]:
+def semear(senha: str | None = SENHA, **outras: str) -> subprocess.CompletedProcess[str]:
     """Roda o comando com a senha na variável, ou sem a variável, e confere que a senha não apareceu na tela, nem quando ele falha."""
-    ambiente = {nome: valor for nome, valor in os.environ.items() if nome != "SENHA_INICIAL"} | ({} if senha is None else {"SENHA_INICIAL": senha})
+    ambiente = {nome: valor for nome, valor in os.environ.items() if nome != "SENHA_INICIAL"} | ({} if senha is None else {"SENHA_INICIAL": senha}) | outras
     rodada = subprocess.run([sys.executable, "-m", "scripts.semear"], cwd=BACKEND, env=ambiente, capture_output=True, text=True)
     assert not senha or senha not in rodada.stdout + rodada.stderr
     return rodada
@@ -124,6 +125,39 @@ async def test_sem_a_senha_ou_com_senha_fora_da_regra_nada_e_gravado_e_o_comando
     assert await tudo() == {}
 
 
+@pytest.mark.parametrize("resposta", [None, b"", b"E\x00\x00\x00\x1cSFATAL\x00C57P03\x00MLigando\x00\x00"], ids=["desligado", "desliga na cara", "ainda ligando"])
+async def test_com_o_banco_fora_do_ar_o_comando_diz_como_ligar(client, resposta):
+    async def atender(chegada, saida) -> None:
+        # O comando pergunta primeiro se a conversa é cifrada. O banco diz que não, ouve quem quer entrar e responde.
+        await chegada.read(8)
+        saida.write(b"N")
+        await chegada.read(1024)
+        saida.write(resposta)
+        saida.close()
+
+    banco = await asyncio.start_server(atender, "127.0.0.1", 0)
+    porta = banco.sockets[0].getsockname()[1]
+    if resposta is None:
+        banco.close()
+    rodada = await asyncio.to_thread(semear, DATABASE_URL=f"postgresql+asyncpg://pdv:pdv-local@127.0.0.1:{porta}/pdv_teste")
+    banco.close()
+
+    assert (rodada.returncode, rodada.stdout) == (1, "")
+    assert rodada.stderr == "O banco de dados não respondeu. Na pasta do projeto, rode `docker compose up -d --wait postgres` e depois este comando de novo.\n"
+
+
+@pytest.mark.parametrize(("falta", "volta"), [("usuarios RENAME TO outra", "outra RENAME TO usuarios"), ("usuarios RENAME perfil TO outra", "usuarios RENAME outra TO perfil")], ids=["tabela", "coluna"])
+async def test_sem_as_tabelas_ou_com_elas_antigas_o_comando_manda_rodar_as_migracoes(client, falta, volta):
+    await mandar(f"ALTER TABLE {falta}")
+    try:
+        rodada = semear()
+    finally:
+        await mandar(f"ALTER TABLE {volta}")
+
+    assert (rodada.returncode, rodada.stdout, await tudo()) == (1, "", {})
+    assert rodada.stderr == "Faltam tabelas neste banco, ou elas são de uma versão antiga. Em `backend/`, rode `uv run alembic upgrade head` e depois este comando de novo.\n"
+
+
 async def test_senha_de_oito_letras_serve_e_nao_fica_em_arquivo_do_projeto_nem_aberta_no_banco(client):
     senha = secrets.token_urlsafe(6)
     assert semear(senha).returncode == 0
@@ -188,7 +222,7 @@ async def test_uma_falha_no_meio_nao_deixa_nada_e_depois_o_comando_funciona(clie
     try:
         rodada = semear()
         # O erro não vira outro: a recusa do banco num produto não é culpa do código de barras.
-        assert rodada.returncode != 0 and "código de barras" not in rodada.stderr
+        assert rodada.returncode != 0 and "Traceback" in rodada.stderr and "código de barras" not in rodada.stderr
         assert await tudo() == {}
     finally:
         await mandar(f"ALTER TABLE {tabela} DROP CONSTRAINT falha")

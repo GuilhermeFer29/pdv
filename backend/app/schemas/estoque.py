@@ -37,6 +37,8 @@ class MovimentoSaida(BaseModel):
     registrado_por: str
     # Só no que um pedido escreveu: a venda, o cancelamento e a perda do lanche já feito.
     pedido_id: int | None
+    # O número dele no dia, que é o que se diz ao cliente.
+    pedido_numero: int | None = None
     criado_em: datetime
 
 

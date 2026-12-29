@@ -136,7 +136,8 @@ async def test_a_lista_traz_os_pedidos_de_um_dia_do_mais_novo_ao_mais_antigo_e_s
     assert await ver(client, dono, "pedidos") == await ver(client, dono, "pedidos?dia=2026-03-10") == [terceiro, cancelado, primeiro]
     assert await ver(client, dono, "pedidos?dia=2026-03-11") == [seguinte] and await ver(client, dono, "pedidos?dia=2026-03-09") == []
     assert (primeiro["cancelamento"], cancelado["cancelamento"]["motivo"], cancelado["cancelamento"]["cancelado_por"]) == (None, "Desistiu", "dono Lanchonete A")
-    for errado in ("", "ontem", "10/03/2026", "2026-02-30"):
+    # Um número solto não vira um dia de 1970, nem a data com hora perde a hora.
+    for errado in ("", "ontem", "10/03/2026", "2026-02-30", "0", "1773144000", "-1", "20260310", "2026-03-10T00:00:00", " 2026-03-10", "2026-3-10", "２０２６-03-10"):
         assert (await client.get("/api/pedidos", params={"dia": errado}, headers=dono.cabecalho)).status_code == 422, errado
 
 

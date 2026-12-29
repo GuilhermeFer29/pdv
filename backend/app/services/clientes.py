@@ -3,10 +3,11 @@ from collections import defaultdict
 
 from fastapi import HTTPException, status
 from sqlalchemy.exc import IntegrityError
-from sqlmodel import func, or_
+from sqlalchemy.orm import aliased
+from sqlmodel import func, or_, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from app.deps import buscar_da_loja, da_loja
+from app.deps import buscar_da_loja, da_loja, no_dicionario
 from app.models import Address, Customer
 from app.schemas.clientes import ClienteDados, ClienteSaida, limpar_telefone
 
@@ -22,7 +23,7 @@ def _montar(cliente: Customer, enderecos: list[Address]) -> ClienteSaida:
 
 
 async def buscar_clientes(session: AsyncSession, loja_id: int, busca: str) -> list[ClienteSaida]:
-    """Os últimos cadastrados com aquele pedaço de nome ou de telefone, ou de todos, sem busca. Duas consultas: os clientes e os endereços deles."""
+    """Os últimos cadastrados com aquele pedaço de nome ou de telefone, como no dicionário, ou de todos, sem busca, do mais novo para o mais antigo. Duas consultas: os clientes e os endereços deles."""
     consulta = da_loja(Customer, loja_id)
     if nome := busca.lower().translate(_TIRAR_ACENTO):
         # No PostgreSQL, o que sobra na primeira lista sem par na segunda é apagado. `autoescape` faz de % e _ texto comum.
@@ -31,7 +32,11 @@ async def buscar_clientes(session: AsyncSession, loja_id: int, busca: str) -> li
         if (telefone := limpar_telefone(busca)).isdecimal():
             filtros.append(Customer.telefone.contains(telefone))
         consulta = consulta.where(or_(*filtros))
-    clientes = (await session.exec(consulta.order_by(Customer.id.desc()).limit(MAXIMO_NA_LISTA))).all()
+    consulta = consulta.order_by(Customer.id.desc()).limit(MAXIMO_NA_LISTA)
+    if nome:
+        achado = aliased(Customer, consulta.subquery())
+        consulta = select(achado).order_by(no_dicionario(achado.nome), achado.id.desc())
+    clientes = (await session.exec(consulta)).all()
     enderecos = defaultdict(list)
     dos_clientes = da_loja(Address, loja_id).where(Address.cliente_id.in_([cliente.id for cliente in clientes]))
     for endereco in (await session.exec(dos_clientes.order_by(Address.id))).all():

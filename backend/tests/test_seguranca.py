@@ -37,9 +37,10 @@ def test_sessao_vale_doze_horas_e_depois_vence():
         decode_access_token(create_access_token(42, agora=vencida))
 
 
+@pytest.mark.filterwarnings("ignore::jwt.warnings.InsecureKeyLengthWarning")
 @pytest.mark.parametrize(
     "caso",
-    ["texto qualquer", "outro segredo", "sem validade", "sem usuário", "usuário que não é número", "sem assinatura"],
+    ["texto qualquer", "outro segredo", "sem validade", "sem usuário", "usuário que não é número", "sem assinatura", "HS384", "HS512"],
 )
 def test_recusa_sessao_falsa(caso):
     segredo = get_settings().jwt_secret
@@ -51,6 +52,9 @@ def test_recusa_sessao_falsa(caso):
         "sem usuário": jwt.encode({"exp": daqui_a_pouco}, segredo, algorithm=ALGORITMO),
         "usuário que não é número": jwt.encode({"sub": "dono", "exp": daqui_a_pouco}, segredo, algorithm=ALGORITMO),
         "sem assinatura": jwt.encode({"sub": "42", "exp": daqui_a_pouco}, None, algorithm="none"),
+        # Com o segredo certo: quem escolhe o algoritmo é a API, e não quem manda a sessão.
+        "HS384": jwt.encode({"sub": "42", "exp": daqui_a_pouco}, segredo, algorithm="HS384"),
+        "HS512": jwt.encode({"sub": "42", "exp": daqui_a_pouco}, segredo, algorithm="HS512"),
     }
 
     with pytest.raises(TokenError):
@@ -60,6 +64,11 @@ def test_recusa_sessao_falsa(caso):
 def test_api_nao_sobe_com_segredo_curto_ou_ausente(monkeypatch):
     with pytest.raises(ValidationError):
         Settings(jwt_secret="curto", _env_file=None)
+    # Os espaços das pontas não contam para o tamanho, e o que serve é guardado como veio: outra letra derrubaria as sessões abertas.
+    for fraco in (" " * 40, "\t\n" * 20, "x" * 31 + " " * 9):
+        with pytest.raises(ValidationError):
+            Settings(jwt_secret=fraco, _env_file=None)
+    assert Settings(jwt_secret=" " + "x" * 32, _env_file=None).jwt_secret == " " + "x" * 32
     monkeypatch.delenv("JWT_SECRET")
     with pytest.raises(ValidationError):
         Settings(_env_file=None)

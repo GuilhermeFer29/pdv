@@ -83,6 +83,24 @@ async def test_adicional_que_o_produto_nao_tem_e_recusado_e_o_cadastro_nao_aceit
     assert xbacon in await ver(client, dono, "produtos")
 
 
+async def test_de_dois_adicionais_antigos_de_mesmo_nome_vale_sempre_o_primeiro(client, dono, cardapio):
+    refri, pao, bacon = cardapio["refri"], cardapio["pao"], cardapio["bacon"]
+    await contar(client, dono, cardapio, pao=5000, bacon=5000)
+    # O cadastro de hoje recusa: estes são de antes da regra. Trocar o ingrediente do primeiro põe a linha dele depois da outra na tabela, com o mesmo número.
+    async with app_database.async_session_maker() as session:
+        primeiro, segundo = [Addon(loja_id=dono.loja_id, produto_id=refri["id"], nome="Combo", preco_centavos=preco, ingrediente_id=item["id"], quantidade=1000) for preco, item in ((300, bacon), (900, bacon))]
+        for adicional in (primeiro, segundo):
+            session.add(adicional)
+            await session.flush()
+        primeiro.ingrediente_id = pao["id"]
+        await session.commit()
+
+    recusado, vendido = [await gravar(client, dono, **pedir(total, (refri, 1, {"adicionais": ["Combo"]}))) for total in (1600, 1000)]
+
+    assert (recusado.status_code, recusado.json()["total_centavos"], vendido.status_code) == (409, 1000, 201)
+    assert await vendas(client, dono, vendido) == {pao["id"]: -1000}
+
+
 @pytest.mark.parametrize("tipo", ["balcao", "retirada", "entrega"])
 async def test_pedido_de_qualquer_tipo_guarda_o_cliente_como_estava_e_vale_o_nome_que_o_atendente_escreveu(client, dono, cardapio, cliente, tipo):
     campos = {"tipo": tipo, "cliente_id": cliente["id"]} | ({"endereco": ENDERECO} if tipo == "entrega" else {})

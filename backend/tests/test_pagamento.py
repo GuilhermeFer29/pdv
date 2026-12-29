@@ -6,11 +6,12 @@ from sqlmodel import select
 
 from app import database as app_database
 from app.models import Order, Payment, Perfil
-from tests.ajudas import FALTA, criar_acesso, em_fila, enviar, fechar, pagar, vender, ver
+from tests.ajudas import FALTA, cancelar, criar_acesso, em_fila, enviar, fechar, pagar, vender, ver
 
 CAIXA_FECHADO = "O caixa está fechado, e o pagamento não foi gravado. Abra o caixa e receba de novo"
 JA_PAGO = "Este pedido já foi pago de outra forma, e nada mudou. Se a forma está errada, corrija o pagamento"
 NAO_PAGO = "Este pedido ainda não foi pago, e não há o que corrigir. Receba o pagamento"
+CANCELADO = "Este pedido foi cancelado, e nada mudou: o que ele tinha recebido já voltou ao cliente, na forma em que estava"
 CAIXA_DELE_FECHADO = "O caixa em que este pedido entrou já fechou, e o pagamento continua como estava. Avise o dono da diferença"
 VALORES = (0, -1, 1.5, 700.0, "700", True, None, 10**15, 10**30)
 # O que cada campo da parte recusa.
@@ -106,7 +107,37 @@ async def test_pedido_de_total_zero_e_pago_sem_nenhuma_parte(client, dono, caixa
     assert [resposta.status_code for resposta in (demais, pago, repetido, corrigido)] == [422, 201, 200, 200]
     assert (pago.json()["pagamento"], pago.json()["pagamentos"]) == ("pago", []) and pago.json() == repetido.json() == corrigido.json()
     await fechar(client, dono)
-    assert (await pagar(client, dono, pedido, metodo="PUT")).json() == {"detail": CAIXA_DELE_FECHADO}
+    tardio = await pagar(client, dono, pedido, metodo="PUT")
+    assert (tardio.status_code, tardio.json()) == (200, pago.json())
+
+
+async def test_a_correcao_que_ja_esta_feita_responde_200_mesmo_com_o_caixa_fechado_ou_com_o_seguinte_aberto(client, dono, caixa):
+    pedido = await vender(client, dono, 2900)
+    await pagar(client, dono, pedido, ("dinheiro", 2900, 3000))
+    certas = [("credito", 2000), ("dinheiro", 900, 1000)]
+    corrigido, linhas = await pagar(client, dono, pedido, *certas, metodo="PUT"), await linhas_do_pagamento()
+    fechado = (await fechar(client, dono)).json()
+
+    repetidas = [await pagar(client, dono, pedido, *certas, metodo="PUT")]
+    await enviar(client, dono, "caixa/abrir", fundo_centavos=0)
+    repetidas.append(await pagar(client, dono, pedido, *reversed(certas), metodo="PUT"))
+    # Só o troco diferente já é outro pagamento, e o caixa dele fechou.
+    outra = await pagar(client, dono, pedido, ("credito", 2000), ("dinheiro", 900, 2000), metodo="PUT")
+
+    assert [(resposta.status_code, resposta.json()) for resposta in repetidas] == [(200, corrigido.json())] * 2
+    assert (outra.status_code, outra.json()) == (409, {"detail": CAIXA_DELE_FECHADO})
+    assert await linhas_do_pagamento() == linhas and await ver(client, dono, "caixas") == [fechado]
+
+
+async def test_receber_de_outra_forma_um_pedido_cancelado_diz_que_ele_foi_cancelado_e_nao_manda_corrigir(client, dono, caixa):
+    pedido = await vender(client, dono, 700)
+    await pagar(client, dono, pedido, ("pix", 700))
+    cancelado = (await cancelar(client, dono, pedido)).json()
+
+    recusas = [await pagar(client, dono, pedido, *partes) for partes in ([("dinheiro", 700)], [("pix", 600)], [])]
+
+    assert [(resposta.status_code, resposta.json()) for resposta in recusas] == [(409, {"detail": CANCELADO})] * 3
+    assert await ver(client, dono, f"pedidos/{pedido}") == cancelado
 
 
 async def test_a_correcao_troca_a_forma_e_a_anterior_fica_marcada_com_quem_trocou_e_quando(client, dono, caixa):
