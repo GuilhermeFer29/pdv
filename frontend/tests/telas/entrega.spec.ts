@@ -259,20 +259,25 @@ const cairAoEnviar = async (page: Page, loja: { desvios: Record<string, Desvio> 
   await page.reload();
 };
 
-test('a venda que não foi registrada volta depois de recarregar: diz quantos itens e para quem, busca o cliente de novo e pede o endereço, e nada do cadastro fica no navegador', async ({ page, balcao, cadastro }) => {
+test('a venda que não foi registrada volta depois de recarregar: diz quantos itens e para quem, busca o cliente de novo e pede o endereço, e nada do cadastro fica no navegador', async ({ page, balcao, cadastro, loja }) => {
   await montarEntrega(page);
   await abrirItem(page, 0, 'Uma unidade a mais', 'sem cebola', 'Voltar ao pedido');
   await pedir(page, 'Refrigerante lata');
   const texto = (await guardado(page))!;
   for (const doCadastro of ['Maria', '4399', 'Flores', 'Centro', 'Apto', 'azul']) expect(texto).not.toContain(doCadastro);
   cadastro.desvios.GET = null;
+  const chegar = segurar(loja.desvios, 'produtos');
   await page.reload();
   await expect(aviso(page)).toHaveText(`Não deu certo. ${SEM_CONEXAO}`);
   cadastro.desvios = { 'GET ?busca=': { json: [CLIENTES[1]] } }; // she is not one of the last ones that were registered: the phone of her last order finds her
   await tocar(page, 'Tentar de novo');
   await expect(interrompida(page)).toContainText('Venda interrompidaEntregaMaria da Silva, 3 itens, às 19:30.');
+  await expect(botao(page, 'Retomar')).toBeDisabled(); // it needs the products, which are on their way
+  chegar();
+  await expect(botao(page, 'Retomar')).toBeEnabled();
   for (const width of [360, 1366]) {
     await page.setViewportSize({ width, height: 768 });
+    await expect(botao(page, 'Voltar aos produtos')).toHaveCount(0);
     await conferirTela(page, page.locator('main'), ['Receber R$ 0,00', 'Pronto']);
     await expect(page.getByRole('group', { name: 'Produtos' })).toBeVisible({ visible: width === 1366 }); // on a phone it takes the screen, as the order does
   }
@@ -280,13 +285,15 @@ test('a venda que não foi registrada volta depois de recarregar: diz quantos it
   await page.getByRole('radio', { name: 'Retirada' }).tap();
   await atencao(page, 'Antes de começar outra venda, toque em Retomar ou em Descartar.');
   await expect(painel(page)).toContainText('TotalR$ 0,00');
+  balcao.produtos = PRODUTOS.map((cada) => (cada.id === 3 ? { ...cada, preco_centavos: 2500 } : cada.id === 7 ? { ...cada, vendavel: false } : cada));
   await page.reload(); // and nothing was lost meanwhile
   await tocar(page, 'Retomar');
   await expect(titulo(page)).toBeFocused();
-  await expect(itens(page)).toHaveText(['2 unX-baconsem cebolaR$ 44,00', '1 unRefrigerante lataR$ 7,00']);
+  await atencao(page, 'Confira com o cliente: Refrigerante lata não está mais à venda.');
+  await expect(itens(page)).toHaveText(['2 unX-baconsem cebolaR$ 50,00']);
   await motivo(page, 'Escolha o endereço da entrega.');
-  await tocar(page, ['Escolher endereço', NO_BREJO, 'Receber R$ 59,00', 'Pix'], { certo: 'Pedido 48 pago em Pix e enviado para a cozinha.' });
-  expect(balcao.enviados).toMatchObject([{ ...NO_PEDIDO, endereco: BREJO, total_centavos: 5900 }]);
+  await tocar(page, ['Escolher endereço', NO_BREJO, 'Receber R$ 58,00', 'Pix'], { certo: 'Pedido 48 pago em Pix e enviado para a cozinha.' });
+  expect(balcao.enviados).toMatchObject([{ ...NO_PEDIDO, endereco: BREJO, total_centavos: 5800 }]);
   expect(await guardado(page)).toBeNull();
 });
 

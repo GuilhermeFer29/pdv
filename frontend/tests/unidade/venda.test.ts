@@ -90,6 +90,7 @@ it('refaz um pedido pelo cadastro de hoje, junta ao que já está na venda e diz
 it('o que fica no navegador não tem nada do cadastro de clientes, e a venda volta dele: a que não foi enviada, pelo cadastro de hoje, e a que ficou sem resposta, igual ao que foi', () => {
   const guardar = (mais: Partial<Venda>) => JSON.parse(JSON.stringify(interromper(entrega({ nome: 'Rosa', quando: 5, linhas: [linha(LANCHE, 2, ESCOLHAS), linha(LATA)], ...mais }))));
   for (const texto of ['Maria', '4399', 'Flores', '120', 'Centro', 'Rosa']) expect(JSON.stringify(guardar({}))).not.toContain(texto);
+  expect(alterar(entrega(), {}).quando).toBeGreaterThan(0); // the day of the last change is what counts
   const hoje = [{ ...LANCHE, preco_centavos: 2500, adicionais: [] }, { ...LATA, ativo: false }];
   const { venda: volta, faltas } = retomar(guardar({ envio: 'recusado' }), MARIA, hoje, () => false);
   expect(volta).toMatchObject({ identificador: 'a', tipo: 'entrega', cliente: MARIA, endereco: null, taxa: '8', quando: 5, envio: 'recusado', linhas: [{ unidades: 2, adicionais: [], observacao: 'bem passado' }] });
