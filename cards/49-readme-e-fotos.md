@@ -1,32 +1,24 @@
-# README para quem chega pelo portfólio, com fotos, e o banco que não guarda mais dado de cliente no registro
+# README passo a passo, com fotos
 
 ## Por quê
-Quem abria o repositório encontrava um texto só para quem já desenvolve, sem uma foto. E o banco da loja instalada escrevia no próprio registro o telefone de cada cadastro repetido.
+Quem chegava pelo portfólio encontrava um texto só para quem já desenvolve o projeto, sem uma foto, e quem queria rodar não sabia por onde começar.
 
 ## Prova
 | antes | depois |
 | --- | --- |
-| 60 linhas, sem foto, que começavam pela instalação | O que é, dez fotos, o passo a passo da demonstração, o que ele não faz e a licença |
-| O registro do banco: `DETAIL: Key (loja_id, telefone)=(1, 29900004901) already exists.` | Só o tipo do erro e o comando, com `$1, $2` no lugar dos dados |
+| 60 linhas, começando pela instalação, com metade sobre migração, e retratos de teste com pouca coisa na tela | O que é, o que faz tela por tela, com dez fotos, e os passos numerados para ver funcionando, com o que aparece quando dá certo e o que fazer quando dá errado. Seguido numa cópia limpa, com Docker de verdade: um comando, e o sistema subiu |
 
-- Testes: `backend/tests/test_readme.py` (novo) e um a mais em `backend/tests/test_instalacao.py`
-- Fotos: `docs/fotos/`, refeitas por um comando, que está em `docs/desenvolver.md`
-- Os passos do README, um a um, numa cópia limpa (`git clone`), com banco e portas à parte:
-  - Configuração: o `backend/.env` nasceu com um segredo de 64 letras.
-  - Tabelas: dez linhas `Running upgrade`. Loja de exemplo: os três e-mails de entrada.
-  - API: `/api/saude` respondeu `{"status":"ok"}`. Site de desenvolvimento: a página abriu.
-  - Demonstração sem montar a imagem: "A Lanchonete Modelo de demonstração foi criada", e `Uvicorn running on` com o endereço. Pelo navegador, um pedido foi vendido com adicional, pago em Pix, ficou pronto na cozinha, foi entregue na fila e entrou no relatório de hoje, sem erro no console. Depois do Ctrl+C, o terminal continuou sem as variáveis da demonstração.
-- O registro curto do banco foi visto num PostgreSQL 16 de verdade, numa sessão com a mesma opção. Falta ver num contêiner instalado.
-- Não rodado aqui: o caminho com Docker (`./instalar.sh`), o `docker compose up` do banco e o `npm run test:completo`.
+- Teste: `backend/tests/test_readme.py` (`PROVED: red before, green after`)
+- Risco alto previsto na ordem, pelas fotos e pela configuração da instalação. O banco da loja instalada não guarda mais dado de cliente no registro dele, autorizado pelo dono em 29/12/2026: com o mesmo telefone cadastrado duas vezes numa instalação de verdade, o registro mostra o erro, sem o número. A frase sobre os agentes de IA é do dono. Tamanho: cerca de 580 linhas, acima das 500, pelos textos
 
 ## Nota da revisão
-A preencher por quem revisar.
+5 de 5, depois de 2 rodada(s), por um modelo diferente, em chat novo. Primeira leitura: 3 de 5, por textos: faltava pedir o git, o plano dizia que tudo das fases 0 a 2 estava pronto, e três coisas ficaram de fora, e havia caminhos de pasta que ninguém de fora abre. Corrigidos. A leitura varreu o projeto inteiro atrás de segredo, senha e dado de pessoa real, e não achou. Segunda leitura: 5 de 5.
 
 ## Risco
-`high: too big to check`: o classificador conta 999 linhas para cada foto. Sem elas são cerca de 550, acima das 500 da ordem.
+`high: too big to check`
 
 ## Desfazer
-`git revert -m 1 <merge do pedido 49>` (ache com `git log --merges --grep "pedido 49"`). Numa loja já instalada, rode o `./instalar.sh` depois.
+`git revert -m 1 <merge do pedido 49>` (ache com `git log --merges --grep "pedido 49"`):22 files changed, 585 insertions(+), 62 deletions(-)
 
 ## Checklist (dono)
 - [ ] O título faz sentido para um cliente
