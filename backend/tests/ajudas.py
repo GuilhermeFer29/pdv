@@ -119,10 +119,10 @@ async def enviar(client, quem: Acesso, rota: str, metodo: str = "POST", **campos
     return await client.request(metodo, f"/api/{rota}", content=json.dumps(enviado), headers={**quem.cabecalho, "Content-Type": "application/json"})
 
 
-async def vender(client, quem: Acesso, total_centavos: int) -> int:
-    """Registra um pedido deste total, a receber, e devolve o número de registro dele."""
-    produto = (await gravar(client, quem, "produtos", preco_centavos=total_centavos)).json()
-    return (await gravar(client, quem, **pedir(total_centavos, (produto, 1)))).json()["id"]
+async def vender(client, quem: Acesso, preco_centavos: int, unidades: int = 1) -> int:
+    """Registra um pedido de um produto só, a receber, e devolve o número de registro dele."""
+    produto = (await gravar(client, quem, "produtos", preco_centavos=preco_centavos)).json()
+    return (await gravar(client, quem, **pedir(preco_centavos * unidades, (produto, unidades)))).json()["id"]
 
 
 async def pagar(client, quem: Acesso, pedido_id: int, *partes: tuple, metodo: str = "POST"):

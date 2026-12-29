@@ -109,6 +109,8 @@ async def test_pedido_de_total_zero_e_pago_sem_nenhuma_parte(client, dono, caixa
 
     assert [resposta.status_code for resposta in (demais, pago, repetido, corrigido)] == [422, 201, 200, 200]
     assert (pago.json()["pagamento"], pago.json()["pagamentos"]) == ("pago", []) and pago.json() == repetido.json() == corrigido.json()
+    await fechar(client, dono)
+    assert (await pagar(client, dono, pedido, metodo="PUT")).json() == {"detail": CAIXA_DELE_FECHADO}
 
 
 async def test_a_correcao_troca_a_forma_e_a_anterior_fica_marcada_com_quem_trocou_e_quando(client, dono, caixa):
@@ -147,17 +149,19 @@ async def test_depois_que_o_caixa_do_pedido_fecha_o_pagamento_nao_muda_mais_nem_
     assert (await fechar(client, dono))["pix_centavos"] == 0
 
 
-@pytest.mark.parametrize(("formas", "metodo", "situacoes"), [(("pix", "pix"), "POST", [201, 200]), (("pix", "debito"), "POST", [201, 409]), (("debito", "credito"), "PUT", [200, 200])])
-async def test_dois_pagamentos_do_mesmo_pedido_ao_mesmo_tempo_deixam_um_so_valendo(client, dono, caixa, formas, metodo, situacoes):
+@pytest.mark.parametrize(("primeira", "segunda", "situacoes", "vale"), [
+    (("POST", "pix"), ("POST", "pix"), [201, 200], "pix"), (("POST", "pix"), ("POST", "debito"), [201, 409], "pix"), (("PUT", "debito"), ("PUT", "credito"), [200, 200], "credito"),
+    # Receber e corrigir seguram o pedido e o caixa na mesma ordem: se um dos dois a trocasse, aqui um ficaria preso à espera do outro.
+    (("POST", "pix"), ("PUT", "debito"), [201, 200], "debito"), (("PUT", "debito"), ("POST", "debito"), [200, 200], "debito"),
+])
+async def test_duas_gravacoes_no_mesmo_pedido_ao_mesmo_tempo_deixam_um_so_pagamento_valendo(client, dono, caixa, primeira, segunda, situacoes, vale):
     pedido = await vender(client, dono, 700)
-    if metodo == "PUT":
+    if primeira[0] == "PUT":
         await pagar(client, dono, pedido, ("dinheiro", 700))
 
-    respostas = await em_fila({"id": pedido}, *[pagar(client, dono, pedido, (forma, 700), metodo=metodo) for forma in formas], tabela=Order)
+    respostas = await em_fila({"id": pedido}, *[pagar(client, dono, pedido, (forma, 700), metodo=metodo) for metodo, forma in (primeira, segunda)], tabela=Order)
 
     assert [resposta.status_code for resposta in respostas] == situacoes
-    # Nas duas correções vale a última; no resto, a primeira.
-    vale = formas[1] if metodo == "PUT" else formas[0]
     assert (await ver(client, dono, f"pedidos/{pedido}"))["pagamentos"] == [saida(vale, 700)]
     fechado = await fechar(client, dono)
     assert {forma: fechado[f"{forma}_centavos"] for forma in ("dinheiro", "pix", "debito", "credito")} == {"dinheiro": 0, "pix": 0, "debito": 0, "credito": 0} | {vale: 700}
@@ -169,6 +173,8 @@ async def test_recusa_pagamento_fora_do_formato_sem_repetir_o_que_foi_enviado(cl
     pago = (await pagar(client, dono, pedido, ("dinheiro", 700))).json() if metodo == "PUT" else await ver(client, dono, f"pedidos/{pedido}")
     errados = [{"partes": [{nome: conteudo for nome, conteudo in (parte | {campo: valor}).items() if conteudo is not FALTA}]} for campo, valores in RECUSADOS.items() for valor in valores]
     errados += [{"partes": partes} for partes in (None, FALTA, {}, "Zefa", [None])] + [{"partes": [parte], "total_centavos": 700}]
+    # Aqui a soma bate: quem recusa é a parte de zero ou negativa.
+    errados += [{"partes": [parte | {"valor_centavos": 700 - valor}, parte | {"valor_centavos": valor}]} for valor in (0, -1)]
 
     for errado in errados:
         resposta = await enviar(client, dono, f"pedidos/{pedido}/pagamento", metodo, **errado)
@@ -176,14 +182,16 @@ async def test_recusa_pagamento_fora_do_formato_sem_repetir_o_que_foi_enviado(cl
     assert await ver(client, dono, f"pedidos/{pedido}") == pago
 
 
-async def test_vai_ate_dez_partes_e_ate_o_maior_pedido(client, dono, caixa):
-    pedido, caro = await vender(client, dono, 1100), await vender(client, dono, 99_999_999)
+async def test_vai_ate_dez_partes_e_os_valores_passam_do_que_cabe_na_coluna_comum(client, dono, caixa):
+    pedido, caro = await vender(client, dono, 1100), await vender(client, dono, 99_999_999, 999)
     onze, dez = [await pagar(client, dono, pedido, *partes) for partes in ([("pix", 100)] * 11, [("pix", 100)] * 9 + [("pix", 200)])]
     assert (onze.status_code, dez.status_code, len(dez.json()["pagamentos"])) == (422, 201, 10)
 
-    # O cliente pode entregar mais do que cabe na coluna comum, e o troco sai certo.
-    pago = await pagar(client, dono, caro, ("dinheiro", 99_999_999, 10**15 - 1))
-    assert (pago.status_code, pago.json()["pagamentos"][0]["troco_centavos"]) == (201, 10**15 - 100_000_000)
+    total, entregue = 99_999_999 * 999, 10**15 - 1
+    pago = await pagar(client, dono, caro, ("dinheiro", total, entregue))
+    assert (pago.status_code, pago.json()["pagamentos"]) == (201, [saida("dinheiro", total, entregue, entregue - total)])
+    fechado = await fechar(client, dono)
+    assert (fechado["dinheiro_centavos"], fechado["pix_centavos"], fechado["diferenca_centavos"]) == (total, 1100, -total)
 
 
 async def test_o_pedido_de_outra_loja_nao_existe_para_quem_recebe(client, dono, outra_loja, caixa):
