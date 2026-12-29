@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { Navigate, Outlet, useLocation, useMatch, useNavigate } from 'react-router-dom';
 import { focarTitulo } from '../cadastro';
 import { Button } from '../components/Button';
 import { Page } from '../components/Page';
@@ -12,14 +12,16 @@ const useTelas = () => {
   return TELAS.filter(({ perfis }) => sessao && perfis.includes(sessao.perfil));
 };
 
-/** The frame of every screen: the menu, with the screens that this person uses, and the screen itself, whose title takes the focus when it opens. */
+/** The frame of every screen: the menu, with the screens that this person uses, and the screen itself, whose title takes the focus when it opens. For who only cooks, the kitchen takes the place of the menu too; any other address keeps it, because it is the way back. */
 export function Moldura() {
   const { sessao, sair } = useSessao();
   const { pathname } = useLocation();
+  const telas = useTelas();
+  const soCozinha = useMatch('/cozinha') && sessao?.perfil === 'cozinha';
   useEffect(focarTitulo, [pathname]);
   return (
     <div className="flex h-full">
-      <Sidebar storeName={sessao?.loja ?? ''} items={useTelas()} onSignOut={sair} />
+      {!soCozinha && <Sidebar storeName={sessao?.loja ?? ''} items={telas} onSignOut={sair} />}
       <main className="min-w-0 flex-1"><Outlet /></main>
     </div>
   );
