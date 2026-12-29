@@ -15,11 +15,9 @@ import { abrirFicha, CamposDoProduto, conferirProduto, FICHA_NOVA, type FichaDeP
 const SEM_DADOS: Awaited<ReturnType<typeof listarCatalogo>> = { categorias: [], produtos: [], saldos: new Map() };
 // The API counts the stock of a product without a category.
 const SEM_CATEGORIA = { id: null, nome: 'Sem categoria', controla_estoque: true };
-const MAIOR_ORDEM = 9999;
 
 /** Out of the sale wins: an ingredient that was turned off is not used either. */
 const porQueNaoVende = ({ ativo, vendavel }: Produto) => (!ativo ? 'Fora da venda' : !vendavel ? 'Ingrediente' : null);
-
 /** A product made of others, or turned off, has no line in the stock of the API. */
 const escreverSaldo = (saldo: Saldo | undefined, unidade: string) => (!saldo ? '—' : saldo.situacao === 'sem_contagem' ? 'Sem contagem' : formatarQuantidade(saldo.saldo, unidade));
 
@@ -43,7 +41,7 @@ export function Produtos() {
     conferir: conferirCategoria, salvar: salvarCategoria, lista: categorias, listar: listarCategorias,
     contar: (nome, nova) => `Categoria ${nome} ${nova ? 'criada' : 'alterada'}.`,
   });
-  const novaCategoria = () => categoria.abrir({ id: null, nome: '', controla_estoque: null, ordem: Math.min(Math.max(0, ...categorias.map(({ ordem }) => ordem)) + 1, MAIOR_ORDEM) });
+  const novaCategoria = () => categoria.abrir({ id: null, nome: '', controla_estoque: null, ordem: Math.max(0, ...categorias.map(({ ordem }) => ordem)) + 1 });
 
   return (
     <>

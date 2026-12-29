@@ -13,6 +13,7 @@ function lerFalha(falha: unknown): ErroDaApi {
 /**
  * The path of a screen of records: it fetches when it opens, says that it is loading or what went wrong, tries again and tells what was done. `pagina` goes whole to the Page.
  * `buscar` comes from outside the component: a new function at each drawing would fetch without end. `atualizar` fetches again with the list still on the screen.
+ * If it fails, `dados` stays: a window opened over the list still needs the record that it is changing.
  */
 export function useCadastro<Dados>(buscar: () => Promise<Dados>) {
   const [{ dados, falha }, setBusca] = useState<{ dados?: Dados; falha?: string }>({});
@@ -21,9 +22,9 @@ export function useCadastro<Dados>(buscar: () => Promise<Dados>) {
   const atualizar = useCallback(async () => {
     ultima.current += 1;
     const esta = ultima.current;
-    const busca = await buscar().then((novos) => ({ dados: novos }), (causa) => ({ falha: lerFalha(causa).message }));
+    const busca = await buscar().then((novos) => ({ dados: novos, falha: undefined }), (causa) => ({ falha: lerFalha(causa).message }));
     // An answer that arrives after a newer call went out is old.
-    if (esta === ultima.current) setBusca(busca);
+    if (esta === ultima.current) setBusca((antes) => ({ ...antes, ...busca }));
   }, [buscar]);
   useEffect(() => { void atualizar(); }, [atualizar]);
   const tentarDeNovo = () => { setBusca({}); focarTitulo(); void atualizar(); };
@@ -35,16 +36,14 @@ export function useCadastro<Dados>(buscar: () => Promise<Dados>) {
   return { dados, pagina, atualizar, avisar };
 }
 
-type Registro = { id: number; nome: string };
+type Registros = readonly { id: number; nome: string }[];
 export type Erros<Valores> = Partial<Record<keyof Valores, string>>;
+/** `conferir` says what is wrong in each field and what goes to the API, which only counts when nothing is wrong. `lista` is what the screen shows, and `listar` asks the API for it. `contar` writes the notice of what was saved. */
 type Regras<Valores, Dados> = {
-  /** What is wrong in each field, and what goes to the API, which only counts when nothing is wrong. */
   conferir: (valores: Valores) => { erros: Erros<Valores>; dados: Dados };
   salvar: (dados: Dados, id: number | null) => Promise<unknown>;
-  /** The records on the screen, and the way to ask the API for them. */
-  lista: readonly Registro[];
-  listar: () => Promise<readonly Registro[]>;
-  /** What the notice says after it is saved. */
+  lista: Registros;
+  listar: () => Promise<Registros>;
   contar: (nome: string, novo: boolean) => string;
 };
 type Estado<Valores> = { inicio: Valores | null; valores: Valores | null; tentativas: number; enviando: boolean; erro: string | null };

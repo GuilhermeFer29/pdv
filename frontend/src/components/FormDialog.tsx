@@ -1,27 +1,14 @@
-import { useEffect, useRef, useState, type ReactNode, type SubmitEvent } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Button } from './Button';
 import { Dialog } from './Dialog';
 import { Notice } from './Notice';
 
-type Props = {
-  title: string;
-  saveLabel: string;
-  open: boolean;
-  /** Something was typed and not saved, so closing asks first. */
-  changed: boolean;
-  /** How many times the person tried to save. At each one the focus goes to the first field with an error. */
-  attempts: number;
-  sending: boolean;
-  /** Why it was not saved, when no field can say it. */
-  error: string | null;
-  onSave: () => void;
-  onClose: () => void;
-  children: ReactNode;
-};
+type Props = { title: string; saveLabel: string; open: boolean; changed: boolean; attempts: number; sending: boolean; error: string | null; onSave: () => void; onClose: () => void; children: ReactNode };
 
 /**
- * A window that saves a record. The first field takes the focus and Enter saves, as in every form of HTML. What went wrong and the save button stay in view below the fields.
- * Closing it with something not saved asks first, in the window itself. While it is sending it does not close: whoever closed it would not know what came of it.
+ * A window that saves a record. The first field takes the focus and Enter saves, as in every form of HTML. What went wrong and no field can say (`error`) stays in view below the fields, with the save button.
+ * At each one of the `attempts` to save, the focus goes to the first field with an error. Closing it with something `changed` and not saved asks first, in the window itself.
+ * While it is `sending` it does not close: whoever closed it would not know what came of it.
  */
 export function FormDialog({ title, saveLabel, open, changed, attempts, sending, error, onSave, onClose, children }: Props) {
   const ref = useRef<HTMLFormElement>(null);
@@ -36,14 +23,10 @@ export function FormDialog({ title, saveLabel, open, changed, attempts, sending,
     if (changed) setAsked(asked + 1);
     else close();
   };
-  const save = (event: SubmitEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    onSave();
-  };
   return (
     <Dialog title={title} open={open} onClose={askToClose}>
       {/* A field that takes the focus stops above the foot, which is about as high as the space of `queue-bar`. */}
-      <form ref={ref} noValidate onSubmit={save} className="grid min-w-0 gap-lg [&_input]:scroll-mb-queue-bar">
+      <form ref={ref} noValidate onSubmit={(event) => { event.preventDefault(); onSave(); }} className="grid min-w-0 gap-lg [&_input]:scroll-mb-queue-bar">
         {asked > 0 ? (
           <>
             <p role="alert">O que você digitou ainda não foi salvo. Quer fechar assim mesmo?</p>

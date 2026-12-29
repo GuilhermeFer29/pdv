@@ -4,22 +4,22 @@ import { abrirComSessao, aviso, chamar, DONO, entrar, EU, sair, SESSAO, test, VE
 
 const titulo = (page: Page) => page.getByRole('heading', { level: 1 });
 const menu = (page: Page) => page.getByRole('navigation', { name: 'Principal' });
-const voltar = (page: Page) => page.getByRole('button', { name: 'Voltar para o começo' });
+const abriu = async (page: Page, nome: string) => {
+  await expect(titulo(page)).toHaveText(nome);
+  await expect(titulo(page), nome).toBeFocused();
+};
 
-test.beforeEach(({ api }) => {
-  for (const lista of ['/api/categorias', '/api/produtos', '/api/estoque/saldos']) api.respostas[lista] = { json: [] };
-});
+test.beforeEach(({ api }) => ['/api/categorias', '/api/produtos', '/api/estoque/saldos'].forEach((lista) => { api.respostas[lista] = { json: [] }; }));
 
 for (const width of [1366, 1024]) {
   test(`em ${width} px, o menu fica à esquerda, a tela ocupa o resto, e as telas sem dados cumprem as regras do design`, async ({ page }) => {
     await page.setViewportSize({ width, height: 768 });
-    const verdes = { '/': [], '/produtos': [], '/nada': ['Voltar para o começo'] };
-    for (const [caminho, botoes] of Object.entries(verdes)) {
+    for (const [caminho, verdes] of [['/', []], ['/produtos', []], ['/nada', ['Voltar para o começo']]] as const) {
       await abrirComSessao(page, caminho);
       const [doMenu, daTela] = [(await menu(page).boundingBox())!, (await page.getByRole('main').boundingBox())!];
       expect([doMenu.x, doMenu.height, daTela.x, daTela.x + daTela.width, daTela.height], caminho).toEqual([0, 768, doMenu.width, width, 768]);
       await conferirRegrasDoDesign(page);
-      await expect(page.locator('.bg-primary'), caminho).toHaveText(botoes);
+      await expect(page.locator('.bg-primary'), caminho).toHaveText([...verdes]);
     }
   });
 }
@@ -29,8 +29,7 @@ test('depois de entrar, cada perfil vê no menu só as telas que usa e começa n
     api.respostas['/api/entrar'] = { json: { ...DONO, perfil } };
     await abrirTela(page, '/');
     await entrar(page);
-    await expect(titulo(page)).toHaveText(primeira);
-    await expect(titulo(page), perfil).toBeFocused();
+    await abriu(page, primeira);
     await expect(menu(page).getByRole('link'), perfil).toHaveText([...telas]);
     await sair(page).click();
   }
@@ -40,8 +39,7 @@ test('quem abre a tela que o seu perfil não usa lê que ela é do dono, e a API
   for (const perfil of ['atendente', 'cozinha']) {
     api.respostas['/api/eu'] = { json: { ...EU, perfil } };
     await abrirComSessao(page, '/produtos', { ...SESSAO, perfil });
-    await expect(titulo(page)).toHaveText('Esta tela é do dono');
-    await expect(titulo(page)).toBeFocused();
+    await abriu(page, 'Esta tela é do dono');
     await page.waitForLoadState('networkidle');
     await expect(page.getByRole('button')).toHaveText(['Sair']);
   }
@@ -53,19 +51,17 @@ test('quem abre a tela que o seu perfil não usa lê que ela é do dono, e a API
 
 test('um endereço que não existe diz isso e leva de volta, e a cada troca de tela o foco vai para o título', async ({ page }) => {
   await abrirComSessao(page, '/nada', DONO);
-  await expect(titulo(page)).toHaveText('Este endereço não existe');
-  await expect(titulo(page)).toBeFocused();
+  await abriu(page, 'Este endereço não existe');
   await page.keyboard.press('Tab');
-  await expect(voltar(page)).toBeFocused();
+  await expect(page.getByRole('button', { name: 'Voltar para o começo' })).toBeFocused();
   await page.keyboard.press('Enter');
+  await abriu(page, 'Produtos');
   await expect(page).toHaveURL('/produtos');
-  await expect(titulo(page)).toHaveText('Produtos');
-  await expect(titulo(page)).toBeFocused();
   await page.goBack();
-  await expect(titulo(page)).toHaveText('Este endereço não existe');
+  await abriu(page, 'Este endereço não existe');
   await menu(page).getByRole('link', { name: 'Produtos' }).click();
+  await abriu(page, 'Produtos');
   await expect(menu(page).getByRole('link', { name: 'Produtos' })).toHaveAttribute('aria-current', 'page');
-  await expect(titulo(page)).toBeFocused();
 });
 
 test('quem sai pelo botão começa na primeira tela ao entrar de novo, e quem teve a sessão vencida volta para onde estava', async ({ page, api }) => {
