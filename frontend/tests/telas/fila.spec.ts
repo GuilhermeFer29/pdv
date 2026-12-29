@@ -118,7 +118,7 @@ test('uma resposta atrasada não troca a mais nova, e enquanto uma não chega a 
 test('sem conexão a lista fica e a tela diz há quanto tempo está parada, e quando volta o aviso some; sem a primeira resposta, dá para tentar de novo', async ({ page, loja }) => {
   loja.desvios = { 'GET fila': FORA_DO_AR };
   await abrir(page);
-  await tocar(page, [], { errado: SEM_CONEXAO });
+  await tocar(page, [], { errado: 'Os pedidos não chegaram. Confira a internet e tente de novo.' });
   loja.desvios = {};
   await tocar(page, 'Tentar de novo');
   await expect(linhas(page)).toHaveText(POR_ORDEM);

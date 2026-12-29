@@ -15,7 +15,7 @@ import { usePedidoAberto, type Passo } from './aberto';
 import { Cancelar } from './Cancelar';
 import { Detalhes } from './Detalhes';
 
-type Props = { id: number | null; onChange: () => Promise<void>; onClose: (aviso?: string) => void };
+type Props = { id: number | null; onChange: () => Promise<unknown>; onClose: (aviso?: string) => void };
 
 /** One order, whole, and what can be done with it now. Each step takes the place of the one before in this window. The payment, which has its own, opens when this one closes and gives its place back with the result.
  * A finger that goes on touching the same point never pays, cancels or delivers: what does it stands beside the button that led there, whatever the height of the window. The window of the payment does it at the left, so the order is delivered at the right, and its correction is asked there too. */

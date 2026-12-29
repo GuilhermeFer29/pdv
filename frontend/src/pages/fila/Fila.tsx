@@ -34,7 +34,7 @@ export function Fila() {
   const [aviso, avisar] = useState<string | null>(null);
   const linha = useRef<HTMLElement>(null); // the row that opened the window
   const [abertos, hoje] = [aba === 'abertos', hojeEmBrasilia()];
-  const { dados, falha, desde, atualizar } = useRepetir(useCallback((): Promise<Linha[]> => (abertos ? listarFila() : listarDoDia(dia)), [abertos, dia]), abertos ? RITMO : RITMO_DO_DIA);
+  const { dados, semRespostaDesde, atualizar } = useRepetir(useCallback((): Promise<Linha[]> => (abertos ? listarFila() : listarDoDia(dia)), [abertos, dia]), abertos ? RITMO : RITMO_DO_DIA);
 
   const pedido = endereco.get('pedido');
   const aberto = pedido && /^\d+$/.test(pedido) ? Number(pedido) : null;
@@ -47,11 +47,12 @@ export function Fila() {
   useEffect(() => { if (aberto === null) (linha.current?.isConnected ? linha.current.focus() : focarTitulo({ preventScroll: true })); }, [aberto]);
   useEffect(() => { if (document.activeElement === document.body) focarTitulo({ preventScroll: true }); }, [dados]);
 
-  const espera = desde && formatarEspera(desde, Date.now());
-  const parada = dados && falha ? `A lista está parada há ${espera === '0 min' ? 'menos de 1 min' : espera}: o sistema não responde. Ela volta a andar sozinha.` : null;
+  const falhou = semRespostaDesde !== null;
+  const espera = falhou && formatarEspera(new Date(semRespostaDesde).toISOString(), Date.now());
+  const parada = dados && espera ? `A lista está parada há ${espera === '0 min' ? 'menos de 1 min' : espera}: o sistema não responde. Ela volta a andar sozinha.` : null;
   return (
     <>
-      <Page title="Fila" loading={!dados && !falha} failure={!dados && falha ? { message: falha, onRetry: atualizar } : undefined}
+      <Page title="Fila" loading={!dados && !falhou} failure={!dados && falhou ? { message: 'Os pedidos não chegaram. Confira a internet e tente de novo.', onRetry: atualizar } : undefined}
         notice={parada ? { tone: 'warning', message: parada } : { tone: 'success', message: aviso, onClose: () => { avisar(null); focarTitulo(); } }}
         search={(
           <div className="flex flex-wrap items-end gap-lg">
