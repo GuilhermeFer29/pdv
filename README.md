@@ -28,7 +28,7 @@ Foi desenhado para um caso difícil: **uma pessoa só** atendendo o balcão e o 
 
 **Caixa.** Abre com o troco da gaveta, registra o que entra e o que sai e, no fechamento, pede a contagem **antes** de mostrar o valor esperado.
 
-![Caixa aberto, com os pedidos a receber e os últimos fechamentos](docs/fotos/caixa.webp)
+![Fechamento de um dia: o que entrou em cada forma, o que devia ter na gaveta, o que foi contado e a palavra Bateu](docs/fotos/caixa.webp)
 
 **Estoque.** Entrada, perda e contagem. O saldo é a soma dos movimentos, e ninguém o edita à mão. Vender um lanche baixa o pão e a carne da receita dele.
 
@@ -46,9 +46,9 @@ Foi desenhado para um caso difícil: **uma pessoa só** atendendo o balcão e o 
 
 ![Cupom do cliente, como sairia no papel de 80 mm](docs/fotos/cupom.webp)
 
-**No celular.** A mesma venda, em duas telas: os produtos e o pedido.
+**No celular.** A mesma venda, em duas telas: a dos produtos e a do pedido, que é a da foto.
 
-<img src="docs/fotos/venda-celular.webp" alt="A venda na tela de um celular" width="300">
+<img src="docs/fotos/venda-celular.webp" alt="O pedido na tela de um celular, com os itens, o total e o botão Receber" width="300">
 
 Há também o cadastro de **clientes**, com endereços e últimos pedidos, e a tela da **loja**, onde o dono cadastra as pessoas em três perfis (dono, atendente e cozinha) e vê quando foi o último backup.
 

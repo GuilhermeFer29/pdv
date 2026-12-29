@@ -1,4 +1,4 @@
-import { writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { botao, janela } from '../telas/cadastro';
 
@@ -8,6 +8,7 @@ const escreverDia = (atras: number) => new Intl.DateTimeFormat('sv-SE', { timeZo
 
 /** Saves what is on the screen, once it has all arrived, without the mark of where the finger was. The browser itself writes the webp, without loss (1) if it fits. */
 async function fotografar(page: Page, nome: string) {
+  mkdirSync(PASTA, { recursive: true });
   await page.waitForLoadState('networkidle');
   await expect(page.getByText('Carregando…')).toHaveCount(0);
   await expect(page.getByRole('alert')).toHaveCount(0);
@@ -38,11 +39,14 @@ const abrir = async (page: Page, tela: string) => {
 const pedir = (page: Page, produto: string) => page.getByRole('group', { name: 'Produtos' }).getByRole('button', { name: new RegExp(`^${produto}`) }).click();
 /** An order with something added, something taken out and a drink: what a real one has. */
 const montar = async (page: Page) => {
+  const celular = page.viewportSize()!.width < 1024; // there, the products and the order are two screens
   await pedir(page, 'X-bacon');
+  if (celular) await botao(page, /^Ver pedido/).click();
   await page.getByRole('list', { name: 'Itens do pedido' }).getByRole('button', { name: /X-bacon/ }).click();
   for (const nome of [/^sem cebola/, /^Queijo extra/]) await botao(janela(page), nome).click();
   await botao(janela(page), 'Voltar ao pedido').click();
-  for (const produto of ['Batata frita', 'Refrigerante lata', 'Refrigerante lata']) await pedir(page, produto);
+  if (celular) await botao(page, 'Voltar aos produtos').click();
+  for (const produto of ['X-tudo', 'Batata frita', 'Refrigerante lata', 'Refrigerante lata']) await pedir(page, produto);
 };
 
 test('a venda, o pagamento com troco e o cupom do mesmo pedido', async ({ page }) => {
@@ -60,14 +64,30 @@ test('a venda, o pagamento com troco e o cupom do mesmo pedido', async ({ page }
   await fotografar(page, 'cupom');
 });
 
-test('as outras telas do dono', async ({ page }) => {
+test('a fila', async ({ page }) => {
   await entrar(page, 'dono');
-  for (const tela of ['Fila', 'Caixa', 'Estoque', 'Produtos']) {
-    await abrir(page, tela);
-    await fotografar(page, tela.toLowerCase());
-  }
-  await page.goto(`/relatorios?de=${escreverDia(TRINTA_DIAS - 1)}&ate=${escreverDia(0)}`);
-  await fotografar(page, 'relatorios');
+  await abrir(page, 'Fila');
+  await fotografar(page, 'fila');
+});
+
+// A bigger window of the same shape, for the lists to fit: the picture has the same 2880 × 1800 dots.
+test.describe('as telas compridas do dono', () => {
+  test.use({ viewport: { width: 1632, height: 1020 }, deviceScaleFactor: 2880 / 1632 });
+  test('caixa, estoque, produtos e relatório', async ({ page }) => {
+    await entrar(page, 'dono');
+    await abrir(page, 'Estoque');
+    await fotografar(page, 'estoque');
+    await abrir(page, 'Produtos');
+    await fotografar(page, 'produtos');
+    await abrir(page, 'Caixa');
+    await page.getByRole('table').locator('tbody tr').first().click(); // the last day that was closed
+    await fotografar(page, 'caixa');
+    await page.goto(`/relatorios?de=${escreverDia(TRINTA_DIAS - 1)}&ate=${escreverDia(0)}`);
+    await expect(page.getByRole('heading', { name: 'Como pagaram' })).toBeVisible();
+    // The numbers, and not the fields of the period: from the line that says the dates on.
+    await page.getByRole('status').filter({ hasText: /^De / }).evaluate((datas) => { datas.style.scrollMarginTop = '16px'; datas.scrollIntoView(); });
+    await fotografar(page, 'relatorios');
+  });
 });
 
 test('a cozinha, como quem só cozinha a vê', async ({ page }) => {
@@ -81,6 +101,7 @@ test.describe('no celular', () => {
   test('a venda', async ({ page }) => {
     await entrar(page, 'atendente');
     await montar(page);
+    await botao(page, /^Ver pedido/).click();
     await fotografar(page, 'venda-celular');
   });
 });
