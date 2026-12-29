@@ -106,10 +106,11 @@ test('quem a busca não acha é cadastrado com o que foi digitado: letras no nom
   for (const [digitado, oferta, nome, numero] of [['Rita 2', 'Cadastrar com esse nome', 'Rita 2', ''], ['(43) 98888-1111', 'Cadastrar com esse telefone', '', '(43) 98888-1111']] as const) {
     await busca(page).fill(digitado);
     await achados(page, 'Ninguém encontrado');
+    await expect(page.getByText('Confira o que foi digitado ou faça o cadastro agora.')).toBeVisible();
     await botao(page, oferta).tap();
     await expect(campo(page, 'Nome')).toHaveValue(nome);
     await expect(telefone(page)).toHaveValue(numero);
-    await expect(janela(page)).not.toContainText('Últimos pedidos');
+    await expect(janela(page).getByRole('heading')).toHaveText(['Novo cliente']);
     if (nome) await teclar(page, 'Escape');
   }
   await campo(page, 'Nome').fill('Rita');
@@ -121,7 +122,7 @@ test('quem a busca não acha é cadastrado com o que foi digitado: letras no nom
 test('só com o teclado a pessoa cadastra um cliente com o telefone colado do WhatsApp, põe e tira endereços, e a API recebe o que ela escreveu', async ({ page, cadastro }) => {
   await abrir(page);
   await botao(page, 'Novo cliente').press('Enter');
-  await teclar(page, ' Rita Lopes ', 'Tab', '\u202a+55 43 98888\u20111111\u202c', 'Tab', 'Troco para 50', 'Tab', 'Enter', ' Rua das Flores ', 'Tab', '120', 'Tab', 'Centro', 'Tab', 'Apto 31', 'Tab', 'Portão azul', 'Tab', 'Tab');
+  await teclar(page, ' Rita Lopes ', 'Tab', '\u202a+55 43 98888\u20111111\u202c', 'Tab', 'Troco para 50 ', 'Tab', 'Enter', ' Rua das Flores ', 'Tab', '120 ', 'Tab', 'Centro ', 'Tab', 'Apto 31 ', 'Tab', 'Portão azul ', 'Tab', 'Tab');
   // Each new address takes the focus, and when one is taken out it goes to the button that puts another.
   for (let qual = 2; qual <= 5; qual += 1) await teclar(page, 'Enter', `Rua ${qual}`, 'Tab', 's/n', 'Tab', 'Vila', 'Tab', 'Tab', 'Tab', 'Tab');
   await expect(botao(janela(page), 'Pôr endereço')).toBeDisabled();
@@ -175,6 +176,7 @@ test('a janela de quem já é cliente mostra os últimos pedidos e manda o cadas
   const responder = api.segurar('/api/clientes/31/pedidos');
   await page.getByText('Rua das Flores, 120, Centro').tap({ force: true });
   await expect(janela(page).getByText('Carregando os pedidos…')).toBeVisible();
+  await expect(janela(page).getByRole('heading')).toHaveText(['Editar cliente', 'Últimos pedidos']);
   responder(null);
   await expect(aviso(page)).toHaveText(`Os pedidos não apareceram. ${SEM_CONEXAO}`);
   api.respostas['/api/clientes/31/pedidos'] = { json: PEDIDOS };
@@ -233,8 +235,9 @@ test('fechar com algo digitado pergunta antes, e o que se sabe de um cliente nã
   await expect(janela(page)).toContainText(PERGUNTA);
   await botao(janela(page), 'Continuar editando').tap();
   await expect(endereco(page, 1, 'Complemento')).toHaveValue('Fundos');
-  // The browser offers later what was typed in a field that does not say "off": the search, three fields and five in each address.
-  expect(await page.locator('input').evaluateAll((campos) => campos.map((cada) => cada.getAttribute('autocomplete')))).toEqual(Array(14).fill('off'));
+  // The browser offers later what was typed in a field that does not say "off". The limits are those of the API, and the phone has none: a pasted number would be cut.
+  const doEndereco = [120, 10, 60, 60, 120];
+  expect(await page.locator('input').evaluateAll((campos) => campos.map((cada) => [cada.getAttribute('autocomplete'), (cada as HTMLInputElement).maxLength]))).toEqual([120, 120, -1, 300, ...doEndereco, ...doEndereco].map((limite) => ['off', limite]));
   await salvar(page, 'Cadastro de Maria da Silva alterado.');
   await busca(page).fill('maria');
   await achados(page, '2 clientes encontrados');

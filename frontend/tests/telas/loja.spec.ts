@@ -11,7 +11,7 @@ const PESSOAS: Item[] = [
   // The same name as who is in: only the number tells them apart.
   { id: 4, nome: 'Davi Reis', email: 'davi.pai@lanchonete.com.br', perfil: 'dono', ativo: true },
 ];
-const RUI = { nome: 'Rui Alves', email: 'rui@lanchonete.com.br', perfil: 'atendente', senha: 'lanche na praça' };
+const RUI = { nome: 'Rui Alves', email: 'rui@lanchonete.com.br', perfil: 'atendente', senha: ' lanche na praça' };
 const REPETIDO = 'Já existe um usuário com esse e-mail';
 const CRIADO = 'Acesso de Rui Alves criado. Passe o e-mail e a senha para essa pessoa.';
 
@@ -52,7 +52,7 @@ for (const width of [1366, 1024]) {
   });
 }
 
-test('o nome novo da loja aparece no menu na hora, e o tempo de atraso vai de 1 a 240 minutos', async ({ page, api, pessoas }) => {
+test('o nome novo da loja aparece no menu na hora, e o tempo de atraso vai de 1 a 240 minutos', async ({ page, api, pessoas: _ }) => {
   await abrir(page);
   await expect(page.getByText('Um pedido conta como atrasado a partir de 15 minutos.')).toBeVisible();
   await botao(page, 'Editar loja').press('Enter');
@@ -67,14 +67,22 @@ test('o nome novo da loja aparece no menu na hora, e o tempo de atraso vai de 1 
   api.respostas['/api/loja'] = null;
   await salvarSemConexao(page);
   await expect(menu(page)).toContainText('Lanchonete da Praça');
-  api.respostas['/api/loja'] = { json: { nome: 'Lanches do Davi', minutos_atraso: 240 } };
+  api.respostas['/api/loja'] = { json: { nome: 'Lanches do Davi', minutos_atraso: 1 } };
+  await minutos.fill('1');
   await minutos.press('Enter');
   await deuCerto(page, 'Dados da loja alterados.');
   await expect(menu(page)).toContainText('Lanches do Davi');
-  await expect(page.getByText('Um pedido conta como atrasado a partir de 240 minutos.')).toBeVisible();
-  expect(enviados()).toEqual(Array(2).fill({ nome: 'Lanches do Davi', minutos_atraso: 240 }));
+  await expect(page.getByText('Um pedido conta como atrasado a partir de 1 minuto.')).toBeVisible();
+  expect(enviados()).toEqual([240, 1].map((minutos_atraso) => ({ nome: 'Lanches do Davi', minutos_atraso })));
   expect(await guardada(page)).toEqual({ ...DONO, loja: 'Lanches do Davi' });
-  expect(pessoas.enviados).toEqual([]);
+  // Whoever leaves while it is being saved, as another tab does, is not brought back by the answer.
+  const responder = api.segurar('/api/loja');
+  await botao(page, 'Editar loja').click();
+  await salvar(page);
+  await page.evaluate(() => localStorage.clear());
+  responder({ json: { nome: 'Outro nome', minutos_atraso: 1 } });
+  await deuCerto(page, 'Dados da loja alterados.');
+  expect(await guardada(page)).toBeNull();
 });
 
 test('a lista diz quem entra, com que e-mail, o perfil e se está ativa, e a falha ao carregar deixa tentar de novo', async ({ page, pessoas }) => {
@@ -136,23 +144,29 @@ test('o que falta ou está errado aparece embaixo do campo, também o e-mail rep
 
 test('sem conexão o acesso não é criado duas vezes, e quem muda os dados antes de tentar de novo não lê que deu certo sem ter dado', async ({ page, pessoas }) => {
   await abrir(page);
-  for (const mudou of [false, true]) {
-    pessoas.itens = PESSOAS;
-    pessoas.desvios.POST = 'gravou e caiu';
+  // The first try was saved; it was saved and the password is another now, which the API does not change; the e-mail was already someone's; and nothing was saved, while a person of the same name came in.
+  const homonimo = { ...PESSOAS[0]!, id: 90, nome: RUI.nome };
+  for (const caso of ['gravou', 'gravou e mudou', 'já estava', 'homônimo'] as const) {
+    pessoas.itens = caso === 'já estava' ? [{ ...homonimo, email: RUI.email }, ...PESSOAS] : PESSOAS;
+    pessoas.desvios.POST = caso.startsWith('gravou') ? 'gravou e caiu' : null;
+    pessoas.enviados.length = 0;
     await page.reload();
     await botao(page, 'Nova pessoa').tap();
     for (const [nome, valor] of Object.entries({ Nome: RUI.nome, 'E-mail': RUI.email, 'Senha inicial': RUI.senha })) await campo(page, nome).fill(valor);
     await perfil(page, 'Atendente').tap();
     await salvarSemConexao(page);
-    pessoas.desvios.POST = recusa(409, REPETIDO);
-    // The first try was saved with the first password, and the API does not change it.
-    if (mudou) await campo(page, 'Senha inicial').fill('outra senha');
-    await salvar(page, mudou ? undefined : CRIADO);
-    expect(pessoas.enviados).toHaveLength(mudou ? 3 : 1);
+    pessoas.desvios.POST = caso === 'homônimo' ? undefined : recusa(409, REPETIDO);
+    if (caso === 'homônimo') pessoas.itens = [homonimo, ...PESSOAS];
+    if (caso === 'gravou e mudou') await campo(page, 'Senha inicial').fill('outra senha');
+    const repetida = caso === 'gravou e mudou' || caso === 'já estava';
+    await salvar(page, repetida ? undefined : CRIADO);
+    if (repetida) {
+      await expect(campo(page, 'E-mail'), caso).toHaveAccessibleDescription(REPETIDO);
+      await fecharSemSalvar(page);
+    }
+    await expect(linhas(page), caso).toHaveCount(caso === 'homônimo' ? 6 : 5);
+    expect(pessoas.enviados, caso).toHaveLength(caso === 'gravou' ? 1 : 2);
   }
-  await expect(campo(page, 'E-mail')).toHaveAccessibleDescription(REPETIDO);
-  await fecharSemSalvar(page);
-  await expect(linhas(page)).toHaveCount(5);
 });
 
 test('desativar pergunta antes, na mesma janela, e só vale para outra pessoa que ainda está ativa', async ({ page, pessoas }) => {
@@ -173,7 +187,7 @@ test('desativar pergunta antes, na mesma janela, e só vale para outra pessoa qu
   pessoas.desvios.POST = new Promise((resolve) => { responder = () => resolve(undefined); });
   for (const nome of ['Desativar acesso', 'Sim, desativar']) await botao(janela(page), nome).tap();
   // While it is sent, the window neither sends again nor closes.
-  await botao(janela(page), 'Desativando…').click({ force: true });
+  for (const nome of ['Desativando…', 'Não desativar', 'Desativando…']) await botao(janela(page), nome).click({ force: true });
   await teclar(page, 'Escape');
   await expect(janela(page)).toBeVisible();
   responder();
