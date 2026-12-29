@@ -1,0 +1,15 @@
+# Só entra na imagem o que está nesta lista: nem segredo, nem cópia do banco.
+*
+!backend/app
+!backend/migrations
+!backend/scripts
+!backend/pyproject.toml
+!backend/uv.lock
+!frontend
+!instalacao/subir.sh
+frontend/node_modules
+frontend/dist
+frontend/tests
+frontend/test-results
+**/__pycache__
+**/.env*

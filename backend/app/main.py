@@ -5,6 +5,7 @@ from fastapi.responses import JSONResponse
 
 from app.config import get_settings
 from app.routers import auth, caixa, cancelamento, clientes, estoque, fila, loja, pagamentos, pedidos, produtos, relatorios, saude
+from app.routers.site import montar_site
 
 
 async def recusar_entrada_invalida(_: Request, erro: RequestValidationError) -> JSONResponse:
@@ -24,6 +25,8 @@ def create_app() -> FastAPI:
     app.add_exception_handler(RequestValidationError, recusar_entrada_invalida)
     for modulo in (saude, auth, loja, produtos, estoque, clientes, pedidos, caixa, pagamentos, fila, cancelamento, relatorios):
         app.include_router(modulo.router, prefix="/api")
+    if pasta := get_settings().pasta_do_site:
+        montar_site(app, pasta)
     return app
 
 

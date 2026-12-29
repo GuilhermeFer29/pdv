@@ -17,6 +17,7 @@ const test = base.extend<{ pessoas: Awaited<ReturnType<typeof simularLista>> }>(
   hasTouch: true,
   pessoas: async ({ context, api }, usar) => {
     api.respostas['/api/loja'] = { json: { nome: 'Lanchonete da Praça', minutos_atraso: 15 } };
+    api.respostas['/api/loja/backup'] = { json: { ultima: '2026-12-29T03:00:12-03:00', atrasado: false } };
     await usar(await simularLista(context, 'usuarios', PESSOAS));
   },
 });
@@ -194,4 +195,25 @@ test('desativar pergunta antes, na mesma janela, e só vale para outra pessoa qu
   await deuCerto(page, 'Davi Reis não entra mais no sistema.');
   await expect(aviso(page)).toHaveText(`Não deu certo. ${SEM_CONEXAO}`);
   await expect(titulo(page)).toBeFocused();
+});
+
+test('o dono lê quando foi a última cópia dos dados, e o aviso se passou de dois dias ou se nunca houve uma', async ({ page, api, pessoas: _ }) => {
+  await abrir(page);
+  const painel = page.locator('section', { has: page.getByRole('heading', { name: 'Backup', level: 2 }) }).last();
+  await expect(painel.getByRole('paragraph')).toHaveText('A última cópia dos dados foi em 29/12/2026 03:00. O sistema faz uma por dia, sozinho, e guarda as 30 mais novas.');
+  for (const [ultima, frase] of [['2026-12-26T06:00:12Z', 'A última cópia dos dados foi em 26/12/2026 03:00, há mais de dois dias.'], [null, 'Ainda não há nenhuma cópia dos dados.']] as const) {
+    api.respostas['/api/loja/backup'] = { json: { ultima, atrasado: true } };
+    for (const width of [1366, 1024]) {
+      await page.setViewportSize({ width, height: 768 });
+      await page.reload();
+      await expect(painel.getByRole('status')).toHaveText(`Atenção. ${frase} Chame quem instalou o sistema.`);
+      await conferirTela(page, page.locator('body'), ['Nova pessoa']);
+    }
+  }
+  api.respostas['/api/loja/backup'] = { json: null }; // where nobody makes copies, as in development
+  await page.reload();
+  await expect(linhas(page).first()).toBeVisible();
+  await expect(painel).toHaveCount(0);
+  expect((await page.request.get('/favicon.svg')).headers()['content-type']).toContain('image/svg+xml');
+  await expect(page.locator('link[rel="icon"]')).toHaveAttribute('href', '/favicon.svg');
 });

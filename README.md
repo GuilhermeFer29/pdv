@@ -2,6 +2,10 @@
 
 Ponto de venda que roda no navegador, para comércio de bairro. API em FastAPI, banco PostgreSQL e site em React. O que vai ser construído está no [PLANO.md](PLANO.md), as regras de tela no [DESIGN.md](DESIGN.md) e o jeito de trabalhar no [AGENTS.md](AGENTS.md).
 
+## Instalar numa loja
+
+`./instalar.sh` põe tudo no ar com Docker: o sistema, o banco e o backup de todo dia. O passo a passo, para quem não programa, está em [docs/instalar.md](docs/instalar.md). O que segue é só para desenvolver.
+
 ## Subir na sua máquina
 
 Precisa de Docker, de [uv](https://docs.astral.sh/uv/), que cuida do Python, e de Node.js com npm. Rode tudo a partir da pasta do projeto:

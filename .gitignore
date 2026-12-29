@@ -9,3 +9,6 @@ test-results/
 playwright-report/
 .uv-cache/
 .factory/
+# A instalação de verdade: os segredos dela e as cópias do banco.
+instalacao.env*
+/backups/

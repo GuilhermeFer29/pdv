@@ -1,0 +1,63 @@
+# O sistema instalado: a API com o site, o banco e o backup. Quem sobe é o ./instalar.sh, que escreve os segredos em instalacao.env.
+# O docker-compose.yml, ao lado, é só o banco de quem desenvolve.
+name: pdv-loja
+
+x-comum: &comum
+  restart: unless-stopped
+  security_opt: ["no-new-privileges:true"]
+  # Este registro tem limite de tamanho: o outro cresceria até encher o disco.
+  logging: { driver: local }
+
+services:
+  sistema:
+    <<: *comum
+    build: .
+    image: ${COMPOSE_PROJECT_NAME}-sistema
+    depends_on:
+      banco: { condition: service_healthy }
+    environment:
+      DATABASE_URL: postgresql+asyncpg://pdv:${SENHA_DO_BANCO:?rode o ./instalar.sh}@banco:5432/${NOME_DO_BANCO:-pdv}
+      JWT_SECRET: ${SEGREDO_DAS_SESSOES:?rode o ./instalar.sh}
+      PASTA_DE_BACKUP: /backups
+    ports: ["${ENDERECO:-0.0.0.0}:${PORTA:-8080}:8000"]
+    volumes: ["${PASTA_DE_BACKUP:-./backups}:/backups:ro,z"]
+    read_only: true
+    cap_drop: [ALL]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/saude', timeout=4)"]
+      interval: 30s
+      timeout: 5s
+      start_period: 60s
+      start_interval: 2s
+
+  # Sem `ports`: só os outros dois serviços alcançam o banco.
+  banco:
+    <<: *comum
+    image: postgres:16-alpine
+    environment: { POSTGRES_USER: pdv, POSTGRES_DB: pdv, POSTGRES_PASSWORD: "${SENHA_DO_BANCO}" }
+    volumes: ["banco:/var/lib/postgresql/data"]
+    healthcheck:
+      # Pelo endereço, e não pelo arquivo local: na primeira vez, o banco responde por ali antes de estar pronto.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "pdv", "-d", "pdv"]
+      interval: 30s
+      timeout: 5s
+      start_period: 60s
+      start_interval: 2s
+
+  backup:
+    <<: *comum
+    image: postgres:16-alpine
+    init: true
+    stop_signal: SIGTERM # a imagem do banco pede outro, que aqui esperaria o serviço acordar
+    # Quem instalou: assim as cópias são dessa pessoa, que pode levá-las para outro lugar.
+    user: ${USUARIO:?rode o ./instalar.sh}
+    entrypoint: ["bash", "/copiar.sh"]
+    command: ["todo-dia"]
+    depends_on:
+      banco: { condition: service_healthy }
+    environment: { PGHOST: banco, PGUSER: pdv, PGDATABASE: pdv, PGPASSWORD: "${SENHA_DO_BANCO}" }
+    volumes: ["${PASTA_DE_BACKUP:-./backups}:/backups:z", "./instalacao/copiar.sh:/copiar.sh:ro,z"]
+    cap_drop: [ALL]
+
+volumes:
+  banco:
