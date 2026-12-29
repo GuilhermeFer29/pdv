@@ -4,13 +4,18 @@
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
 CONFIG=instalacao.env
+VOLTA=volta.txt # só existe depois de uma atualização que não subiu: a cópia de antes dela
 
 parar() { printf '\n%s\n' "$1" >&2; exit 1; }
 dc() { docker compose --env-file "$CONFIG" -f docker-compose.instalacao.yml "$@"; }
 sortear() { od -An -v -N32 -tx1 /dev/urandom | tr -d ' \n'; }
 valor() { sed -n "s/^$1=//p" "$CONFIG"; }
 perguntar_ao_banco() { dc exec -T banco psql -U pdv -d pdv -v ON_ERROR_STOP=1 -tAc "$1" < /dev/null; }
-copiar() { dc run --rm --no-deps backup agora < /dev/null || parar "O backup não foi feito, e por isso parei aqui. Confira se há espaço no disco e se a pasta $(valor PASTA_DE_BACKUP) existe. $1"; }
+copiar() {
+  copia="$(dc run --rm --no-deps backup agora < /dev/null)" || parar "O backup não foi feito, e por isso parei aqui. Confira se há espaço no disco e se a pasta $pasta existe. $1"
+  echo "$copia"
+  copia="$pasta/${copia##*: }"
+}
 
 criar_config() {
   local projeto="${COMPOSE_PROJECT_NAME:-pdv-loja}" porta="${PORTA:-8080}" novo
@@ -67,10 +72,13 @@ docker info > /dev/null 2>&1 || parar "O Docker está instalado, mas não respon
 # Daqui em diante vale só o que está no arquivo: o Compose daria razão ao que viesse junto do comando.
 unset COMPOSE_PROJECT_NAME PORTA ENDERECO PASTA_DE_BACKUP USUARIO SENHA_DO_BANCO SEGREDO_DAS_SESSOES NOME_DO_BANCO
 chmod 600 "$CONFIG"
-pasta="$(valor PASTA_DE_BACKUP)"
+pasta="$(valor PASTA_DE_BACKUP)" copia=""
+[[ $pasta == /* || $pasta == ./* ]] || parar "No $CONFIG, a PASTA_DE_BACKUP precisa ser o caminho inteiro da pasta, que começa com uma barra, como /mnt/disco2/backups."
 # O sistema, que roda com outro usuário, lê os nomes das cópias. O conteúdo, só quem instalou.
 mkdir -p "$pasta" && chmod a+rx "$pasta" && [ -w "$pasta" ] || parar "Não consigo usar a pasta de backup, $pasta. Confira se o disco está ligado e se a pasta é sua."
 
+# Se está funcionando, qualquer falha de antes já se resolveu.
+[ "$(dc ps --format '{{.Health}}' sistema)" != healthy ] || rm -f -- "$VOLTA"
 echo "Montando o sistema. Na primeira vez leva alguns minutos."
 dc build sistema || parar "Não foi possível montar o sistema. Confira a internet e rode de novo. Se ele já estava instalado, continua como estava."
 dc up -d --wait banco
@@ -78,8 +86,15 @@ tabelas="$(perguntar_ao_banco "SELECT count(*) FROM pg_tables WHERE schemaname =
 [ "$tabelas" = 0 ] || copiar "Nada foi atualizado: o sistema continua como estava."
 if ! dc up -d --wait --wait-timeout 180 sistema; then
   dc logs --tail 25 sistema >&2
-  parar "O sistema não subiu. O motivo está nas linhas acima. Se era uma atualização, ponha de volta nesta pasta a versão anterior do sistema e rode ./instalar.sh. O backup feito agora está em $pasta."
+  [ -n "$copia" ] || parar "O sistema não subiu. O motivo está nas linhas acima. Mande essas linhas a quem fez a instalação."
+  # A de agora só serve na primeira falha: depois dela, o banco já pode ter as tabelas da versão nova, que a anterior não abre.
+  [ -f "$VOLTA" ] || echo "$copia" > "$VOLTA"
+  parar "O sistema não subiu. O motivo está nas linhas acima. Se era uma atualização, volte para a versão anterior assim:
+  1. Ponha de volta nesta pasta os arquivos da versão anterior.
+  2. Rode: ./restaurar.sh $(cat "$VOLTA")"
 fi
+rm -f -- "$VOLTA"
+# Antes das perguntas, para uma loja criada mais tarde também ter cópia. E sempre um contêiner novo: o copiar.sh é um arquivo solto, e o antigo ficaria com o antigo.
+dc up -d --no-deps --force-recreate backup
 [ "$(perguntar_ao_banco 'SELECT count(*) FROM lojas')" != 0 ] || criar_loja
-dc up -d backup
 mostrar_enderecos

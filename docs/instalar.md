@@ -51,7 +51,7 @@ Três cuidados:
 
 ## 4. Desligar e ligar
 
-Pode desligar o computador normalmente. Quando ele liga, o sistema volta sozinho em cerca de um minuto.
+Pode desligar o computador normalmente. Quando ele liga, o sistema volta sozinho em cerca de um minuto, **desde que estivesse ligado antes**. Se ele não voltar, rode `./instalar.sh`: os dados continuam lá. Isso acontece em dois casos: alguém tinha desligado o sistema com o comando abaixo, ou a luz caiu no meio de uma restauração.
 
 Para desligar só o sistema, e ligar de novo:
 
@@ -65,11 +65,20 @@ docker compose -p pdv-loja start banco sistema backup
 1. Troque os arquivos da pasta pelos da versão nova, **sem apagar** o `instalacao.env` nem a pasta `backups`.
 2. Rode `./instalar.sh` de novo, com a loja fechada.
 
-Ele faz um backup antes, atualiza e liga. Os dados e as senhas continuam os mesmos. Se a versão nova não subir, ele diz o motivo: ponha a versão anterior de volta na pasta e rode `./instalar.sh` outra vez.
+Ele faz um backup antes, atualiza e liga. Os dados e as senhas continuam os mesmos.
+
+Se a versão nova não subir, ele mostra o motivo e o comando para voltar, já com o nome do backup certo:
+
+1. Ponha de volta na pasta os arquivos da versão anterior, outra vez sem apagar o `instalacao.env` nem a pasta `backups`.
+2. Rode o comando que ele mostrou, parecido com `./restaurar.sh ./backups/pdv-2026-12-29-101500.dump`.
+
+Só trocar os arquivos e rodar o `./instalar.sh` pode não bastar: a versão nova já pode ter mudado as tabelas, e a anterior não as entende.
 
 ## 6. Backup
 
 O sistema faz uma cópia inteira dos dados **todo dia, às 3 da manhã**. Se o computador estava desligado, faz quando ligar. As cópias ficam na pasta `backups`, com a data no nome, como `pdv-2026-12-29-030000.dump`, e ele guarda as 30 mais novas.
+
+**Confira se a data e a hora do computador estão certas.** É por elas que o sistema sabe qual cópia é a mais nova. As cópias que ficaram com data no futuro, de quando o relógio esteve adiantado, ele não apaga: quem decide é você.
 
 O dono vê na tela **Loja** quando foi a última. Se passar de dois dias sem cópia, aparece um aviso ali.
 
@@ -85,6 +94,10 @@ Para usar outra pasta, como a de um segundo disco, troque a linha `PASTA_DE_BACK
 
 Ele confere o arquivo, explica o que vai acontecer e pede para você escrever uma palavra. Antes de mudar qualquer coisa, guarda uma cópia de como está agora e, no fim, diz como voltar atrás. Se algo der errado no caminho, nada muda.
 
+Se você fechar o terminal, apertar Ctrl+C ou a conexão cair no meio, ele para e liga o sistema de novo sozinho. O que aconteceu fica escrito no arquivo `restaurar.log`, nesta pasta.
+
+Se **faltar luz** no meio, ninguém liga o sistema de novo: quando o computador voltar, rode `./instalar.sh`. Valem os dados de antes ou, se a luz caiu bem no fim, os do backup. Entre no sistema e confira. Se ainda for o de antes, comece a restauração de novo.
+
 Cada vez que se restaura, os dados de antes também continuam guardados dentro do banco, ocupando espaço. Quem instalou pode apagar depois, com calma.
 
 ### O computador quebrou
@@ -95,6 +108,8 @@ Cada vez que se restaura, os dados de antes também continuam guardados dentro d
 As pessoas entram com as mesmas senhas de antes.
 
 ## 7. Na internet
+
+**Este caminho ainda não foi testado num servidor de verdade.** Antes de usar com uma loja, faça uma instalação de teste, com um backup restaurado nela.
 
 É o mesmo sistema, num servidor alugado, com o mesmo `./instalar.sh`. Muda isto:
 
@@ -145,6 +160,8 @@ Não há instalador para Windows, e este caminho **ainda não foi testado**. O s
 | "Não consigo usar a pasta de backup" | O disco dela pode estar desligado. Ligue e rode de novo. Se a pasta ficou de outro dono: `sudo chown -R "$USER" backups` |
 | A tela **Loja** avisa que falta backup | `docker compose -p pdv-loja logs --tail 20 backup` mostra o motivo. Quase sempre é disco cheio ou desligado |
 | "Falta o arquivo instalacao.env" | Traga de volta a cópia que você guardou. Se ela se perdeu, veja abaixo |
+| O computador ligou e o sistema não voltou | `./instalar.sh` |
+| "O sistema não subiu", depois de atualizar | Siga os dois passos que ele mostra, os mesmos da parte 5 |
 | O sistema não abre | `docker compose -p pdv-loja logs --tail 50 sistema` mostra o motivo. Mande essas linhas a quem instalou |
 
 **Perdi o `instalacao.env`.** Os dados continuam lá. Faça uma cópia, desligue o sistema antigo e instale um novo ao lado, com ela:

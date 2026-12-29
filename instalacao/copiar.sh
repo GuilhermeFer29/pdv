@@ -25,10 +25,15 @@ copiar() {
 }
 
 # Apaga uma a uma, e só o que este serviço fez, pelo nome inteiro. A ordem dos nomes é a das datas.
+# A de data no futuro é de um relógio que esteve, ou está, errado. Não ocupa vaga, porque tomaria a da cópia que acabou de ser feita, nem é apagada, porque pode ser a mais nova de verdade.
 apagar_antigas() {
-  local dia='[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]-[0-9][0-9][0-9][0-9][0-9][0-9]' copias interrompida i
-  copias=("$PASTA"/pdv-$dia.dump)
+  local dia='[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]-[0-9][0-9][0-9][0-9][0-9][0-9]' copias=() do_futuro=0 agora copia interrompida i
+  agora="$PASTA/pdv-$(date +%F-%H%M%S).dump"
+  for copia in "$PASTA"/pdv-$dia.dump; do
+    if [[ $copia > $agora ]]; then do_futuro=$((do_futuro + 1)); else copias+=("$copia"); fi
+  done
   for ((i = 0; i < ${#copias[@]} - GUARDAR; i++)); do rm -f -- "${copias[i]}"; done
+  ((do_futuro == 0)) || echo "Atenção: $do_futuro cópias têm data no futuro. Confira o relógio do computador. Elas ficam guardadas até alguém decidir."
   # A que ficou pela metade porque o computador desligou.
   for interrompida in "$PASTA"/pdv-$dia.dump.parcial; do
     [[ $interrompida == "$PASTA/pdv-$(date +%F)"* ]] || rm -f -- "$interrompida"

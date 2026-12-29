@@ -11,4 +11,6 @@ playwright-report/
 .factory/
 # A instalação de verdade: os segredos dela e as cópias do banco.
 instalacao.env*
+restaurar.log
+volta.txt
 /backups/

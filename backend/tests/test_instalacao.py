@@ -3,9 +3,11 @@ Os scripts rodam de verdade, com um `docker` e um `pg_dump` de mentira no lugar 
 import os
 import secrets
 import shutil
+import signal
 import stat
 import subprocess
 import sys
+import time
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -214,7 +216,7 @@ def copias(oficina: Path) -> list[str]:
     return sorted(arquivo.name for arquivo in (oficina / "backups").iterdir())
 
 
-def viver(oficina: Path, *horas: str, pg_dump: str = 'echo dados > "$arquivo"') -> None:
+def viver(oficina: Path, *horas: str, pg_dump: str = 'echo dados > "$arquivo"') -> subprocess.CompletedProcess[str]:
     """Liga o serviço de backup num relógio de mentira: cada espera dele passa para a hora seguinte, e a última o desliga."""
     (oficina / "relogio").write_text("".join(f"{hora}\n" for hora in horas))
     fingir(oficina, "date", 'exec /usr/bin/date -d "$(head -1 "$HOME/relogio")" "$@"')
@@ -222,7 +224,7 @@ def viver(oficina: Path, *horas: str, pg_dump: str = 'echo dados > "$arquivo"') 
     fingir(oficina, "pg_isready")
     fingir(oficina, "pg_restore")
     fingir(oficina, "pg_dump", pg_dump)
-    rodar(oficina, "instalacao/copiar.sh", "todo-dia")
+    return rodar(oficina, "instalacao/copiar.sh", "todo-dia")
 
 
 def test_a_copia_de_hoje_sai_ao_ligar_se_falta_e_depois_uma_por_dia_as_tres_da_manha(oficina):
@@ -250,6 +252,27 @@ def test_guarda_as_trinta_mais_novas_e_so_apaga_o_que_ele_mesmo_fez(oficina):
     assert rodar(oficina, "instalacao/copiar.sh", "agora").returncode == 0 and set(dias[3:]) < set(copias(oficina))
 
 
+@pytest.mark.parametrize(("primeira", "passadas", "minutos"), [
+    (datetime(2026, 11, 29), 0, ["2019-01-01 08:00", "2019-01-01 08:01", "2019-01-01 08:02"]),  # o relógio atrasou anos: todas as outras parecem do futuro
+    (datetime(2026, 12, 20), 20, ["2026-12-19 02:00", "2026-12-19 02:01"]),  # atrasou algumas semanas
+    (datetime(2030, 1, 1), 0, ["2026-12-29 08:00", "2026-12-29 08:01"]),  # esteve adiantado e foi acertado
+    (datetime(2030, 1, 1), 32, ["2026-12-29 08:00"]),
+])
+def test_com_o_relogio_errado_a_copia_nova_fica_e_a_de_data_futura_nao_ocupa_vaga_nem_e_apagada(oficina, primeira, passadas, minutos):
+    agora = datetime.fromisoformat(minutos[0])
+    do_futuro = [f"pdv-{primeira + timedelta(days=dia):%Y-%m-%d}-030000.dump" for dia in range(30)]
+    antigas = [f"pdv-{agora - timedelta(days=dia):%Y-%m-%d}-030000.dump" for dia in range(passadas, 0, -1)]
+    for nome in {*do_futuro, *antigas}:
+        (oficina / "backups" / nome).touch()
+
+    rodada = viver(oficina, *minutos)
+
+    nova = f"pdv-{agora:%Y-%m-%d-%H%M%S}.dump"
+    assert chamadas(oficina, "pg_dump ") == ["pg_dump "] and rodada.stdout.count("Cópia feita") == 1
+    # Sobram a nova, as 29 passadas mais novas e todas as do futuro, que o serviço conta que estão lá.
+    assert copias(oficina) == sorted({nova, *antigas[-29:], *do_futuro}) and "data no futuro" in rodada.stdout
+
+
 @pytest.mark.parametrize("quebra", ["pg_dump", "pg_restore"])
 def test_a_copia_que_falha_ou_nao_passa_na_conferencia_nao_conta_e_e_tentada_de_novo(oficina, quebra):
     falha_uma_vez = '[ -e "$HOME/ja" ] || { echo metade > "$arquivo"; touch "$HOME/ja"; exit 1; }; echo dados > "$arquivo"'
@@ -270,11 +293,15 @@ case "$*" in
   *"FROM lojas"*) [ -e "$HOME/loja" ] && echo 1 || echo 0 ;;
   *pg_tables*) [ -e "$HOME/instalado" ] && echo 12 || echo 0 ;;
   *"--wait-timeout 180 sistema"*) touch "$HOME/instalado" ;;
+  *" ps "*) echo "${SAUDE-healthy}" ;;
+  *"RENAME TO"*) touch "$HOME/trocado" ;;
+  *pg_database*) [ -e "$HOME/trocado" ] && echo 1 || echo 0 ;;
   *scripts.criar_loja*) touch "$HOME/loja" ;;
   *"pg_restore --list"*) cat ;;
-  *"backup agora"*) echo "Cópia feita: pdv-2026-12-29-100000.dump" ;;
+  *"backup agora"*) echo "Cópia feita: pdv-2026-12-29-${HORA_DA_COPIA-100000}.dump" ;;
 esac"""
-PASSOS = ("build", "backup agora", "180 sistema", "criar_loja", "up -d backup")
+# O serviço de backup é sempre criado de novo: o `copiar.sh` é um arquivo solto, e o contêiner antigo ficaria com o antigo.
+PASSOS = ("build", "backup agora", "180 sistema", "criar_loja", "--force-recreate backup")
 
 
 @pytest.fixture
@@ -282,8 +309,8 @@ def instalada(oficina):
     fingir(oficina, "docker", DOCKER)
     rodada = rodar(oficina, "instalar.sh", entrada="s\n", PORTA="18099")
     assert rodada.returncode == 0 and "http://localhost:18099" in rodada.stdout, rodada.stderr
-    # A primeira cópia vem depois da loja, para já ter o que guardar.
-    assert chamadas(oficina, *PASSOS) == ["build", "180 sistema", "criar_loja", "backup agora", "up -d backup"]
+    # O serviço de backup liga antes das perguntas: a loja criada mais tarde também tem cópia. E sai uma logo depois da loja, para já ter o que guardar.
+    assert chamadas(oficina, *PASSOS) == ["build", "180 sistema", "--force-recreate backup", "criar_loja", "backup agora"]
     segredos = [linha.split("=")[1] for linha in (oficina / "instalacao.env").read_text().splitlines() if linha.startswith(("SENHA_", "SEGREDO_"))]
     assert len(set(segredos)) == 2 and min(map(len, segredos)) == 64 and not any(segredo in rodada.stdout + rodada.stderr for segredo in segredos)
     return oficina
@@ -297,7 +324,7 @@ def test_instalar_de_novo_faz_a_copia_antes_de_mudar_as_tabelas_e_nao_troca_nem_
     rodada = rodar(instalada, "instalar.sh", PORTA="19000")
 
     assert rodada.returncode == 0 and config.read_text() == antes and "http://localhost:18099" in rodada.stdout
-    assert chamadas(instalada, *PASSOS) == ["build", "backup agora", "180 sistema", "up -d backup"]
+    assert chamadas(instalada, *PASSOS) == ["build", "backup agora", "180 sistema", "--force-recreate backup"]
     # A porta de agora não vale: o Compose daria razão a ela, e não à do arquivo.
     assert not [linha for linha in (instalada / "chamadas").read_text().splitlines() if "--env-file" in linha and "porta=19000" in linha]
     assert not any(linha.split("=")[1] in rodada.stdout + rodada.stderr for linha in antes.splitlines() if linha.startswith(("SENHA_", "SEGREDO_")))
@@ -310,6 +337,31 @@ def test_sem_o_backup_a_atualizacao_para_e_sem_o_arquivo_da_senha_nao_se_inventa
     rodada = rodar(instalada, "instalar.sh")
 
     assert rodada.returncode != 0 and "instalacao.env" in rodada.stderr and not list(instalada.glob("instalacao.env*"))
+
+
+def test_a_atualizacao_que_nao_sobe_diz_o_nome_da_copia_de_antes_dela_mesmo_se_a_pessoa_insistir(instalada):
+    def atualizar(hora: str, **ambiente: str) -> subprocess.CompletedProcess[str]:
+        return rodar(instalada, "instalar.sh", HORA_DA_COPIA=hora, **ambiente)
+
+    primeira, insistencia = atualizar("110000", FALHA="180 sistema"), atualizar("120000", FALHA="180 sistema", SAUDE="starting")
+
+    # A segunda cópia já tem as tabelas da versão nova, e a anterior não a abriria.
+    for rodada in (primeira, insistencia):
+        assert rodada.returncode != 0 and "versão anterior" in rodada.stderr and "./restaurar.sh ./backups/pdv-2026-12-29-110000.dump" in rodada.stderr
+    # Voltou a funcionar, sozinho ou por um dos dois comandos: a falha seguinte é outra história, com outra cópia.
+    assert "130000" in atualizar("130000", FALHA="180 sistema").stderr
+    assert restaurar(instalada).returncode == 0 and "140000" in atualizar("140000", FALHA="180 sistema", SAUDE="").stderr
+    assert atualizar("150000", SAUDE="").returncode == 0 and "160000" in atualizar("160000", FALHA="180 sistema", SAUDE="").stderr
+
+
+@pytest.mark.parametrize(("pasta", "serve"), [("backups", False), ("~/backups", False), ("./outra", True), ("{oficina}/outra", True)])
+def test_a_pasta_de_backup_e_um_caminho_e_nao_um_nome_solto_que_o_compose_leria_como_volume(instalada, pasta, serve):
+    config = instalada / "instalacao.env"
+    config.write_text(config.read_text().replace("PASTA_DE_BACKUP=./backups", f"PASTA_DE_BACKUP={pasta.format(oficina=instalada)}"))
+
+    rodada = rodar(instalada, "instalar.sh")
+
+    assert (rodada.returncode == 0) is serve and (serve or ("PASTA_DE_BACKUP" in rodada.stderr and chamadas(instalada, *PASSOS) == []))
 
 
 TROCA = "ALTER DATABASE pdv RENAME"
@@ -348,3 +400,76 @@ def test_sem_a_palavra_ou_com_um_arquivo_que_nao_serve_o_sistema_nem_e_desligado
     rodada = restaurar(instalada, **caso)
 
     assert rodada.returncode != 0 and "Nada mudou" in rodada.stderr and chamadas(instalada, *ETAPAS) == []
+
+
+def test_restaurar_monta_antes_a_versao_que_esta_na_pasta(instalada):
+    # Quem volta de uma atualização trocou os arquivos, mas a imagem montada ainda é a da versão nova: ela refaria a mudança que não deu certo.
+    assert restaurar(instalada).returncode == 0 and chamadas(instalada, "build", "stop") == ["build", "stop"]
+    # Sem internet pode não dar para montar, e o computador novo de quem perdeu tudo não pode parar por isso.
+    sem_montar = restaurar(instalada, FALHA="build")
+    assert sem_montar.returncode == 0 and "montar" in sem_montar.stderr
+
+
+def test_um_backup_de_versao_mais_nova_e_recusado_com_uma_frase(instalada):
+    assert "versão mais nova" in restaurar(instalada, FALHA="alembic").stderr
+
+
+def cortar(oficina: Path, onde: str, sinal: signal.Signals, mandar=os.killpg) -> str:
+    """Restaura num terminal e, quando chega em `onde`, manda o sinal a tudo o que roda nele, ou só ao comando, com `os.kill`. Manda outro enquanto o sistema é religado. Devolve o que ficou escrito no arquivo."""
+    for nome in ("aqui", "religando", "religou"):
+        (oficina / nome).unlink(missing_ok=True)
+    fingir(oficina, "docker", f"""if [[ "$*" == *"{onde}"* ]]; then touch "$HOME/aqui"; sleep 1; fi
+if [[ "$*" == *"up -d sistema backup"* ]]; then
+  echo ligando >&2
+  # Como o docker de verdade, volta a obedecer a um sinal que mandaram ignorar.
+  "{sys.executable}" -c "import signal, time; [signal.signal(numero, signal.SIG_DFL) for numero in (1, 2, 15)]; open('religando', 'w'); time.sleep(0.5)" || exit 1
+  touch "$HOME/religou"
+fi
+{DOCKER}""")
+    (oficina / "b.dump").write_text("TABLE DATA public lojas pdv")
+    (oficina / "chamadas").write_text("")
+    tela, terminal = os.openpty()
+    ambiente = {"HOME": str(oficina), "PATH": f"{oficina}/programas:{os.environ['PATH']}"}
+    # O INT volta ao normal porque quem roda os testes em segundo plano o ignora, e o comando herdaria isso.
+    comando = subprocess.Popen(["bash", str(oficina / "restaurar.sh"), "b.dump"], cwd=oficina, env=ambiente, stdin=subprocess.PIPE, stdout=terminal, stderr=terminal, start_new_session=True, preexec_fn=lambda: signal.signal(signal.SIGINT, signal.SIG_DFL))
+    os.close(terminal)
+    comando.stdin.write(b"RESTAURAR\n")
+    comando.stdin.close()
+
+    def esperar(nome: str) -> bool:
+        limite = time.monotonic() + 10
+        while not (oficina / nome).exists() and comando.poll() is None and time.monotonic() < limite:
+            time.sleep(0.02)
+        return (oficina / nome).exists()
+
+    assert esperar("aqui")
+    # Daqui em diante não há mais tela: escrever nela dá erro.
+    os.close(tela)
+    mandar(comando.pid, sinal)
+    if sinal is not signal.SIGKILL and esperar("religando"):
+        mandar(comando.pid, sinal)
+    assert comando.wait(timeout=20) != 0
+    registro = oficina / "restaurar.log"
+    return registro.read_text() if registro.exists() else ""
+
+
+@pytest.mark.parametrize("sinal", [signal.SIGHUP, signal.SIGINT, signal.SIGTERM])
+@pytest.mark.parametrize(("onde", "frase"), [("stop", "nada mudou"), ("backup agora", "nada mudou"), ("--no-owner", "nada mudou"), ("alembic", "nada mudou"), ("180 sistema backup", "./restaurar.sh ./backups/pdv-2026-12-29-100000.dump")])
+def test_a_restauracao_cortada_liga_a_loja_de_novo_mesmo_sem_terminal_e_com_outro_corte(instalada, onde, frase, sinal):
+    registro = cortar(instalada, onde, sinal)
+
+    assert (instalada / "religou").exists() and chamadas(instalada, *ETAPAS)[-1] == "up -d sistema backup"
+    assert frase in registro and "O sistema foi ligado" in registro
+
+
+def test_um_sinal_so_para_o_comando_espera_a_troca_dos_bancos_acabar_para_dizer_o_que_aconteceu(instalada):
+    assert "já estão valendo" in cortar(instalada, TROCA, signal.SIGTERM, os.kill) and (instalada / "religou").exists()
+
+
+def test_depois_de_faltar_luz_no_meio_da_restauracao_o_instalar_liga_tudo_com_os_dados_que_estavam_valendo(instalada):
+    cortar(instalada, "alembic", signal.SIGKILL)
+    assert not (instalada / "religou").exists() and chamadas(instalada, TROCA) == []
+    fingir(instalada, "docker", DOCKER)
+
+    assert rodar(instalada, "instalar.sh", SAUDE="").returncode == 0
+    assert chamadas(instalada, *PASSOS, "RENAME") == ["build", "backup agora", "180 sistema", "--force-recreate backup"]
