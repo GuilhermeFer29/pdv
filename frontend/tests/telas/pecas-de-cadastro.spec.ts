@@ -113,6 +113,7 @@ test('o menu se percorre só com o teclado, marca o item da tela atual e cada it
   await expect(toques(page)).toHaveText('Toques nas peças de cadastro: sair');
 
   // The menu is for who is in: without a session every address leads to /entrar.
+  await context.route('**/api/eu', (rota) => rota.abort());
   await guardar(page, JSON.stringify(SESSAO));
   await page.reload();
   const [aba] = await Promise.all([context.waitForEvent('page'), item(page, 'Clientes').click({ modifiers: ['ControlOrMeta'] })]);
