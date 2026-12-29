@@ -8,7 +8,7 @@ export type Linha = { id: number; produto: Produto; unidades: number; remocoes: 
 export type Venda = { identificador: string; tipo: 'balcao' | 'retirada'; nome: string; mesa: string; linhas: Linha[]; envio: null | 'recusado' | 'sem resposta' | Pedido };
 /** The order as the API registered it: from then on only the payment is left. */
 export const lerRegistrado = ({ envio }: Venda) => (typeof envio === 'object' ? envio : null);
-export type Catalogo = { categorias: Categoria[]; produtos: Produto[]; saldos: Map<number, Saldo>; maisVendidos: number[] };
+export type Catalogo = { categorias: Categoria[]; produtos: Produto[]; saldos: Map<number, Pick<Saldo, 'saldo' | 'situacao'>>; maisVendidos: number[] };
 
 export const TIPOS = { balcao: 'Balcão', retirada: 'Retirada', entrega: 'Entrega' };
 /** Who an order is for: the name and the table or, without both, the type. */

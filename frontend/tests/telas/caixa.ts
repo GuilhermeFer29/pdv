@@ -1,5 +1,5 @@
-import { expect, type Page } from '@playwright/test';
-import { abrirPronta, botao, conferirTela, deuCerto, janela, SEM_CONEXAO } from './cadastro';
+import { expect, type Locator, type Page } from '@playwright/test';
+import { abrirPronta, botao, conferirTela, deuCerto, janela, SEM_CONEXAO, teclar } from './cadastro';
 import { aviso, recusa, SESSAO, test as base, type Resposta } from './simulacao';
 
 export const AGORA = new Date('2026-12-28T22:30:00Z'); // half past seven in the evening in Brasília
@@ -35,10 +35,9 @@ export const test = base.extend<{ loja: Loja }>({
     await context.route(/\/api\/(caixas?|caixa\/\w+|pedidos\/a-receber|pedidos\/\d+\/pagamento)$/, async (rota) => {
       const [caminho, corpo] = [new URL(rota.request().url()).pathname.slice('/api/'.length), rota.request().postDataJSON()];
       if (corpo) loja.enviados.push([caminho, corpo]);
-      const desvio = loja.desvios[caminho];
-      const resposta = desvio === 'gravou e caiu' ? undefined : await desvio;
-      const certa = resposta === undefined ? responder(loja, caminho, corpo) : resposta;
-      return certa && desvio !== 'gravou e caiu' ? rota.fulfill(certa) : rota.abort();
+      const desvio = await loja.desvios[caminho];
+      const resposta = desvio === undefined || desvio === 'gravou e caiu' ? responder(loja, caminho, corpo) : desvio;
+      return resposta && desvio !== 'gravou e caiu' ? rota.fulfill(resposta) : rota.abort();
     });
     await usar(loja);
   },
@@ -46,19 +45,26 @@ export const test = base.extend<{ loja: Loja }>({
 
 export const abrir = (page: Page, quem = { ...SESSAO, perfil: 'atendente' }) => abrirPronta(page, '/caixa', quem);
 export const aReceber = (page: Page) => page.getByRole('list', { name: 'Pedidos a receber' }).getByRole('listitem');
-type Fim = { certo?: string; errado?: string; duvida?: string; falta?: string; valores?: Record<string, string> };
-/** What the screen says: the notice, the refusal, the doubt, when the window only offers to send the same again, what is missing in a division, and the values under their labels, such as "Troco". */
-export const ler = async (page: Page, { certo, errado, duvida, falta, valores = {} }: Fim) => {
+type Fim = { certo?: string; errado?: string; duvida?: string; porque?: string; falta?: string; foco?: Locator; valores?: Record<string, string> };
+/** What the screen says: the notice, the refusal, the doubt, when the window only offers to send the same again, what is missing in a division, what has the focus, and the values under their labels, such as "Troco". */
+export const ler = async (page: Page, { certo, errado, duvida, porque = SEM_CONEXAO, falta, foco, valores = {} }: Fim) => {
   if (certo) await deuCerto(page, certo);
-  if (errado) await expect(aviso(page)).toHaveText(`Não deu certo. ${errado}`);
-  if (duvida) await expect(janela(page).locator('button:visible, [role="status"]:visible:not(:empty)')).toHaveText(['Fechar', `Atenção. ${duvida} ${SEM_CONEXAO} Nada é lançado duas vezes.`, 'Tentar de novo']);
+  if (errado) await expect(aviso(page).first()).toHaveText(`Não deu certo. ${errado}`);
+  if (duvida) await expect(janela(page).locator('button:visible, [role="status"]:visible:not(:empty)')).toHaveText(['Fechar', `Atenção. ${duvida} ${porque} Nada é lançado duas vezes.`, 'Tentar de novo']);
   if (falta) await expect(janela(page).locator('.t-section')).toHaveText(falta);
   for (const [rotulo, valor] of Object.entries(valores)) await expect(janela(page).getByText(rotulo, { exact: true }).locator('..').locator('p').last()).toHaveText(valor);
+  if (foco) await expect(foco).toBeFocused();
 };
-/** Touches one button after the other, in the window if there is one open, and reads what comes of it. */
+/** Touches one button after the other, in the window if there is one open, and reads what comes of it. `digitar` does the same with the keyboard. */
 export const tocar = async (page: Page, toques: string | readonly string[], fim: Fim = {}) => {
   for (const nome of [toques].flat()) await botao((await janela(page).count()) ? janela(page) : page, nome).tap();
   await ler(page, fim);
+};
+export const digitar = (page: Page, teclas: readonly string[], fim: Fim = {}) => teclar(page, ...teclas).then(() => ler(page, fim));
+/** A finger that touches twice and, a while later, once more at the point where the button was. */
+export const insistir = async (page: Page, nome: string) => {
+  const { x, y, width, height } = (await botao(janela(page), nome).boundingBox())!;
+  for (const espera of [150, 500, 200]) await page.touchscreen.tap(x + width / 2, y + height / 2).then(() => page.waitForTimeout(espera));
 };
 /** After each group of touches the window keeps the rules of the design, has these green buttons and fits in the screen: no money and no button hides behind a scroll. */
 export const conferirPassos = async (page: Page, ...passos: [toques: string | string[], ...verde: string[]][]) => {
