@@ -47,7 +47,7 @@ Notas opcionais das revisões, para resolver juntas no último pedido da fase 2.
 - A fileira de categorias numa linha só, com rolagem, ainda não é conferida na venda.
 - A letra do título do cartão e do rótulo do campo não é conferida.
 - Uma janela precisa ficar montada na tela, mudando só o `open`, para devolver o foco.
-- Um e-mail com apóstrofo, como `joana.d'avila@gmail.com`, é recusado pela tela de pessoas, e a API o aceita. E o e-mail que só a API recusa é dito acima do botão, e não embaixo do campo.
+- Um e-mail com apóstrofo, como `joana.d'avila@exemplo.com.br`, é recusado pela tela de pessoas, e a API o aceita. E o e-mail que só a API recusa é dito acima do botão, e não embaixo do campo.
 - No cupom, um tab dentro da observação empurra a linha além do papel, e uma palavra maior que a linha pode ser cortada no meio de um emoji (`cupom.ts`).
 - Ao retomar uma entrega interrompida, a mensagem pede o endereço de novo, mas não lembra de conferir a taxa, que pode ser de outro lugar.
 - Num produto com 40 ingredientes, uma recusa da API sobre a receita não aparece, porque o campo que a mostraria some (`acharCampo`, em `Composicao.tsx`).

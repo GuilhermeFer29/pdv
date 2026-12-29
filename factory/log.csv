@@ -46,3 +46,4 @@ id,order,risk,rounds,review,merged,undone
 45,45-dia-simulado-e-ajustes-da-api,high,2,5,yes,no
 42,42-senhas,high,2,5,yes,no
 48,48-demonstracao,high,1,5,yes,no
+49,49-readme-e-fotos,high,2,5,yes,no
