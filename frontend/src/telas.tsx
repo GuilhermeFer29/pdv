@@ -5,6 +5,7 @@ import { Clientes } from './pages/clientes/Clientes';
 import { Estoque } from './pages/estoque/Estoque';
 import { Loja } from './pages/loja/Loja';
 import { Produtos } from './pages/produtos/Produtos';
+import { Relatorios } from './pages/relatorios/Relatorios';
 
 /** Every screen of the system, in the order of the menu. A new one enters here and nowhere else: the address, the word, the drawing, who uses it and what it shows. */
 export const TELAS: readonly (SidebarItem & { perfis: readonly Perfil[]; tela: ReactElement })[] = [
@@ -12,4 +13,5 @@ export const TELAS: readonly (SidebarItem & { perfis: readonly Perfil[]; tela: R
   { to: '/clientes', label: 'Clientes', icon: 'clientes', perfis: ['dono', 'atendente'], tela: <Clientes /> },
   { to: '/produtos', label: 'Produtos', icon: 'produtos', perfis: ['dono'], tela: <Produtos /> },
   { to: '/loja', label: 'Loja', icon: 'loja', perfis: ['dono'], tela: <Loja /> },
+  { to: '/relatorios', label: 'Relatórios', icon: 'relatorios', perfis: ['dono'], tela: <Relatorios /> },
 ];

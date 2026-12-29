@@ -19,6 +19,9 @@ export function formatarQuantidade(milesimos: number, unidade = 'un'): string {
   return `${milesimos < 0 ? '-' : ''}${numero} ${unidade}`;
 }
 
+/** A day as the API writes it, "2026-03-09", the way a person reads it: "09/03/2026". */
+export const formatarDia = (dia: string): string => dia.split('-').reverse().join('/');
+
 /** A quantity the way a person types it in a field: 1500 thousandths are "1,5". `lerQuantidade` reads it back. */
 export const digitarQuantidade = (milesimos: number): string => String(milesimos / 1000).replace('.', ',');
 

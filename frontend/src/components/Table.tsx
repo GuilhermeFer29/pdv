@@ -8,7 +8,8 @@ type Props<Row> = {
   columns: readonly [Column<Row>, ...Column<Row>[]];
   rows: readonly Row[];
   rowKey: (row: Row) => string | number;
-  onOpen: (row: Row) => void;
+  /** Without it the table is only for reading: nothing in it takes a touch or the focus. */
+  onOpen?: (row: Row) => void;
   /** What a person reads when there are no rows: what is missing and how to start. */
   empty: string;
 };
@@ -32,9 +33,9 @@ export function Table<Row>({ label, columns, rows, rowKey, onOpen, empty }: Prop
         <tbody>
           {rows.map((row) => (
             // 56 px is the height of `table-row` in DESIGN.md. The theme has no class for it. A name of many lines makes the row grow. The line below it belongs to the cells: Firefox does not draw the one of a row that is `relative`.
-            <tr key={rowKey(row)} className="relative h-[56px] bg-surface t-body text-text active:bg-highlight *:border-b *:border-border">
+            <tr key={rowKey(row)} className={`relative h-[56px] bg-surface t-body text-text *:border-b *:border-border ${onOpen ? 'active:bg-highlight' : ''}`}>
               <th scope="row" className="px-md text-left t-body">
-                <button type="button" onClick={() => onOpen(row)} className="min-h-touch min-w-[20ch] text-left wrap-anywhere after:absolute after:inset-0">{first.cell(row)}</button>
+                {onOpen ? <button type="button" onClick={() => onOpen(row)} className="min-h-touch min-w-[20ch] text-left wrap-anywhere after:absolute after:inset-0">{first.cell(row)}</button> : <span className="inline-block min-w-[20ch] wrap-anywhere">{first.cell(row)}</span>}
               </th>
               {others.map(({ header, cell, numeric }) => <td key={header} className={`px-md ${numeric ? 'text-right t-number' : ''}`}>{cell(row)}</td>)}
             </tr>

@@ -179,7 +179,7 @@ async def test_voltar_uma_versao_e_recusado_e_nada_se_perde(migrado):
 
 
 async def test_a_migracao_da_venda_nao_mexe_no_que_ja_estava_gravado(migrado, antes_da_venda):
-    novos = [{"cliente_id": None, "telefone": None, "endereco": None}, {"adicionais": []}, {"pedido_id": None}]
+    novos = [{"cliente_id": None, "telefone": None, "endereco": None, "taxa_de_entrega_centavos": 0}, {"adicionais": [], "custo_centavos": None}, {"pedido_id": None}]
     assert await _linhas_gravadas(migrado) == [linha | campos for linha, campos in zip(antes_da_venda, novos, strict=True)]
 
 

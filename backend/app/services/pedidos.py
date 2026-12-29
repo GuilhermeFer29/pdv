@@ -97,7 +97,7 @@ async def listar_mais_vendidos(session: AsyncSession, loja_id: int) -> list[int]
 
 
 def _conferir_itens(loja_id: int, dados: PedidoDados, cadastro: CadastroDaVenda) -> list[OrderItem]:
-    """Recusa o que não pode ser vendido e copia do cadastro o nome e o preço de cada item e dos adicionais."""
+    """Recusa o que não pode ser vendido e copia do cadastro o nome, o preço e o custo de cada item e dos adicionais."""
     itens = []
     for posicao, item in enumerate(dados.itens, start=1):
         produto = cadastro.produtos.get(item.produto_id)
@@ -113,7 +113,7 @@ def _conferir_itens(loja_id: int, dados: PedidoDados, cadastro: CadastroDaVenda)
         if not set(item.adicionais) <= do_produto.keys():
             raise _recusar(f"{produto.nome} não tem esse adicional")
         adicionais = [{"nome": nome, "preco_centavos": do_produto[nome].preco_centavos} for nome in item.adicionais]
-        itens.append(OrderItem(loja_id=loja_id, nome=produto.nome, preco_centavos=produto.preco_centavos, adicionais=adicionais, **item.model_dump(exclude={"adicionais"})))
+        itens.append(OrderItem(loja_id=loja_id, nome=produto.nome, preco_centavos=produto.preco_centavos, custo_centavos=produto.custo_centavos, adicionais=adicionais, **item.model_dump(exclude={"adicionais"})))
     return itens
 
 
@@ -122,7 +122,7 @@ async def _criar(session: AsyncSession, contexto: Contexto, dados: PedidoDados, 
     cliente = None if dados.cliente_id is None else await buscar_da_loja(session, Customer, dados.cliente_id, contexto.loja_id, "Cliente não encontrado")
     cadastro = await segurar_venda(session, contexto.loja_id, dados.itens)
     itens = _conferir_itens(contexto.loja_id, dados, cadastro)
-    total = sum(_valor(item) for item in itens)
+    total = sum(_valor(item) for item in itens) + dados.taxa_de_entrega_centavos
     if total != dados.total_centavos:
         # Solta as travas antes de responder.
         await session.rollback()
@@ -154,6 +154,8 @@ async def registrar_pedido(session: AsyncSession, contexto: Contexto, dados: Ped
         raise _recusar(f"Entrega precisa de {' e '.join(faltam)}")
     if dados.endereco is not None and dados.tipo is not TipoPedido.ENTREGA:
         raise _recusar("Endereço é só para pedido de entrega")
+    if dados.taxa_de_entrega_centavos and dados.tipo is not TipoPedido.ENTREGA:
+        raise _recusar("Taxa de entrega é só para pedido de entrega")
     if dados.mesa is not None and dados.tipo is not TipoPedido.BALCAO:
         raise _recusar("Mesa é só para pedido de balcão")
     # Um pedido por vez em cada loja, da busca do identificador até a gravação: o mesmo pedido enviado duas vezes ao mesmo tempo espera aqui e encontra o primeiro.

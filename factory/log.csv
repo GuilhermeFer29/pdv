@@ -31,3 +31,6 @@ id,order,risk,rounds,review,merged,undone
 32,32-caixa-na-api,high,1,5,yes,no
 33,33-fila-e-cancelamento-na-api,high,1,5,yes,no
 30,30-menu-e-produtos,high,2,5,yes,no
+41,41-taxa-de-entrega,high,3,5,yes,no
+34,34-clientes-e-loja,high,1,5,yes,no
+39,39-relatorios,high,2,5,yes,no
