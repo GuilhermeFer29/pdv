@@ -36,8 +36,7 @@ TIPOS = {TipoPedido.BALCAO: 55, TipoPedido.RETIRADA: 18, TipoPedido.ENTREGA: 27}
 TAXAS = {"Centro": 500, "Jardim das Frutas": 600, "Vila do Pomar": 800}
 NOMES = ("Rosa", "Tadeu", "Lívia", "Bento", "Nina", "Caio", "Dalva", "Otávio", "Íris", "Davi")
 DESTINOS = {Preparo.ENTREGUE: 975, Preparo.CANCELADO: 25}
-CANCELAMENTOS = ("Cliente desistiu", "Pedido lançado duas vezes", "Pedido saiu errado", "Demorou demais")
-PERDAS = ("Venceu", "Caiu no chão", "Embalagem estragada")
+CANCELAMENTOS, PERDAS = ("Cliente desistiu", "Pedido lançado duas vezes", "Pedido saiu errado", "Demorou demais"), ("Venceu", "Caiu no chão", "Embalagem estragada")
 DIFERENCAS = {0: 70, -500: 6, -200: 8, 100: 6, 200: 6, 1000: 4}
 CONTAGEM_DE_HOJE = {"Água mineral": 8 * UMA_UNIDADE, "Suco de laranja": 0}
 

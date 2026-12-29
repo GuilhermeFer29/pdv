@@ -9,7 +9,6 @@ from types import SimpleNamespace
 
 import pytest
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy import text
 
 from app import database as app_database
 from app.main import create_app
@@ -19,9 +18,9 @@ from app.services.demonstracao import FRASE, LIMITE_DE_ENTRADAS, _entradas
 from app.services.pedidos import BRASILIA
 from scripts.semear import Recusa, semear_demonstracao
 from scripts.voltar_ao_inicio import voltar_ao_inicio
-from tests.ajudas import Acesso, cancelar, enviar, fechar, gravar, guardado, lancar, montar_lanchonete, ver
+from tests.ajudas import Acesso, cancelar, criar_acesso, enviar, fechar, gravar, guardado, lancar, montar_lanchonete, ver
 from tests.test_instalacao import DOCKER, RAIZ, chamadas, configurar, criar_loja, fingir, oficina, rodar  # noqa: F401  As peças que já trocam a configuração e rodam os scripts.
-from tests.test_semear import BACKEND, semear, tudo
+from tests.test_semear import BACKEND, mandar, semear, tudo
 
 NAO_EXISTE = (404, {"detail": "Not Found"})
 FOTO = RAIZ / "frontend/tests/telas/demonstracao.json"
@@ -46,9 +45,7 @@ async def ligar(client, configurar, relogio, monkeypatch):  # noqa: F811
     _entradas.clear()
     yield criar
     # As tabelas são as mesmas na rodada inteira, e a marca mora numa delas.
-    async with app_database.async_session_maker() as session:
-        await session.exec(text("COMMENT ON TABLE lojas IS NULL"))
-        await session.commit()
+    await mandar("COMMENT ON TABLE lojas IS NULL")
 
 
 async def entrar(http, perfil: Perfil = Perfil.DONO) -> Acesso:
@@ -262,18 +259,14 @@ async def test_a_volta_desfaz_o_que_os_visitantes_fizeram_termina_as_sessoes_e_t
 async def test_com_outra_loja_no_banco_ou_uma_falha_no_meio_a_demonstracao_fica_como_estava(ligar):
     http = await ligar()
     antes = await tudo()
-    async with app_database.async_session_maker() as session:
-        await session.exec(text("ALTER TABLE pagamentos ADD CONSTRAINT falha CHECK (id % 100 <> 7) NOT VALID"))
-        await session.commit()
+    await mandar("ALTER TABLE pagamentos ADD CONSTRAINT falha CHECK (id % 100 <> 7) NOT VALID")
     try:
         with pytest.raises(Exception, match="falha"):
             await voltar_ao_inicio()
         assert await tudo() == antes and (await ver(http, await entrar(http), "caixa")) is not None
     finally:
-        async with app_database.async_session_maker() as session:
-            await session.exec(text("ALTER TABLE pagamentos DROP CONSTRAINT falha"))
-            session.add(Store(nome="Mercearia de verdade"))
-            await session.commit()
+        await mandar("ALTER TABLE pagamentos DROP CONSTRAINT falha")
+    await criar_acesso("Mercearia de verdade")
     com_outra = await tudo()
     with pytest.raises(Recusa, match="Nada foi apagado"):
         await voltar_ao_inicio()
