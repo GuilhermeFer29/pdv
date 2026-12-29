@@ -43,6 +43,8 @@ export async function api<T>(caminho: string, { corpo, metodo = corpo === undefi
   const token = semSessao ? undefined : lerSessao()?.token;
   const resposta = await fetch(`/api${caminho}`, {
     method: metodo,
+    // Without this the browser keeps on its disk what the API answers, such as the address of a client.
+    cache: 'no-store',
     headers: { ...(corpo !== undefined && { 'Content-Type': 'application/json' }), ...(token && { Authorization: `Bearer ${token}` }) },
     body: JSON.stringify(corpo),
   }).catch(() => null);
@@ -55,3 +57,6 @@ export async function api<T>(caminho: string, { corpo, metodo = corpo === undefi
   if (!resposta?.ok || dados === null) throw new ErroDaApi(escreverErro(dados), resposta?.status ?? 0);
   return dados as T;
 }
+
+/** What saves a record in a list of the API. Without a number the record is new. */
+export const salvarEm = <Dados>(lista: string) => (dados: Dados, id: number | null) => (id === null ? api(lista, { corpo: dados }) : api(`${lista}/${id}`, { metodo: 'PUT', corpo: dados }));

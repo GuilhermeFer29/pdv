@@ -1,4 +1,4 @@
-import { api } from './cliente';
+import { api, salvarEm } from './cliente';
 
 export interface Categoria { id: number; nome: string; ordem: number; controla_estoque: boolean }
 export type Unidade = 'un' | 'kg' | 'g' | 'l' | 'ml';
@@ -23,7 +23,5 @@ export async function listarCatalogo() {
   return { categorias, produtos, saldos: new Map(saldos.map((saldo) => [saldo.produto_id, saldo])) };
 }
 
-// Without a number the record is new.
-const salvar = <Dados>(lista: string) => (dados: Dados, id: number | null) => (id === null ? api(lista, { corpo: dados }) : api(`${lista}/${id}`, { metodo: 'PUT', corpo: dados }));
-export const salvarCategoria = salvar<Omit<Categoria, 'id'>>('/categorias');
-export const salvarProduto = salvar<DadosDoProduto>('/produtos');
+export const salvarCategoria = salvarEm<Omit<Categoria, 'id'>>('/categorias');
+export const salvarProduto = salvarEm<DadosDoProduto>('/produtos');

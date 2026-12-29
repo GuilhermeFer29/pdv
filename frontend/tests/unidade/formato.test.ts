@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { digitarQuantidade, formatarDinheiro, formatarQuantidade, lerDinheiro, lerQuantidade } from '../../src/formato';
+import { digitarQuantidade, formatarDia, formatarDinheiro, formatarQuantidade, formatarTelefone, lerDinheiro, lerQuantidade, lerTelefone } from '../../src/formato';
 
 describe('dinheiro em centavos', () => {
   it.each([
@@ -78,5 +78,29 @@ describe('quantidade em milésimos', () => {
 
   it('trata quantidade quebrada como erro', () => {
     expect(() => formatarQuantidade(0.5)).toThrow(RangeError);
+  });
+});
+
+describe('telefone e dia', () => {
+  it.each([
+    ['43999990000', '43999990000', '(43) 99999-0000'],
+    [' (43) 3333.0000 ', '4333330000', '(43) 3333-0000'],
+    ['+55 43 99999-0000', '43999990000', '(43) 99999-0000'],
+    ['\u202a+55 43 99999\u20110000\u202c', '43999990000', '(43) 99999-0000'],
+    ['5543999990000', '43999990000', '(43) 99999-0000'],
+    ['55999990000', '55999990000', '(55) 99999-0000'],
+    ['+55 55 3333-0000', '5533330000', '(55) 3333-0000'],
+  ])('lê "%s" como %s, que se escreve %s', (texto, algarismos, escrito) => {
+    expect(lerTelefone(texto)).toBe(algarismos);
+    expect(formatarTelefone(algarismos)).toBe(escrito);
+    expect(lerTelefone(escrito)).toBe(algarismos);
+  });
+
+  it.each(['', '99999-0000', '043 99999-0000', '4399999000', '43899990000', '439999900001', '+1 43 99999-0000', '+43 99999-0000', '+55 9999-0000', '43 99999-000O'])('recusa "%s"', (texto) => {
+    expect(lerTelefone(texto)).toBeNull();
+  });
+
+  it('escreve o dia como se lê, sem mudar com o fuso do aparelho', () => {
+    expect(formatarDia('2026-10-05')).toBe('05/10/2026');
   });
 });

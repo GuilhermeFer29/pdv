@@ -1,9 +1,13 @@
 import type { ReactElement } from 'react';
 import type { Perfil } from './api/acesso';
 import type { SidebarItem } from './components/Sidebar';
+import { Clientes } from './pages/clientes/Clientes';
+import { Loja } from './pages/loja/Loja';
 import { Produtos } from './pages/produtos/Produtos';
 
 /** Every screen of the system, in the order of the menu. A new one enters here and nowhere else: the address, the word, the drawing, who uses it and what it shows. */
 export const TELAS: readonly (SidebarItem & { perfis: readonly Perfil[]; tela: ReactElement })[] = [
+  { to: '/clientes', label: 'Clientes', icon: 'clientes', perfis: ['dono', 'atendente'], tela: <Clientes /> },
   { to: '/produtos', label: 'Produtos', icon: 'produtos', perfis: ['dono'], tela: <Produtos /> },
+  { to: '/loja', label: 'Loja', icon: 'loja', perfis: ['dono'], tela: <Loja /> },
 ];
