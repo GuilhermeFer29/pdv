@@ -11,10 +11,10 @@ import { comLetras } from '../clientes/JanelaDoCliente';
 import { Escolhas } from './JanelaDoItem';
 
 const [GRATIS, SEM_TAXA] = ['Grátis', '0,00'];
-type DoCliente = { travado: boolean; onChoose: (cliente: Cliente | null) => void; onRepeat: (pedido: PedidoDoCliente) => void };
+type DoCliente = { onChoose: (cliente: Cliente | null) => void; onRepeat: (pedido: PedidoDoCliente) => boolean };
 
-/** Who was chosen in the register. The last order is already here when the button is touched, and it comes back only once: a second touch would ask for everything twice. `travado`: the order was already sent, and does not change. */
-function ClienteEscolhido({ cliente, travado, onChoose, onRepeat }: DoCliente & { cliente: Cliente }) {
+/** Who was chosen in the register. The last order is already here when the button is touched, and it comes back only once: a second touch would ask for everything twice. `onRepeat` says whether it did. */
+function ClienteEscolhido({ cliente, onChoose, onRepeat }: DoCliente & { cliente: Cliente }) {
   const [repetido, setRepetido] = useState(false);
   const { dados, atualizar, pagina: { failure } } = useCadastro(useCallback(() => listarPedidosDoCliente(cliente.id), [cliente.id]));
   const ultimo = dados?.[0];
@@ -26,7 +26,7 @@ function ClienteEscolhido({ cliente, travado, onChoose, onRepeat }: DoCliente & 
       </div>
       {failure
         ? <Button onClick={() => void atualizar()}>Buscar o último pedido de novo</Button>
-        : <Button disabled={!ultimo || repetido} onClick={() => { onRepeat(ultimo!); setRepetido(!travado); }}>{repetido ? 'Último pedido repetido' : dados && !ultimo ? 'Nenhum pedido para repetir' : 'Repetir último pedido'}</Button>}
+        : <Button disabled={!ultimo || repetido} onClick={() => setRepetido(onRepeat(ultimo!))}>{repetido ? 'Último pedido repetido' : dados && !ultimo ? 'Nenhum pedido para repetir' : 'Repetir último pedido'}</Button>}
     </>
   );
 }
@@ -40,7 +40,7 @@ export function ParaQuem({ venda, busca, sugerindo, onChange, onAddress, ...doCl
   return (
     <>
       {cliente ? <ClienteEscolhido key={cliente.id} cliente={cliente} {...doCliente} />
-        : <TextField label={tipo === 'entrega' ? 'Cliente' : 'Cliente (opcional)'} name="cliente" placeholder="Telefone ou nome (F4)" autoComplete="off" maxLength={120} value={busca.digitado} onChange={(evento) => busca.digitar(evento.target.value)} />}
+        : <TextField label={tipo === 'entrega' ? 'Cliente' : 'Cliente (opcional)'} name="cliente" placeholder="Telefone ou nome (F4)" autoComplete="off" maxLength={120} value={busca.digitado} onChange={(evento) => busca.setDigitado(evento.target.value)} />}
       {!sugerindo && tipo !== 'entrega' && (
         <div className="grid auto-cols-fr grid-flow-col gap-sm empty:hidden">
           {!cliente && <TextField label={tipo === 'balcao' ? 'Nome (opcional)' : 'Nome de quem vem buscar'} maxLength={120} {...escrever('nome')} />}

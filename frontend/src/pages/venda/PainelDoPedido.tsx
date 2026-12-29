@@ -21,22 +21,18 @@ export function PainelDoPedido({ oferta, venda, motivo, enviando, busca, onNewCl
   useEffect(() => { lista.current?.lastElementChild?.scrollIntoView({ block: 'nearest' }); }, [linhas.at(-1)?.id]); // the line that came in is in view
   return (
     <>
-      <div className={`contents ${semToque}`}>
-        {oferta ?? (
-          <div className="grid gap-sm p-lg pb-sm">
-            <div className="flex items-center justify-between gap-md">
-              <h2 className="t-title">{registrado ? `Pedido ${registrado.numero}` : 'Pedido novo'}</h2>
-              <Badge tone={registrado ? 'low' : 'neutral'}>{registrado ? 'A receber' : TIPOS[tipo]}</Badge>
-            </div>
-            <ParaQuem venda={venda} busca={busca} sugerindo={sugerindo} {...paraQuem} />
-          </div>
-        )}
-        {oferta ? null : sugerindo ? <Sugestoes busca={busca} onChoose={paraQuem.onChoose} onNew={onNewClient} /> : (
-          <ul ref={lista} aria-label="Itens do pedido" className="min-h-queue-bar flex-1 overflow-y-auto px-lg py-sm">
-            {linhas.map((linha) => <li key={linha.id}><OrderLine quantityThousandths={linha.unidades * 1000} name={linha.produto.nome} note={escreverEscolhas(linha)} totalCents={valorDaLinha(linha)} onOpen={() => onOpen(linha.id)} /></li>)}
-          </ul>
-        )}
+      {oferta}
+      <div className={oferta ? 'hidden' : `grid gap-sm p-lg pb-sm ${semToque}`}>
+        <div className="flex items-center justify-between gap-md">
+          <h2 className="t-title">{registrado ? `Pedido ${registrado.numero}` : 'Pedido novo'}</h2>
+          <Badge tone={registrado ? 'low' : 'neutral'}>{registrado ? 'A receber' : TIPOS[tipo]}</Badge>
+        </div>
+        <ParaQuem venda={venda} busca={busca} sugerindo={sugerindo} {...paraQuem} />
       </div>
+      {sugerindo && <div className={`contents ${semToque}`}><Sugestoes busca={busca} onChoose={paraQuem.onChoose} onNew={onNewClient} /></div>}
+      <ul ref={lista} aria-label="Itens do pedido" className={oferta || sugerindo ? 'hidden' : `min-h-queue-bar flex-1 overflow-y-auto px-lg py-sm ${semToque}`}>
+        {linhas.map((linha) => <li key={linha.id}><OrderLine quantityThousandths={linha.unidades * 1000} name={linha.produto.nome} note={escreverEscolhas(linha)} totalCents={valorDaLinha(linha)} onOpen={() => onOpen(linha.id)} /></li>)}
+      </ul>
       <div className="grid gap-md border-t border-border p-lg">
         {taxa !== null && <p className="flex items-baseline justify-between"><span>Taxa de entrega</span><span className="t-number">{taxa ? formatarDinheiro(taxa) : 'Grátis'}</span></p>}
         <p className="flex items-baseline justify-between"><span>Total</span><span className="t-number-lg">{total}</span></p>

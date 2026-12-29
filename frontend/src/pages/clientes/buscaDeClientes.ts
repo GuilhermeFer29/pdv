@@ -10,10 +10,10 @@ export const bastaParaSugerir = (texto: string) => texto.replace(/\D/g, '').leng
 
 /**
  * The search for a client by a piece of the name or of the phone: it waits for the person to stop typing, and an answer that arrives late never takes the place of a newer one.
- * `procurada` is what is being searched, and `respondida` is what `clientes` answers. With `basta`, which comes from outside the component, what is too little is not searched and brings nobody; without it, an empty search brings the last ones that were registered.
+ * `procurada` is what is being searched, and `respondida` is the search that `clientes` answers. With `basta`, which comes from outside the component, what is too little is not searched and brings nobody; without it, an empty search brings the last ones that were registered.
  */
 export function useBuscaDeClientes(basta?: (texto: string) => boolean) {
-  const [digitado, digitar] = useState('');
+  const [digitado, setDigitado] = useState('');
   const [busca, setBusca] = useState('');
   const procurada = !basta || basta(digitado) ? digitado.trim() : '';
   useEffect(() => {
@@ -21,7 +21,7 @@ export function useBuscaDeClientes(basta?: (texto: string) => boolean) {
     return () => clearTimeout(espera);
   }, [procurada]);
   const tela = useCadastro(useCallback(async () => ({ busca, clientes: basta && !busca ? [] : await buscarClientes(busca) }), [busca, basta]));
-  const { clientes, busca: respondida } = tela.dados ?? { busca: '', clientes: [] };
-  return { digitado, digitar, procurada, respondida, procurando: respondida !== procurada, clientes, tela };
+  const { clientes, ...respondida } = tela.dados ?? { busca: '', clientes: [] };
+  return { digitado, setDigitado, procurada, respondida, procurando: respondida.busca !== procurada, clientes, tela };
 }
 export type BuscaDeClientes = ReturnType<typeof useBuscaDeClientes>;

@@ -17,8 +17,6 @@ export const abrirFicha = (cliente: Cliente): FichaDeCliente => ({ ...cliente, t
 const exigir = (texto: string, frase: string) => (texto.trim() ? undefined : frase);
 export const conferirEndereco = ({ logradouro, numero, bairro }: Endereco): Erros<Endereco> => ({ logradouro: exigir(logradouro, 'Digite a rua.'), numero: exigir(numero, 'Digite o número, ou s/n.'), bairro: exigir(bairro, 'Digite o bairro.') });
 
-export const apararEndereco = ({ logradouro, numero, bairro, complemento, referencia }: Endereco): Endereco => ({ logradouro: logradouro.trim(), numero: numero.trim(), bairro: bairro.trim(), complemento: complemento.trim(), referencia: referencia.trim() });
-
 export function conferirCliente({ nome, telefone, observacao, enderecos }: FichaDeCliente) {
   const lido = lerTelefone(telefone);
   const erros: Erros<FichaDeCliente> = {
@@ -27,7 +25,8 @@ export function conferirCliente({ nome, telefone, observacao, enderecos }: Ficha
     enderecos: enderecos.some((endereco) => Object.values(conferirEndereco(endereco)).some(Boolean)) ? 'Falta algo num endereço.' : undefined, // each address writes its own sentences
   };
   const dados: DadosDoCliente = {
-    nome: nome.trim(), telefone: lido ?? '', observacao: observacao.trim(), enderecos: enderecos.map(apararEndereco),
+    nome: nome.trim(), telefone: lido ?? '', observacao: observacao.trim(),
+    enderecos: enderecos.map((endereco) => ({ logradouro: endereco.logradouro.trim(), numero: endereco.numero.trim(), bairro: endereco.bairro.trim(), complemento: endereco.complemento.trim(), referencia: endereco.referencia.trim() })),
   };
   return { erros, dados };
 }

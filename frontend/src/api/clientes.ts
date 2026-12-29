@@ -13,9 +13,9 @@ export const buscarClientes = (busca: string) => api<Cliente[]>(`/clientes?${new
 export const salvarCliente = (dados: DadosDoCliente, id: number | null) => (id === null ? api<Cliente>('/clientes', { corpo: dados }) : api<Cliente>(`/clientes/${id}`, { metodo: 'PUT', corpo: dados }));
 /** The last five, the newest first. */
 export const listarPedidosDoCliente = (id: number) => api<PedidoDoCliente[]>(`/clientes/${id}/pedidos`);
-/** The client with this number, or `null`. The API only looks for a piece of name or of phone, so it is looked for among the last ones that were registered, where a new one is, and then by the phone of the last order. */
-export async function acharCliente(id: number): Promise<Cliente | null> {
-  const achar = async (busca: string) => (await buscarClientes(busca)).find((cliente) => cliente.id === id) ?? null;
-  const telefone = async () => (await listarPedidosDoCliente(id))[0]?.telefone;
-  return (await achar('')) ?? (await telefone().then((dele) => (dele ? achar(dele) : null)));
+/** The client with this number. The API only looks for a piece of name or of phone, so it is looked for among the last ones that were registered, where a new one is, and then by the phone of the last order. If it is in neither, the number is still enough for an order: the API knows the name. */
+export async function acharCliente(id: number): Promise<Cliente> {
+  const achar = async (busca: string) => (await buscarClientes(busca)).find((cliente) => cliente.id === id);
+  const peloPedido = async () => { const telefone = (await listarPedidosDoCliente(id))[0]?.telefone; return telefone ? achar(telefone) : undefined; };
+  return (await achar('')) ?? (await peloPedido()) ?? { id, nome: 'Cliente do cadastro', telefone: '', observacao: '', enderecos: [] };
 }

@@ -18,7 +18,7 @@ export function VendaInterrompida({ interrompida: { enviado, envio, quando }, pr
   return (
     <section aria-label="Venda interrompida" className="grid min-h-queue-bar flex-1 content-start gap-md overflow-y-auto p-lg">
       <div className="flex items-center justify-between gap-md"><h2 className="t-title">Venda interrompida</h2><Badge tone="neutral">{TIPOS[tipo]}</Badge></div>
-      <p role="status">{quem}, {unidades} {unidades === 1 ? 'item' : 'itens'}, às {formatarHora(quando)}.{cliente_id !== undefined && !failure && (!dados ? ' Procurando o cliente…' : !dados.cliente && ' O cliente não foi achado: escolha-o de novo depois de retomar.')}</p>
+      <p role="status">{quem}, {unidades} {unidades === 1 ? 'item' : 'itens'}, às {formatarHora(quando)}.{!dados && !failure && ' Procurando o cliente…'}</p>
       {envio === 'sem resposta' && <p>Este pedido foi enviado, e a resposta não chegou. Retomar confere se ele entrou, e nada entra duas vezes. Descartar não cancela o que já entrou.</p>}
       {failure && <Notice tone="failure" message={failure.message} action={{ label: 'Tentar de novo', onClick: failure.onRetry }} />}
       <Button variant="option" disabled={!pronta || !dados || enviando} onClick={() => onResume(dados!.cliente)}>Retomar</Button>

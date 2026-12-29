@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { Endereco } from '../../api/clientes';
 import { FormDialog } from '../../components/FormDialog';
 import { escreverEndereco } from '../../venda';
-import { apararEndereco, CamposDoEndereco, conferirEndereco, ENDERECO_NOVO } from '../clientes/CamposDoCliente';
+import { CamposDoEndereco, conferirEndereco, ENDERECO_NOVO } from '../clientes/CamposDoCliente';
 
 type Props = { open: boolean; doCadastro: readonly Endereco[]; escolhido: Endereco | null; onChoose: (endereco: Endereco) => void; onClose: () => void };
 
@@ -13,7 +13,7 @@ export function JanelaDoEndereco({ open, doCadastro, escolhido, onChoose, onClos
   const valores = escrito ?? (escolhido && !doCadastro.includes(escolhido) ? escolhido : ENDERECO_NOVO);
   const erros = conferirEndereco(valores);
   const terminar = (fim: () => void) => { escrever(null); setTentativas(0); fim(); };
-  const usarEscrito = () => (Object.values(erros).some(Boolean) ? setTentativas(tentativas + 1) : terminar(() => onChoose(apararEndereco(valores))));
+  const usarEscrito = () => (Object.values(erros).some(Boolean) ? setTentativas(tentativas + 1) : terminar(() => onChoose(valores)));
   return (
     <FormDialog title="Endereço da entrega" saveLabel="Usar este endereço" open={open} changed={escrito !== null} attempts={tentativas} sending={false} error={null} onSave={usarEscrito} onClose={() => terminar(onClose)}>
       {doCadastro.map((cada, qual) => (

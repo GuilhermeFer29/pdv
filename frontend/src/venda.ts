@@ -1,6 +1,6 @@
 import type { Pedido } from './api/caixa';
 import type { Cliente, Endereco, PedidoDoCliente } from './api/clientes';
-import type { DadosDoPedido, ItemDoPedido } from './api/pedidos';
+import type { DadosDoPedido } from './api/pedidos';
 import type { Categoria, Produto, Saldo } from './api/produtos';
 import { formatarDinheiro, lerDinheiro } from './formato';
 
@@ -20,7 +20,6 @@ export const TIPOS = { balcao: 'Balcão', retirada: 'Retirada', entrega: 'Entreg
 export const paraQuem = ({ nome, mesa, tipo }: Pick<Pedido, 'nome' | 'mesa' | 'tipo'>) => [nome, mesa && `Mesa ${mesa}`].filter(Boolean).join(' · ') || TIPOS[tipo];
 
 export const escreverEndereco = ({ logradouro, numero, bairro, complemento, referencia }: Endereco) => [logradouro, numero, bairro, complemento, referencia].filter(Boolean).join(', ');
-
 const [MAIS_LINHAS, MAIS_UNIDADES, MAIOR_TAXA] = [50, 999, 99_999]; // the limits of the API
 const UMA_UNIDADE = 1000; // the stock is in thousandths
 const SEM_CATEGORIA = { id: 0, nome: 'Sem categoria' };
@@ -75,10 +74,8 @@ const abaDe = ({ categorias }: Pick<Catalogo, 'categorias'>, { categoria_id }: P
 /** The categories that have something to sell. */
 export const listarAbas = (catalogo: Pick<Catalogo, 'categorias' | 'produtos'>) => [...catalogo.categorias, SEM_CATEGORIA].filter(({ id }) => catalogo.produtos.some((produto) => estaAVenda(produto) && abaDe(catalogo, produto) === id));
 
-/**
- * Puts what was asked before in the order, by the catalog of today: the names, the prices and what can still be chosen. `faltas` says by its name what does not come back.
- */
-export function refazer(antes: readonly Linha[], itens: readonly (ItemDoPedido & { nome?: string })[], produtos: readonly Produto[], acabou: (produto: Produto) => boolean = () => false) {
+/** Puts what was asked before in the order, by the catalog of today: the names, the prices and what can still be chosen. `faltas` says by its name what does not come back. */
+export function refazer(antes: readonly Linha[], itens: readonly (DadosDoPedido['itens'][number] & { nome?: string })[], produtos: readonly Produto[], acabou: (produto: Produto) => boolean = () => false) {
   return itens.reduce<{ linhas: Linha[]; faltas: string[] }>(({ linhas, faltas }, { produto_id, nome = 'Um produto', unidades, remocoes, adicionais, observacao }) => {
     const produto = produtos.find(({ id }) => id === produto_id);
     if (!produto || !estaAVenda(produto)) return { linhas, faltas: [...faltas, `${produto?.nome ?? nome} não está mais à venda`] };
@@ -91,7 +88,7 @@ export function refazer(antes: readonly Linha[], itens: readonly (ItemDoPedido &
     };
   }, { linhas: [...antes], faltas: [] });
 }
-
+/** What was in an order of a client, as the sale writes it. */
 export const lerItens = ({ itens }: PedidoDoCliente) => itens.map(({ produto_id, nome, unidades, remocoes, adicionais, observacao }) => ({ produto_id, nome, unidades, remocoes, adicionais: adicionais.map((cada) => cada.nome), observacao }));
 
 const semAcento = (texto: string) => texto.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
@@ -120,14 +117,11 @@ export function porQueNaoRecebe(venda: Venda): string | null {
 /** An order that is paid later needs someone to be called: at the counter, a client, a name or a table. */
 export const aceitaDepois = ({ tipo, nome, mesa, cliente }: Venda) => tipo !== 'balcao' || Boolean(cliente || nome.trim() || mesa.trim());
 /** The client goes by the number: the API writes the name and the phone of the register in the order. */
-export const montarPedido = (venda: Venda): DadosDoPedido => {
-  const { identificador, tipo, nome, mesa, cliente, endereco, linhas } = venda;
-  return {
-    identificador, tipo, nome: cliente ? '' : nome, mesa: tipo === 'balcao' ? mesa : null, cliente_id: cliente?.id,
-    ...(tipo === 'entrega' && { endereco: endereco!, taxa_de_entrega_centavos: lerTaxa(venda) ?? 0 }), total_centavos: calcularTotal(venda) ?? 0,
-    itens: linhas.map(({ produto, unidades, remocoes, adicionais, observacao }) => ({ produto_id: produto.id, unidades, remocoes, adicionais, observacao })),
-  };
-};
+export const montarPedido = (venda: Venda): DadosDoPedido => ({
+  identificador: venda.identificador, tipo: venda.tipo, nome: venda.cliente ? '' : venda.nome, mesa: venda.tipo === 'balcao' ? venda.mesa : null, cliente_id: venda.cliente?.id,
+  ...(venda.tipo === 'entrega' && { endereco: venda.endereco!, taxa_de_entrega_centavos: lerTaxa(venda) ?? 0 }), total_centavos: calcularTotal(venda) ?? 0,
+  itens: venda.linhas.map(({ produto, unidades, remocoes, adicionais, observacao }) => ({ produto_id: produto.id, unidades, remocoes, adicionais, observacao })),
+});
 
 /** What the browser keeps of a sale that was not registered: what goes to the API without the address (`enviado`), the fee as it was typed and what came of sending it. The client is only a number, so nothing of the register of clients stays in the browser. */
 export type Interrompida = { taxa: string; quando: number; envio: 'recusado' | 'sem resposta' | null; enviado: Omit<DadosDoPedido, 'endereco'> };

@@ -69,14 +69,17 @@ export function Venda() {
   /** Every touch in the order goes through here, and takes away what was said before. */
   const mexer: typeof mudar = (como) => { dizer(interrompida && ANTES); mudar(como); };
   /** The only address of a client is the one of the delivery until the person says another. */
-  const escolher = (quem: Cliente | null) => { mexer(() => ({ cliente: quem, endereco: quem?.enderecos.length === 1 ? quem.enderecos[0]! : null })); clientes.digitar(''); };
+  const escolher = (quem: Cliente | null) => { mexer(() => ({ cliente: quem, endereco: quem?.enderecos.length === 1 ? quem.enderecos[0]! : null })); clientes.setDigitado(''); };
   const ficha = useFichaDeCliente({ ...clientes.tela, atualizar: async () => {} }, clientes.clientes, escolher);
   const cadastrar = () => (travado ? dizer(null) : ficha.abrir({ ...comecarFicha(clientes.procurada), enderecos: venda.tipo === 'entrega' ? [{ ...ENDERECO_NOVO }] : [] }));
   const acabouNoEstoque = (produto: Produto) => estoque?.(produto).resta === 0;
+  /** Whether the items went in: not into what was already sent, and not before the products are here to say the price of today. */
   const repetir = (pedido: PedidoDoCliente) => {
-    const { linhas: refeitas, faltas } = refazer(linhas, lerItens(pedido), catalogo?.produtos ?? [], acabouNoEstoque);
+    if (travado || !catalogo) return false;
+    const { linhas: refeitas, faltas } = refazer(linhas, lerItens(pedido), catalogo.produtos, acabouNoEstoque);
     mexer(() => ({ linhas: refeitas }));
-    if (faltas.length && !travado) dizer(`Confira com o cliente: ${faltas.join('; ')}.`);
+    if (faltas.length) dizer(`Confira com o cliente: ${faltas.join('; ')}.`);
+    return true;
   };
   const mudarLinha = (parte: Partial<Linha>) => mexer((antes) => ({ linhas: antes.linhas.map((cada) => (cada.id === janela ? { ...cada, ...parte } : cada)) }));
   const fecharLinha = () => { if (linha) { setJanela(null); mudar((antes) => ({ linhas: juntarIguais(antes.linhas) })); } };
@@ -93,7 +96,7 @@ export function Venda() {
   });
 
   /** The order was sent whole: the screen starts over for the next one. */
-  const recomecar = () => { setTela(INICIO); clientes.digitar(''); setJanela(null); };
+  const recomecar = () => { setTela(INICIO); clientes.setDigitado(''); setJanela(null); };
   const abrirPagamento = () => { if (!motivo && !enviando) { dizer(null); setJanela('pagamento'); } };
   const aoTeclar = useEffectEvent((tecla: KeyboardEvent) => {
     const campo = CAMPOS[tecla.key];
@@ -129,7 +132,7 @@ export function Venda() {
       </div>
       <aside aria-label="Pedido" className={`${vendoPedido ? 'flex' : 'hidden'} min-h-0 min-w-0 flex-col overflow-y-auto border-border bg-surface lg:col-start-2 lg:row-span-full lg:row-start-1 lg:flex lg:border-l`}>
         <PainelDoPedido oferta={interrompida && <VendaInterrompida interrompida={interrompida} pronta={catalogo !== undefined} enviando={enviando} onResume={(quem) => void retomar(quem, catalogo!.produtos, acabouNoEstoque)} onDiscard={descartar} />}
-          venda={venda} motivo={motivo} enviando={enviando} travado={travado} busca={clientes} onChange={(parte) => mexer(() => parte)} onChoose={escolher} onNewClient={cadastrar} onAddress={() => (travado ? dizer(null) : setJanela('endereco'))} onRepeat={repetir}
+          venda={venda} motivo={motivo} enviando={enviando} busca={clientes} onChange={(parte) => mexer(() => parte)} onChoose={escolher} onNewClient={cadastrar} onAddress={() => (travado ? dizer(null) : setJanela('endereco'))} onRepeat={repetir}
           onOpen={(id) => (travado ? dizer(null) : setJanela(id))} onLater={() => void receberDepois().then(recomecar, lerFalha)} onReceive={abrirPagamento} onBack={() => mexerNaTela({ vendoPedido: false })} />
       </aside>
       {/* Over the end of the products, whose list has room for it: a notice that comes or goes moves nothing under a finger. On a phone it would cover the order. */}
