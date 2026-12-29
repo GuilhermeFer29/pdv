@@ -26,13 +26,18 @@ Três metas guiam as decisões:
 | Emissão de nota por serviço pronto no começo (Focus NFe) | O formato da nota muda várias vezes por ano |
 | A IA nunca calcula preço nem imposto | Um modelo de linguagem pode errar conta |
 
-### Decisões do dono durante a construção (28/12/2026)
+### Decisões do dono durante a construção (28 e 29/12/2026)
 
 - Cada **categoria** diz se controla estoque: bebidas sim, lanches e porções não. O que não controla não mostra quantos dá para vender.
 - Produto que controla estoque e nunca foi contado vende sem limite, até a primeira contagem.
 - Produto que já teve movimento não troca de unidade nem vira composto: cadastra-se outro.
 - Produtos e estoque se dividem e se filtram por categoria.
 - No balcão, o atendente pode digitar o nome da pessoa e a mesa.
+- O atendente cancela sozinho o pedido que ainda não foi pago. O que já foi pago pede a senha do dono.
+- A entrega tem taxa variada, escrita pelo atendente em cada pedido. O atendente não dá desconto.
+- Fornecedores e compras ficam para depois. O backup diário entra logo depois da fase 2.
+- O sistema vai ser mostrado no portfólio e apresentado a futuros clientes. Precisa rodar dos dois jeitos: num computador só da loja, sem depender da internet, e hospedado na internet.
+- Ainda não há impressora: o cupom é uma prévia na tela, já no formato de 80 mm.
 - Do projeto [Sis-Pdv-Controle-Estoque](https://github.com/HEITORHOG1/Sis-Pdv-Controle-Estoque) (licença MIT) vêm ideias, sem código copiado: código de barras no produto, volta da venda interrompida, valores rápidos no dinheiro com aviso de valor estranho e preço de custo visível só para o dono.
 
 ## 3. Fora do escopo
@@ -147,20 +152,18 @@ Três adaptações ao PDV:
 
 ### O que falta até o fim da fase 2
 
-Os pedidos 21, 23, 24, 25 e 27 já estavam em construção quando a regra mudou. Depois deles:
+As regras de venda, estoque, caixa, fila e cancelamento estão prontas na API. Faltam as telas e a entrega:
 
-1. Dados de exemplo e menu do sistema
-2. Produtos e categorias: telas de lista e cadastro, código de barras e preço de custo
-3. Clientes: tela
-4. Estoque: tela
-5. Loja e usuários: tela
-6. Venda: adicionais, cliente e entrega no pedido, com a tela de venda, a leitura do código de barras e a volta de uma venda interrompida
-7. Fila e cozinha, com a baixa do estoque
-8. Pagamento
-9. Cancelamento, com a volta do estoque
-10. Caixa
-11. Relatórios do dia e cupom de 80 mm
-12. Dia simulado de 100 pedidos e ajustes finais
+1. Menu e produtos (30)
+2. Clientes e loja (34)
+3. Estoque por categoria, com receita e adicionais (35)
+4. Caixa e janela de pagamento (36)
+5. Venda (37)
+6. Fila e cozinha (38)
+7. Relatório do dia (39)
+8. Cupom na tela (40)
+9. Dia simulado de 100 pedidos e ajustes finais
+10. Instalação no computador da loja e na internet, com backup diário
 
 ## 7. Fases
 

@@ -49,6 +49,8 @@ class PedidoDados(BaseModel, extra="forbid"):
     cliente_id: int | None = Field(default=None, strict=True)
     # Só na entrega. Vem inteiro, e não pelo número: o cliente pode pedir em outro lugar hoje.
     endereco: EnderecoDoPedidoDados | None = None
+    # Só na entrega, até R$ 999,99. O atendente escreve: muda de um bairro para outro.
+    taxa_de_entrega_centavos: int = Field(default=0, ge=0, le=99_999, strict=True)
     itens: list[ItemDoPedidoDados] = Field(min_length=1, max_length=50)
     # O total que a tela mostrou ao cliente. Serve só para conferir com o calculado.
     total_centavos: int = Field(ge=0, strict=True)
@@ -102,6 +104,8 @@ class PedidoSaida(BaseModel):
     endereco: EnderecoSaida | None
     preparo: Preparo
     pagamento: Pagamento
+    taxa_de_entrega_centavos: int
+    # Os itens e a taxa.
     total_centavos: int
     criado_em: datetime
     registrado_por: str
