@@ -1,8 +1,8 @@
 import { expect, type Page } from '@playwright/test';
-import { botao, campo, conferirErros, conferirTela, janela, salvar, salvarSemConexao, segurar, SEM_CONEXAO, simularLista, teclar, type Item } from './cadastro';
-import { digitar, tocar } from './caixa';
-import { aviso, recusa } from './simulacao';
-import { abrir, atencao, conferirBotoes, itens, pedir, produto, PRODUTOS, test as base } from './venda';
+import { abrirPronta, botao, campo, conferirErros, conferirTela, janela, salvar, salvarSemConexao, segurar, SEM_CONEXAO, simularLista, teclar, titulo, type Item } from './cadastro';
+import { AGORA, digitar, tocar } from './caixa';
+import { aviso, entrar, recusa, sair, SESSAO } from './simulacao';
+import { abrir, abrirItem, atencao, conferirBotoes, itens, pedir, produto, PRODUTOS, test as base, type Enviado } from './venda';
 
 const FLORES = { logradouro: 'Rua das Flores', numero: '120', bairro: 'Centro', complemento: 'Apto 31', referencia: 'Portão azul' };
 const BREJO = { logradouro: 'Estrada do Brejo', numero: 's/n', bairro: 'Vila Nova', complemento: '', referencia: '' };
@@ -257,7 +257,7 @@ test('"Repetir último pedido" junta os itens ao pedido, com o cadastro e o pre�
 });
 
 test('o que já foi enviado não muda: nem cliente, nem endereço, nem taxa, nem repetir', async ({ page, balcao, loja }) => {
-  const ESPERANDO = 'Este pedido foi enviado, e a resposta não chegou. Toque em Receber para saber se ele entrou: nada entra duas vezes.';
+  const ESPERANDO = 'Este pedido foi enviado, e a resposta não chegou. Toque em Receber ou em Receber depois para saber se ele entrou: nada entra duas vezes.';
   await montarEntrega(page);
   loja.desvios.pedidos = 'gravou e caiu';
   await tocar(page, ['Receber R$ 30,00', 'Pix'], { duvida: 'Não sabemos se o pagamento entrou. O pedido também não foi confirmado.' });
@@ -292,10 +292,14 @@ test('a venda que não foi registrada volta depois de recarregar: diz quantos it
   await expect(aviso(page)).toHaveText(`Não deu certo. ${SEM_CONEXAO}`);
   cadastro.desvios = {};
   await tocar(page, 'Tentar de novo');
-  await expect(interrompida(page)).toContainText('Maria da Silva, 3 itens, às 19:30.');
-  await conferirTela(page, page.locator('main'), ['Receber R$ 0,00', 'Pronto']);
+  await expect(interrompida(page)).toContainText('Venda interrompidaEntregaMaria da Silva, 3 itens, às 19:30.');
+  for (const width of [360, 1366]) {
+    await page.setViewportSize({ width, height: 768 });
+    await conferirTela(page, page.locator('main'), ['Receber R$ 0,00', 'Pronto']);
+    await expect(page.getByRole('group', { name: 'Produtos' })).toBeVisible({ visible: width === 1366 }); // on a phone it takes the screen, as the order does
+  }
   await pedir(page, 'X-salada'); // nothing else starts before the person decides
-  await tipo(page, 'Retirada');
+  await page.getByRole('radio', { name: 'Retirada' }).tap();
   await atencao(page, 'Antes de começar outra venda, toque em Retomar ou em Descartar.');
   await page.reload(); // and nothing was lost meanwhile
   await tocar(page, 'Retomar');
@@ -320,10 +324,10 @@ test('a venda interrompida some ao descartar, ao sair e no dia seguinte, e é s�
   await expect(itens(page)).toHaveCount(0);
   expect(await guardado(page)).toBeNull();
   await montar();
-  const [minha, dela] = ['Ana Souza', 'Bia'].map((nome) => ({ ...SESSAO, perfil: 'atendente', nome }));
-  await abrir(page, dela);
+  const minha = { ...SESSAO, perfil: 'atendente' };
+  await abrirPronta(page, '/venda', { ...minha, nome: 'Bia' });
   await expect(interrompida(page)).toHaveCount(0);
-  await abrir(page, minha);
+  await abrirPronta(page, '/venda', minha);
   await expect(interrompida(page)).toBeVisible();
   api.respostas['/api/entrar'] = { json: minha };
   await sair(page).tap();
@@ -386,7 +390,7 @@ test('a entrega que ficou sem resposta é procurada entre os pedidos do cliente:
   expect(loja.pedidos).toHaveLength(2);
 });
 
-test('se a entrega tinha entrado e só a API sabe, enviar com outro endereço não cria outro pedido: a tela diz isso e onde receber', async ({ page, balcao, loja }) => {
+test('se a entrega tinha entrado e só a API sabe, enviar com outro endereço não cria outro pedido: a tela diz isso e onde receber', async ({ page, loja }) => {
   await montarEntrega(page);
   loja.desvios.pedidos = 'gravou e caiu';
   await tocar(page, 'Receber depois');
@@ -394,7 +398,7 @@ test('se a entrega tinha entrado e só a API sabe, enviar com outro endereço n�
   await page.reload();
   await tocar(page, ['Retomar', 'Escolher endereço', NO_BREJO]);
   await tocar(page, ['Receber R$ 30,00', 'Pix']);
-  await atencao(page, 'Este pedido já tinha entrado antes da interrupção, com o endereço daquela hora. Nada foi criado nem cobrado agora. Confira na fila e receba no Caixa.');
+  await atencao(page, 'Este pedido já tinha entrado antes da interrupção, com os dados daquela hora. Nada foi criado nem cobrado agora. Confira na fila e receba no Caixa.');
   await expect(janela(page)).toHaveCount(0);
   await expect(itens(page)).toHaveCount(0);
   expect(loja.pedidos).toHaveLength(1);

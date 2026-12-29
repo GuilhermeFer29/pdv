@@ -1,28 +1,38 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Navigate, Outlet, useLocation, useMatch, useNavigate } from 'react-router-dom';
 import { focarTitulo } from '../cadastro';
 import { Button } from '../components/Button';
+import { Dialog } from '../components/Dialog';
 import { Page } from '../components/Page';
 import { Sidebar } from '../components/Sidebar';
 import { useSessao } from '../sessao';
 import { TELAS } from '../telas';
+import { lerRegistrado } from '../venda';
+import { useVenda } from '../vendaAberta';
 
 const useTelas = () => {
   const { sessao } = useSessao();
   return TELAS.filter(({ perfis }) => sessao && perfis.includes(sessao.perfil));
 };
 
-/** The frame of every screen: the menu, with the screens that this person uses, and the screen itself, whose title takes the focus when it opens. For who only cooks, the kitchen takes the place of the menu too; any other address keeps it, because it is the way back. */
+/** The frame of every screen: the menu, with the screens that this person uses, and the screen itself, whose title takes the focus when it opens. For who only cooks, the kitchen takes the place of the menu too; any other address keeps it, because it is the way back. Who leaves the system with an order that was not paid reads first where it stays. */
 export function Moldura() {
   const { sessao, sair } = useSessao();
   const { pathname } = useLocation();
   const telas = useTelas();
   const soCozinha = useMatch('/cozinha') && sessao?.perfil === 'cozinha';
+  const { venda, enviando, interrompida } = useVenda();
+  const [saindo, perguntar] = useState(false);
+  const registrado = lerRegistrado(venda);
+  const fica = registrado ? `O pedido ${registrado.numero} já foi para a cozinha, e o pagamento não foi confirmado. Se você sair, ele` : (interrompida ?? venda).envio === 'sem resposta' && !enviando ? 'O último pedido foi enviado, e a resposta não chegou. Se ele entrou,' : null;
   useEffect(focarTitulo, [pathname]);
   return (
     <div className="flex h-full">
-      {!soCozinha && <Sidebar storeName={sessao?.loja ?? ''} items={telas} onSignOut={sair} />}
+      {!soCozinha && <Sidebar storeName={sessao?.loja ?? ''} items={telas} onSignOut={fica ? () => perguntar(true) : sair} />}
       <main className="min-w-0 flex-1"><Outlet /></main>
+      <Dialog title="Sair do sistema" open={saindo} onClose={() => perguntar(false)} actions={<><Button onClick={() => perguntar(false)}>Continuar aqui</Button><Button variant="danger" onClick={sair}>Sair e deixar a receber</Button></>}>
+        <p>{fica} fica no Caixa, nos pedidos a receber.</p>
+      </Dialog>
     </div>
   );
 }

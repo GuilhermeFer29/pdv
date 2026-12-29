@@ -6,10 +6,13 @@ import { formatarDinheiro, lerDinheiro } from './formato';
 
 /** One line of the order. It keeps the product as it was when it was touched: the price only changes when the API says that it did. The choices are in the order of the product. */
 export type Linha = { id: number; produto: Produto; unidades: number; remocoes: string[]; adicionais: string[]; observacao: string };
-/** The order being put together. `nome` is what was written, and a client of the register (`cliente`) takes its place. `taxa` is what was typed for the delivery, and `quando`, the time of the last change. `envio` is what came of sending it: nothing yet, a refusal, no answer or the order that the API registered. */
-export type Venda = { identificador: string; tipo: Pedido['tipo']; nome: string; mesa: string; cliente: Cliente | null; endereco: Endereco | null; taxa: string; quando: number; linhas: Linha[]; envio: null | 'recusado' | 'sem resposta' | Pedido };
+/** The order being put together. `nome` is what was written, and a client of the register (`cliente`) takes its place. `taxa` is what was typed for the delivery, and `quando`, the time of the last change. `envio` is what came of sending it: nothing yet, a refusal, no answer or the order that the API registered. `totalCerto` is only there while the API said that a price changed and the new ones did not arrive: the total that it gave or, once the order changes, `null`, because nobody knows it. */
+export type Venda = { identificador: string; tipo: Pedido['tipo']; nome: string; mesa: string; cliente: Cliente | null; endereco: Endereco | null; taxa: string; quando: number; linhas: Linha[]; envio: null | 'recusado' | 'sem resposta' | Pedido; totalCerto?: number | null };
 /** The order as the API registered it: from then on only the payment is left. */
 export const lerRegistrado = ({ envio }: Venda) => (typeof envio === 'object' ? envio : null);
+/** The order with something changed. What was sent and is not refused stays as it is: the API would not recognize it, or would register another. What changes after a refusal is another order. `quando` is the time of the change. */
+export const alterar = (venda: Venda, parte: Partial<Omit<Venda, 'identificador' | 'envio'>>): Venda =>
+  lerRegistrado(venda) || venda.envio === 'sem resposta' ? venda : { ...venda, ...(venda.totalCerto !== undefined && { totalCerto: null }), ...parte, quando: Date.now(), envio: null, identificador: venda.envio ? crypto.randomUUID() : venda.identificador };
 export type Catalogo = { categorias: Categoria[]; produtos: Produto[]; saldos: Map<number, Pick<Saldo, 'saldo' | 'situacao'>>; maisVendidos: number[] };
 
 export const TIPOS = { balcao: 'Balcão', retirada: 'Retirada', entrega: 'Entrega' };
@@ -34,8 +37,12 @@ export const valorDaLinha = (linha: Linha) => escolhidos(linha).reduce((soma, { 
 export const somar = (linhas: readonly Linha[]) => linhas.reduce((soma, linha) => soma + valorDaLinha(linha), 0);
 /** What the delivery costs, in cents: zero when it is free, and `null` while nobody said. */
 export const lerTaxa = ({ tipo, taxa }: Venda) => (tipo === 'entrega' ? lerDinheiro(taxa) : null);
-/** What the customer pays: the items and the delivery. */
-export const somarTudo = (venda: Venda) => somar(venda.linhas) + (lerTaxa(venda) ?? 0);
+/** What the customer has to pay, with the delivery, or `null` while nobody knows it. */
+export const calcularTotal = (venda: Venda) => (venda.totalCerto === undefined ? somar(venda.linhas) + (lerTaxa(venda) ?? 0) : venda.totalCerto);
+/** The product as the catalog has it now. One that left the catalog stays as it was in the order. */
+export const verDeHoje = (produto: Produto, produtos: readonly Produto[] = []) => produtos.find(({ id }) => id === produto.id) ?? produto;
+/** The new prices, in every line. */
+export const trocarPrecos = ({ linhas }: Venda, produtos: readonly Produto[]) => ({ totalCerto: undefined, linhas: linhas.map((linha) => ({ ...linha, produto: verDeHoje(linha.produto, produtos) })) });
 export const escreverEscolhas = ({ remocoes, adicionais, observacao }: Linha) => [...remocoes, ...adicionais.map((nome) => `mais ${nome.toLowerCase()}`), observacao.trim()].filter(Boolean).join(', ');
 
 /** What one unit takes from the stock: a product made of others has no shelf of its own. */
@@ -43,11 +50,11 @@ const gastoDe = ({ id, tipo, receita }: Produto): { ingrediente_id: number | nul
 
 /**
  * How many units of a product can still be sold after what is in the order, and its badge. `resta` is `null` when nothing limits it.
- * It is the count of the API, which has the last word: what it already says is running low or sold out stays so.
+ * It is the count of the API, which has the last word: what it already says is running low or sold out stays so, and it has already taken from the stock what a registered order spends.
  */
-export function verEstoque(linhas: readonly Linha[], { categorias, produtos, saldos }: Omit<Catalogo, 'maisVendidos'>) {
+export function verEstoque(venda: Venda, { categorias, produtos, saldos }: Omit<Catalogo, 'maisVendidos'>) {
   const gasto = new Map<number | null, number>();
-  for (const linha of linhas) {
+  for (const linha of lerRegistrado(venda) ? [] : venda.linhas) {
     if (categorias.find(({ id }) => id === linha.produto.categoria_id)?.controla_estoque === false) continue;
     for (const { ingrediente_id, quantidade } of [...gastoDe(linha.produto), ...escolhidos(linha)]) gasto.set(ingrediente_id, (gasto.get(ingrediente_id) ?? 0) + (quantidade ?? 0) * linha.unidades);
   }
@@ -97,7 +104,8 @@ export function escolherProdutos(catalogo: Omit<Catalogo, 'saldos'>, busca: stri
 
 /** Why the order cannot be received yet, or `null`. */
 export function porQueNaoRecebe(venda: Venda): string | null {
-  const { tipo, nome, cliente, endereco, linhas } = venda;
+  const { tipo, nome, cliente, endereco, linhas, totalCerto } = venda;
+  if (totalCerto === null) return 'Um preço mudou, e os preços novos ainda não chegaram. Espere um instante.';
   if (!linhas.length) return 'O pedido está vazio. Toque em um produto para começar.';
   if (linhas.length > MAIS_LINHAS) return `Cabem até ${MAIS_LINHAS} linhas num pedido. Tire alguma e faça outro pedido com ela.`;
   if (linhas.some(({ unidades }) => unidades > MAIS_UNIDADES)) return `Cabem até ${MAIS_UNIDADES} unidades numa linha. Diminua a quantidade.`;
@@ -116,7 +124,7 @@ export const montarPedido = (venda: Venda): DadosDoPedido => {
   const { identificador, tipo, nome, mesa, cliente, endereco, linhas } = venda;
   return {
     identificador, tipo, nome: cliente ? '' : nome, mesa: tipo === 'balcao' ? mesa : null, cliente_id: cliente?.id,
-    ...(tipo === 'entrega' && { endereco: endereco!, taxa_de_entrega_centavos: lerTaxa(venda) ?? 0 }), total_centavos: somarTudo(venda),
+    ...(tipo === 'entrega' && { endereco: endereco!, taxa_de_entrega_centavos: lerTaxa(venda) ?? 0 }), total_centavos: calcularTotal(venda) ?? 0,
     itens: linhas.map(({ produto, unidades, remocoes, adicionais, observacao }) => ({ produto_id: produto.id, unidades, remocoes, adicionais, observacao })),
   };
 };
@@ -125,7 +133,7 @@ export const montarPedido = (venda: Venda): DadosDoPedido => {
 export type Interrompida = { taxa: string; quando: number; envio: 'recusado' | 'sem resposta' | null; enviado: Omit<DadosDoPedido, 'endereco'> };
 export const interromper = (venda: Venda): Interrompida => {
   const { endereco, ...enviado } = montarPedido(venda);
-  return { taxa: venda.taxa, quando: venda.quando, envio: lerRegistrado(venda) ? null : venda.envio as Interrompida['envio'], enviado };
+  return { taxa: venda.taxa, quando: venda.quando, envio: typeof venda.envio === 'string' ? venda.envio : null, enviado };
 };
 /** The sale as it was left, by the catalog of today. What was sent and had no answer comes back exactly as it went, with the total of then: it is how the API recognizes it. */
 export function retomar({ taxa, quando, envio, enviado }: Interrompida, cliente: Cliente | null, produtos: readonly Produto[], acabou: (produto: Produto) => boolean): { venda: Venda; faltas: string[] } {

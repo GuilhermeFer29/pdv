@@ -11,10 +11,10 @@ import { comLetras } from '../clientes/JanelaDoCliente';
 import { Escolhas } from './JanelaDoItem';
 
 const [GRATIS, SEM_TAXA] = ['Grátis', '0,00'];
-type DoCliente = { parado: boolean; onChoose: (cliente: Cliente | null) => void; onRepeat: (pedido: PedidoDoCliente) => void };
+type DoCliente = { travado: boolean; onChoose: (cliente: Cliente | null) => void; onRepeat: (pedido: PedidoDoCliente) => void };
 
-/** Who was chosen in the register. The last order is already here when the button is touched, and it comes back only once: a second touch would ask for everything twice. */
-function ClienteEscolhido({ cliente, parado, onChoose, onRepeat }: DoCliente & { cliente: Cliente }) {
+/** Who was chosen in the register. The last order is already here when the button is touched, and it comes back only once: a second touch would ask for everything twice. `travado`: the order was already sent, and does not change. */
+function ClienteEscolhido({ cliente, travado, onChoose, onRepeat }: DoCliente & { cliente: Cliente }) {
   const [repetido, setRepetido] = useState(false);
   const { dados, atualizar, pagina: { failure } } = useCadastro(useCallback(() => listarPedidosDoCliente(cliente.id), [cliente.id]));
   const ultimo = dados?.[0];
@@ -26,7 +26,7 @@ function ClienteEscolhido({ cliente, parado, onChoose, onRepeat }: DoCliente & {
       </div>
       {failure
         ? <Button onClick={() => void atualizar()}>Buscar o último pedido de novo</Button>
-        : <Button disabled={!ultimo || repetido} onClick={() => { onRepeat(ultimo!); setRepetido(!parado); }}>{repetido ? 'Último pedido repetido' : dados && !ultimo ? 'Nenhum pedido para repetir' : 'Repetir último pedido'}</Button>}
+        : <Button disabled={!ultimo || repetido} onClick={() => { onRepeat(ultimo!); setRepetido(!travado); }}>{repetido ? 'Último pedido repetido' : dados && !ultimo ? 'Nenhum pedido para repetir' : 'Repetir último pedido'}</Button>}
     </>
   );
 }

@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import type { PedidoDoCliente } from '../../src/api/clientes';
 import type { Produto } from '../../src/api/produtos';
-import { acharEnviado, aceitaDepois, adicionar, escreverEscolhas, interromper, juntarIguais, montarPedido, paraQuem, porQueNaoRecebe, refazer, retomar, somar, somarTudo, valorDaLinha, verEstoque, type Linha, type Venda } from '../../src/venda';
+import { acharEnviado, aceitaDepois, adicionar, alterar, calcularTotal, escreverEscolhas, interromper, juntarIguais, montarPedido, paraQuem, porQueNaoRecebe, refazer, retomar, somar, trocarPrecos, valorDaLinha, verEstoque, type Linha, type Venda } from '../../src/venda';
 
 const produto = (id: number, nome: string, categoria_id: number | null, mais: object = {}) => ({ id, nome, categoria_id, preco_centavos: 1000, tipo: 'unidade', estoque_minimo: 0, disponivel: null, situacao: 'ok', vendavel: true, ativo: true, receita: [], remocoes: [], adicionais: [], ...mais }) as unknown as Produto;
 const LATA = produto(7, 'Refrigerante lata', 2, { preco_centavos: 700, disponivel: 5, estoque_minimo: 2000 });
@@ -12,6 +12,7 @@ const venda = (mais: Partial<Venda>): Venda => ({ identificador: 'a', tipo: 'bal
 const CASA = { logradouro: 'Rua das Flores', numero: '120', bairro: 'Centro', complemento: '', referencia: '' };
 const MARIA = { id: 31, nome: 'Maria da Silva', telefone: '43999990000', observacao: '', enderecos: [CASA] };
 const entrega = (mais: Partial<Venda> = {}) => venda({ tipo: 'entrega', cliente: MARIA, endereco: CASA, taxa: '8', ...mais });
+const REGISTRADO = { numero: 48 } as Venda['envio'];
 const ESCOLHAS = { remocoes: ['sem cebola'], adicionais: ['Bacon extra'], observacao: 'bem passado' };
 const catalogo = {
   categorias: [{ id: 1, nome: 'Lanches', ordem: 1, controla_estoque: false }, { id: 2, nome: 'Bebidas', ordem: 2, controla_estoque: true }],
@@ -40,7 +41,21 @@ it.each([
   ['um combo, que gasta a receita', [linha(COMBO)], COMBO, 3, 'ok'], ['um combo com adicional', [linha(COMBO, 1, ESCOLHAS)], COMBO, 2, 'low'], ['lanches que não controlam estoque', [linha(LANCHE, 90)], COMBO, 4, 'ok'], ['combos demais', [linha(COMBO, 9)], LANCHE, null, 'ok'],
   ['nada, e a API diz que está acabando', [], { ...LATA, situacao: 'acabando' as const }, 5, 'low'], ['nada, e a API diz que acabou', [], { ...LATA, disponivel: 0 }, 0, 'out'],
 ] as const)('com %s no pedido, o que resta e o selo contam o que ele gasta', (_, linhas, qual, resta, selo) => {
-  expect(verEstoque(linhas, catalogo)(qual)).toEqual({ resta, selo });
+  expect(verEstoque(venda({ linhas: [...linhas] }), catalogo)(qual)).toEqual({ resta, selo });
+  expect(verEstoque(venda({ linhas: [...linhas], envio: REGISTRADO }), catalogo)(qual), 'a API já tirou do estoque o que foi registrado').toEqual(verEstoque(venda({ linhas: [] }), catalogo)(qual));
+});
+
+it('o que foi enviado não muda, e o que muda depois de uma recusa é outro pedido', () => {
+  for (const envio of ['sem resposta', REGISTRADO] as const) expect(alterar(venda({ envio }), { nome: 'Rosa' })).toEqual(venda({ envio }));
+  expect([alterar(venda({}), { nome: 'Rosa' }), alterar(venda({ envio: 'recusado' }), { nome: 'Rosa' })].map(({ nome, envio, identificador }) => [nome, envio, identificador === 'a'])).toEqual([['Rosa', null, true], ['Rosa', null, false]]);
+});
+
+it('com os preços velhos, o total é o que a API disse, até o pedido mudar: aí ninguém sabe, e não dá para receber até os novos chegarem', () => {
+  const recusada = venda({ totalCerto: 900 });
+  expect([calcularTotal(recusada), montarPedido(recusada).total_centavos, porQueNaoRecebe(recusada)]).toEqual([900, 900, null]);
+  const mudada = alterar(recusada, { linhas: [linha(LATA, 2)] });
+  expect([calcularTotal(mudada), porQueNaoRecebe(mudada)]).toEqual([null, 'Um preço mudou, e os preços novos ainda não chegaram. Espere um instante.']);
+  expect(calcularTotal(alterar(mudada, trocarPrecos(mudada, [{ ...LATA, preco_centavos: 900 }])))).toBe(1800);
 });
 
 it('a entrega soma a taxa escrita e leva o cliente, pelo número, e o endereço; nos outros tipos, nem taxa nem endereço vão', () => {
@@ -48,7 +63,7 @@ it('a entrega soma a taxa escrita e leva o cliente, pelo número, e o endereço;
     identificador: 'a', tipo: 'entrega', nome: '', mesa: null, cliente_id: 31, endereco: CASA, taxa_de_entrega_centavos: 800, total_centavos: 1500, itens: [{ produto_id: 7, unidades: 1, remocoes: [], adicionais: [], observacao: '' }],
   });
   expect(montarPedido(entrega({ tipo: 'retirada' }))).toEqual({ identificador: 'a', tipo: 'retirada', nome: '', mesa: null, cliente_id: 31, total_centavos: 700, itens: [expect.anything()] });
-  expect(['', 'abc', '0', '0,00', '5,5', 'R$ 1.000,00'].map((taxa) => somarTudo(entrega({ taxa })))).toEqual([700, 700, 700, 700, 1250, 100_700]);
+  expect(['', 'abc', '0', '0,00', '5,5', 'R$ 1.000,00'].map((taxa) => calcularTotal(entrega({ taxa })))).toEqual([700, 700, 700, 700, 1250, 100_700]);
 });
 
 it('na entrega diz o que falta, na ordem em que se resolve: o cliente, o endereço e a taxa', () => {
@@ -78,7 +93,7 @@ it('o que fica no navegador não tem nada do cadastro de clientes, e a venda vol
   const hoje = [{ ...LANCHE, preco_centavos: 2500, adicionais: [] }, { ...LATA, ativo: false }];
   const { venda: volta, faltas } = retomar(guardar({ envio: 'recusado' }), MARIA, hoje, () => false);
   expect(volta).toMatchObject({ identificador: 'a', tipo: 'entrega', cliente: MARIA, endereco: null, taxa: '8', quando: 5, envio: 'recusado', linhas: [{ unidades: 2, adicionais: [], observacao: 'bem passado' }] });
-  expect([somarTudo(volta), faltas]).toEqual([5800, ['Pão de açaí não tem mais “sem cebola”', 'Pão de açaí não tem mais “Bacon extra”', 'Refrigerante lata não está mais à venda']]);
+  expect([calcularTotal(volta), faltas]).toEqual([5800, ['Pão de açaí não tem mais “sem cebola”', 'Pão de açaí não tem mais “Bacon extra”', 'Refrigerante lata não está mais à venda']]);
   const enviada = guardar({ envio: 'sem resposta' });
   expect(montarPedido({ ...retomar(enviada, MARIA, hoje, () => true).venda, endereco: CASA })).toEqual({ ...enviada.enviado, endereco: CASA });
   expect(guardar({ tipo: 'balcao', cliente: null, mesa: '4' })).toMatchObject({ enviado: { nome: 'Rosa', mesa: '4' } });
