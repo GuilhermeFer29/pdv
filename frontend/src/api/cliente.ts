@@ -36,13 +36,13 @@ function escreverErro(dados: unknown): string {
 }
 
 /**
- * Every call to the API goes through here: a GET, or a POST when there is a body. What goes wrong is always an ErroDaApi, with status 0 when no answer came.
+ * Every call to the API goes through here: a GET, or a POST when there is a body and no other `metodo`. What goes wrong is always an ErroDaApi, with status 0 when no answer came.
  * `semSessao` is for the call that opens the session: it takes no token, and its 401 is a wrong password, not a session that ended.
  */
-export async function api<T>(caminho: string, { corpo, semSessao = false }: { corpo?: unknown; semSessao?: boolean } = {}): Promise<T> {
+export async function api<T>(caminho: string, { corpo, metodo = corpo === undefined ? 'GET' : 'POST', semSessao = false }: { corpo?: unknown; metodo?: 'GET' | 'POST' | 'PUT'; semSessao?: boolean } = {}): Promise<T> {
   const token = semSessao ? undefined : lerSessao()?.token;
   const resposta = await fetch(`/api${caminho}`, {
-    method: corpo === undefined ? 'GET' : 'POST',
+    method: metodo,
     headers: { ...(corpo !== undefined && { 'Content-Type': 'application/json' }), ...(token && { Authorization: `Bearer ${token}` }) },
     body: JSON.stringify(corpo),
   }).catch(() => null);

@@ -69,15 +69,15 @@ test('só com o teclado a pessoa erra a senha, entra e sai, e a senha não fica 
   await expect(botao(page)).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL('/');
-  await expect(page.getByRole('heading', { name: EU.loja })).toBeVisible();
-  await expect(page.getByText(EU.nome)).toBeVisible();
+  await expect(page.getByRole('navigation').getByText(EU.loja)).toBeVisible();
+  await expect(page.getByRole('heading', { name: EU.nome })).toBeFocused();
   expect(api.pedidos.map((pedido) => [pedido.method(), pedido.postDataJSON()])).toEqual(Array(2).fill(['POST', { email: EMAIL, senha: SENHA }]));
   expect(await guardada(page)).toEqual(SESSAO);
   await semSenha();
 
   await page.reload();
-  await expect(sair(page)).toBeVisible();
-  await page.keyboard.press('Tab');
+  await expect(page.getByRole('heading', { name: EU.nome })).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
   await expect(sair(page)).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL('/entrar');
