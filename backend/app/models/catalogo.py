@@ -35,12 +35,19 @@ class Category(SQLModel, table=True):
 
 class Product(SQLModel, table=True):
     __tablename__ = "produtos"
+    # O código não se repete na loja; duas lojas podem ter o mesmo. O índice deixa de fora quem não tem código também para que trocar
+    # um código não espere pelas gravações que só apontam para o produto: com um índice completo, o PostgreSQL usa uma trava mais forte.
+    __table_args__ = (Index("produtos_codigo_unico_na_loja", "loja_id", "codigo_de_barras", unique=True, postgresql_where=text("codigo_de_barras IS NOT NULL")),)
 
     id: int | None = Field(default=None, primary_key=True)
     loja_id: int = Field(foreign_key="lojas.id", index=True)
     categoria_id: int | None = Field(default=None, foreign_key="categorias.id")
     nome: str = Field(max_length=120)
+    # Texto, porque os zeros à esquerda contam.
+    codigo_de_barras: str | None = Field(default=None, max_length=14)
     preco_centavos: int = Field(ge=0)
+    # Quanto a loja paga. Só o dono vê. Vazio quando ele não informou, que é diferente de custar zero.
+    custo_centavos: int | None = Field(default=None, ge=0)
     unidade: Unidade
     tipo: TipoProduto
     # Em milésimos da unidade.

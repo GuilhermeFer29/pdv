@@ -5,9 +5,9 @@ from fastapi import HTTPException, status
 from sqlalchemy.exc import IntegrityError
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from app.deps import MAIOR_ID, buscar_da_loja, da_loja
-from app.models import Addon, Category, Product, RecipeItem, TipoProduto
-from app.schemas.produtos import CategoriaDados, ProdutoDados, ProdutoSaida
+from app.deps import MAIOR_ID, Contexto, buscar_da_loja, da_loja
+from app.models import Addon, Category, Perfil, Product, RecipeItem, TipoProduto
+from app.schemas.produtos import CategoriaDados, ProdutoDados, ProdutoDoDono, ProdutoSaida
 from app.services.estoque import UMA_UNIDADE, calcular_disponivel, controla_estoque, listar_com_saldo, segurar_desligadas, somar_livro
 
 
@@ -28,16 +28,19 @@ async def salvar_categoria(session: AsyncSession, loja_id: int, dados: Categoria
     return categoria
 
 
-def _montar(produto: Product, receita: list[RecipeItem], adicionais: list[Addon], saldos: dict[int, int], produtos: dict[int, Product], desligadas: set[int | None]) -> ProdutoSaida:
+def _montar[Saida: ProdutoSaida](saida: type[Saida], produto: Product, receita: list[RecipeItem], adicionais: list[Addon], saldos: dict[int, int], produtos: dict[int, Product], desligadas: set[int | None]) -> Saida:
     # O composto não tem prateleira própria: ele gasta os ingredientes. O adicional é escolha de quem compra, e não entra na conta.
     gasto = {produto.id: UMA_UNIDADE} if produto.tipo is TipoProduto.UNIDADE else {item.ingrediente_id: item.quantidade for item in receita}
     disponivel, situacao = calcular_disponivel(produto, gasto, saldos, produtos, desligadas)
     calculados = {"controla_estoque": controla_estoque(produto, desligadas), "disponivel": disponivel, "situacao": situacao, "receita": receita, "adicionais": adicionais}
-    return ProdutoSaida.model_validate(produto.model_dump() | calculados, from_attributes=True)
+    return saida.model_validate(produto.model_dump() | calculados, from_attributes=True)
 
 
-async def listar_produtos(session: AsyncSession, loja_id: int) -> list[ProdutoSaida]:
+async def listar_produtos(session: AsyncSession, contexto: Contexto) -> list[ProdutoDoDono] | list[ProdutoSaida]:
     """Três consultas, tenha a loja um produto ou mil: os produtos com os saldos e as categorias, as receitas e os adicionais."""
+    loja_id = contexto.loja_id
+    # O custo é só do dono: para os outros perfis o campo nem existe na resposta.
+    saida = ProdutoDoDono if contexto.usuario.perfil is Perfil.DONO else ProdutoSaida
     produtos, saldos, desligadas = await listar_com_saldo(session, loja_id)
     por_numero = {produto.id: produto for produto in produtos}
     # As linhas da loja inteira, separadas por produto e na ordem em que foram gravadas.
@@ -45,7 +48,7 @@ async def listar_produtos(session: AsyncSession, loja_id: int) -> list[ProdutoSa
     for tabela, do_produto in ((RecipeItem, receitas), (Addon, adicionais)):
         for linha in (await session.exec(da_loja(tabela, loja_id).order_by(tabela.id))).all():
             do_produto[linha.produto_id].append(linha)
-    return [_montar(produto, receitas[produto.id], adicionais[produto.id], saldos, por_numero, desligadas) for produto in produtos]
+    return [_montar(saida, produto, receitas[produto.id], adicionais[produto.id], saldos, por_numero, desligadas) for produto in produtos]
 
 
 def _recusar(motivo: str) -> HTTPException:
@@ -82,8 +85,15 @@ async def _conferir_ingredientes(session: AsyncSession, loja_id: int, dados: Pro
     return travados
 
 
-async def salvar_produto(session: AsyncSession, loja_id: int, dados: ProdutoDados, produto_id: int | None = None) -> ProdutoSaida:
-    """Sem número, cria o produto; com número, troca o cadastro inteiro do que já existe na loja."""
+async def _codigo_repetido(session: AsyncSession, loja_id: int, codigo: str | None) -> HTTPException:
+    outro = (await session.exec(da_loja(Product, loja_id).where(Product.codigo_de_barras == codigo))).first()
+    # Entre a recusa do banco e esta consulta, o outro produto pode ter largado o código.
+    de_quem = f"do produto {outro.nome}" if outro else "de outro produto"
+    return HTTPException(status_code=status.HTTP_409_CONFLICT, detail=f"Este código de barras já é {de_quem}")
+
+
+async def salvar_produto(session: AsyncSession, loja_id: int, dados: ProdutoDados, produto_id: int | None = None) -> ProdutoDoDono:
+    """Sem número, cria o produto; com número, troca o cadastro inteiro do que já existe na loja. A resposta traz o custo: só o dono cadastra."""
     produto = Product(loja_id=loja_id) if produto_id is None else await buscar_da_loja(session, Product, produto_id, loja_id, "Produto não encontrado")
     if dados.categoria_id is not None:
         # A categoria de outra loja recebe o mesmo 404 de uma que não existe.
@@ -98,11 +108,18 @@ async def salvar_produto(session: AsyncSession, loja_id: int, dados: ProdutoDado
         for antiga in (await session.exec(da_loja(tabela, loja_id).where(tabela.produto_id == produto_id))).all():
             await session.delete(antiga)
     session.add(produto.sqlmodel_update(dados.model_dump(exclude={"receita", "adicionais"})))
-    # As linhas antigas saem do banco antes de as novas entrarem, e o produto novo ganha o seu número.
-    await session.flush()
+    try:
+        # As linhas antigas saem do banco antes de as novas entrarem, e o produto novo ganha o seu número.
+        await session.flush()
+    except IntegrityError as erro:
+        # Quem garante o código único na loja é o banco: vale também para dois cadastros ao mesmo tempo. Outra recusa dele não é culpa do código.
+        if "produtos_codigo_unico_na_loja" not in str(erro.orig):
+            raise
+        await session.rollback()
+        raise await _codigo_repetido(session, loja_id, dados.codigo_de_barras) from None
     receita = [RecipeItem(loja_id=loja_id, produto_id=produto.id, **item.model_dump()) for item in dados.receita]
     adicionais = [Addon(loja_id=loja_id, produto_id=produto.id, **adicional.model_dump()) for adicional in dados.adicionais]
     session.add_all(receita + adicionais)
     desligadas = await segurar_desligadas(session, loja_id, [produto, *travados.values()])
     await session.commit()
-    return _montar(produto, receita, adicionais, saldos, travados, desligadas)
+    return _montar(ProdutoDoDono, produto, receita, adicionais, saldos, travados, desligadas)
