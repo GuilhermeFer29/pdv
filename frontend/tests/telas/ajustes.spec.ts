@@ -297,11 +297,13 @@ test('o relatório de hoje se atualiza sozinho, sem piscar nem perder o foco, e 
     await expect(page.locator(':focus:checked')).toHaveAccessibleName('Maior valor');
   }
   expect(perguntas()).not.toContain('2026-12-29');
-  await page.clock.runFor(10 * 60_000);
+  await page.clock.runFor(8 * 60_000);
+  // This clock also runs the 15 seconds that a call waits for its answer: a jump over midnight would give the question up before it leaves. In short steps, the network keeps up.
+  await expect.poll(async () => { await page.clock.runFor(5_000); return perguntas(); }, { intervals: [200] }).toContain('2026-12-29');
   await expect(page.getByText('Dia 29/12/2026')).toBeVisible();
-  await expect.poll(perguntas).toContain('2026-12-29');
+  api.respostas['/api/relatorios'] = responder(4000); // another value: what is on the screen is the answer of "Ontem", and not the one of before
   await page.getByRole('radio', { name: 'Ontem' }).click();
-  await vendeu('R$ 30,00');
+  await vendeu('R$ 40,00');
   const antes = perguntas().length;
   await page.clock.runFor(5 * 60_000);
   await page.evaluate(() => { document.dispatchEvent(new Event('visibilitychange')); return fetch('/api/eu').catch(() => {}); });
