@@ -8,8 +8,7 @@ const PESSOAS: Item[] = [
   { id: 2, nome: 'Bia Lima', email: 'bia@lanchonete.com.br', perfil: 'atendente', ativo: true },
   { id: 3, nome: 'Caio Dias', email: 'caio@lanchonete.com.br', perfil: 'cozinha', ativo: false },
   { id: 1, nome: 'Davi Reis', email: 'davi@lanchonete.com.br', perfil: 'dono', ativo: true },
-  // The same name as who is in: only the number tells them apart.
-  { id: 4, nome: 'Davi Reis', email: 'davi.pai@lanchonete.com.br', perfil: 'dono', ativo: true },
+  { id: 4, nome: 'Davi Reis', email: 'davi.pai@lanchonete.com.br', perfil: 'dono', ativo: true }, // only the number tells this one from who is in
 ];
 const RUI = { nome: 'Rui Alves', email: 'rui@lanchonete.com.br', perfil: 'atendente', senha: ' lanche na praça' };
 const REPETIDO = 'Já existe um usuário com esse e-mail';
@@ -144,28 +143,28 @@ test('o que falta ou está errado aparece embaixo do campo, também o e-mail rep
 
 test('sem conexão o acesso não é criado duas vezes, e quem muda os dados antes de tentar de novo não lê que deu certo sem ter dado', async ({ page, pessoas }) => {
   await abrir(page);
-  // The first try was saved; it was saved and the password is another now, which the API does not change; the e-mail was already someone's; and nothing was saved, while a person of the same name came in.
-  const homonimo = { ...PESSOAS[0]!, id: 90, nome: RUI.nome };
-  for (const caso of ['gravou', 'gravou e mudou', 'já estava', 'homônimo'] as const) {
-    pessoas.itens = caso === 'já estava' ? [{ ...homonimo, email: RUI.email }, ...PESSOAS] : PESSOAS;
-    pessoas.desvios.POST = caso.startsWith('gravou') ? 'gravou e caiu' : null;
-    pessoas.enviados.length = 0;
+  const outroRui = { ...PESSOAS[0]!, id: 90, nome: RUI.nome };
+  // How the first try ended, who was there before, who came in meanwhile, the password of the second try and whether it may say that it worked.
+  for (const [queda, antes, chegou, senha, criou] of [
+    ['gravou e caiu', [], [], RUI.senha, true],
+    ['gravou e caiu', [], [], 'outra senha', false], // it was saved with the first one, and the API does not change it
+    [null, [{ ...outroRui, email: RUI.email }], [], RUI.senha, false],
+    [null, [], [outroRui], RUI.senha, true],
+  ] as const) {
+    Object.assign(pessoas, { itens: [...antes, ...PESSOAS], enviados: [], desvios: { POST: queda } });
     await page.reload();
     await botao(page, 'Nova pessoa').tap();
     for (const [nome, valor] of Object.entries({ Nome: RUI.nome, 'E-mail': RUI.email, 'Senha inicial': RUI.senha })) await campo(page, nome).fill(valor);
     await perfil(page, 'Atendente').tap();
     await salvarSemConexao(page);
-    pessoas.desvios.POST = caso === 'homônimo' ? undefined : recusa(409, REPETIDO);
-    if (caso === 'homônimo') pessoas.itens = [homonimo, ...PESSOAS];
-    if (caso === 'gravou e mudou') await campo(page, 'Senha inicial').fill('outra senha');
-    const repetida = caso === 'gravou e mudou' || caso === 'já estava';
-    await salvar(page, repetida ? undefined : CRIADO);
-    if (repetida) {
-      await expect(campo(page, 'E-mail'), caso).toHaveAccessibleDescription(REPETIDO);
-      await fecharSemSalvar(page);
-    }
-    await expect(linhas(page), caso).toHaveCount(caso === 'homônimo' ? 6 : 5);
-    expect(pessoas.enviados, caso).toHaveLength(caso === 'gravou' ? 1 : 2);
+    pessoas.itens = [...chegou, ...pessoas.itens];
+    pessoas.desvios.POST = chegou.length ? undefined : recusa(409, REPETIDO);
+    await campo(page, 'Senha inicial').fill(senha);
+    await salvar(page, criou ? CRIADO : undefined);
+    if (!criou) await expect(campo(page, 'E-mail')).toHaveAccessibleDescription(REPETIDO);
+    if (!criou) await fecharSemSalvar(page);
+    await expect(linhas(page)).toHaveCount(5 + chegou.length);
+    expect(pessoas.enviados).toHaveLength(criou && queda ? 1 : 2);
   }
 });
 
@@ -186,8 +185,7 @@ test('desativar pergunta antes, na mesma janela, e só vale para outra pessoa qu
   let responder = () => {};
   pessoas.desvios.POST = new Promise((resolve) => { responder = () => resolve(undefined); });
   for (const nome of ['Desativar acesso', 'Sim, desativar']) await botao(janela(page), nome).tap();
-  // While it is sent, the window neither sends again nor closes.
-  for (const nome of ['Desativando…', 'Não desativar', 'Desativando…']) await botao(janela(page), nome).click({ force: true });
+  for (const nome of ['Desativando…', 'Não desativar', 'Desativando…']) await botao(janela(page), nome).click({ force: true }); // while it is sent, none of them does anything
   await teclar(page, 'Escape');
   await expect(janela(page)).toBeVisible();
   responder();

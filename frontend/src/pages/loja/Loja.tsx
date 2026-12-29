@@ -45,10 +45,7 @@ export function Loja() {
       <Page title="Loja" {...tela.pagina} footer={<Button variant="primary" onClick={() => nova.abrir(PESSOA_NOVA)}>Nova pessoa</Button>}>
         <Card title="Dados da loja">
           <div className="flex flex-wrap items-center justify-between gap-md">
-            <div className="min-w-0">
-              <p className="t-item wrap-anywhere">{loja.nome}</p>
-              <p>Um pedido conta como atrasado a partir de {loja.minutos_atraso} {loja.minutos_atraso === 1 ? 'minuto' : 'minutos'}.</p>
-            </div>
+            <p className="min-w-0 wrap-anywhere"><strong className="t-item">{loja.nome}</strong><br />Um pedido conta como atrasado a partir de {loja.minutos_atraso} {loja.minutos_atraso === 1 ? 'minuto' : 'minutos'}.</p>
             <Button onClick={() => daLoja.abrir({ id: 1, nome: loja.nome, minutos: String(loja.minutos_atraso) })}>Editar loja</Button>
           </div>
         </Card>

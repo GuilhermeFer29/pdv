@@ -10,14 +10,9 @@ import { TextField } from '../../components/TextField';
 import { formatarTelefone } from '../../formato';
 import { abrirFicha, CamposDoCliente, conferirCliente, FICHA_NOVA, type FichaDeCliente } from './CamposDoCliente';
 
-/** How long without a key, in milliseconds, until what was typed is searched. */
-const PAUSA = 300;
-
-function contarAchados(busca: string, quantos: number) {
-  if (!busca) return 'Últimos cadastrados';
-  if (quantos >= MAIS_NA_BUSCA) return `Os ${MAIS_NA_BUSCA} mais novos. Digite mais para achar outro.`;
-  return quantos === 0 ? 'Ninguém encontrado' : `${quantos} ${quantos === 1 ? 'cliente encontrado' : 'clientes encontrados'}`;
-}
+const PAUSA = 300; // how long without a key, in milliseconds, until what was typed is searched
+const contarAchados = (quantos: number) =>
+  quantos >= MAIS_NA_BUSCA ? `Os ${MAIS_NA_BUSCA} mais novos. Digite mais para achar outro.` : quantos === 0 ? 'Ninguém encontrado' : `${quantos} ${quantos === 1 ? 'cliente encontrado' : 'clientes encontrados'}`;
 
 /** Who buys from the store, found by a piece of the name or of the phone. What is typed stays in this screen only: a client never goes to the address of the page. */
 export function Clientes() {
@@ -46,7 +41,7 @@ export function Clientes() {
         search={<TextField label="Buscar por nome ou telefone" autoComplete="off" maxLength={120} value={digitado} onChange={(evento) => setDigitado(evento.target.value)} />}
         footer={<Button variant="primary" onClick={() => ficha.abrir(FICHA_NOVA)}>Novo cliente</Button>}>
         <Card>
-          <h2 className="mb-md t-section"><span role="status">{procurando ? 'Procurando…' : contarAchados(respondida.busca, clientes.length)}</span></h2>
+          <h2 className="mb-md t-section"><span role="status">{procurando ? 'Procurando…' : respondida.busca ? contarAchados(clientes.length) : 'Últimos cadastrados'}</span></h2>
           <Table label="Clientes" rows={clientes} rowKey={({ id }) => id} onOpen={(cliente) => ficha.abrir(abrirFicha(cliente))}
             empty={respondida.busca ? 'Confira o que foi digitado ou faça o cadastro agora.' : 'Nenhum cliente no cadastro ainda. Toque em Novo cliente para cadastrar o primeiro.'}
             columns={[

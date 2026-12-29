@@ -7,10 +7,9 @@ import { PERFIS } from './CamposDaLoja';
 
 /** `certeza` is the second step: the person asked to turn the access off, and the window asks if it is really that. */
 export type FichaDeAcesso = { id: number; pessoa: Pessoa; certeza: boolean };
-type Props = Pick<ReturnType<typeof useFicha<FichaDeAcesso, Pessoa>>, 'valores' | 'mudar' | 'janela'> & { euMesmo: boolean };
 
 /** Who the person is and the only thing that can be done about it: to turn the access off, which asks first, here itself. At each step the focus goes to the button that takes the place of the last one. */
-export function JanelaDaPessoa({ valores, mudar, janela: { open, sending, error, onSave, onClose }, euMesmo }: Props) {
+export function JanelaDaPessoa({ valores, mudar, janela: { open, sending, error, onSave, onClose }, euMesmo }: Pick<ReturnType<typeof useFicha<FichaDeAcesso, Pessoa>>, 'valores' | 'mudar' | 'janela'> & { euMesmo: boolean }) {
   const { pessoa, certeza } = valores ?? {};
   return (
     // Like the FormDialog: while it sends, it does not close.

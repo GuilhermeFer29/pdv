@@ -13,8 +13,7 @@ export const PERFIS: Record<Perfil, { nome: string; faz: string }> = {
   cozinha: { nome: 'Cozinha', faz: 'vê os pedidos e avisa quando ficam prontos.' },
 };
 const ESCOLHAS = (Object.keys(PERFIS) as Perfil[]).map((value) => ({ value, label: PERFIS[value].nome }));
-// The limits of the API.
-const [MAIS_MINUTOS, MENOR_NOME, MENOR_SENHA] = [240, 2, 8];
+const [MAIS_MINUTOS, MENOR_NOME, MENOR_SENHA] = [240, 2, 8]; // the limits of the API
 // The API has the last word about an e-mail: this one catches what was left half typed.
 const EMAIL = /^[\w%+-]+(\.[\w%+-]+)*@[\w-]+(\.[\w-]+)+$/;
 

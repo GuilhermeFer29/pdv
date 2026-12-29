@@ -6,8 +6,7 @@ import { Button } from '../../components/Button';
 import { TextField } from '../../components/TextField';
 import { formatarDinheiro, formatarTelefone, lerTelefone } from '../../formato';
 
-// The limit of the API.
-const MAIS_ENDERECOS = 5;
+const MAIS_ENDERECOS = 5; // the limit of the API
 const ENDERECO_NOVO: Endereco = { logradouro: '', numero: '', bairro: '', complemento: '', referencia: '' };
 
 /** The client as it is typed: the phone is the words of the person until it is saved. */
@@ -23,8 +22,7 @@ export function conferirCliente({ nome, telefone, observacao, enderecos }: Ficha
   const erros: Erros<FichaDeCliente> = {
     nome: exigir(nome, 'Digite o nome.'),
     telefone: lido ? undefined : 'Digite o telefone com DDD, como (43) 99999-0000.',
-    // Each address writes its own sentences.
-    enderecos: enderecos.some((endereco) => Object.values(conferirEndereco(endereco)).some(Boolean)) ? 'Falta algo num endereço.' : undefined,
+    enderecos: enderecos.some((endereco) => Object.values(conferirEndereco(endereco)).some(Boolean)) ? 'Falta algo num endereço.' : undefined, // each address writes its own sentences
   };
   const dados: DadosDoCliente = {
     nome: nome.trim(), telefone: lido ?? '', observacao: observacao.trim(),

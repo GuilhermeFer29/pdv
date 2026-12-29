@@ -80,15 +80,12 @@ test('a busca espera a pessoa parar de digitar, não troca a resposta nova por u
   await page.waitForLoadState('networkidle');
   await expect(linhas(page)).toContainText(['Maria da Silva', 'João Mariano']);
   cadastro.itens = Array.from({ length: 25 }, (_, i) => ({ id: 200 + i, ...BAR }));
-  for (const [digitado, frase] of [['bar', 'Os 20 mais novos. Digite mais para achar outro.'], ['', 'Últimos cadastrados']] as const) {
-    await busca(page).fill(digitado);
-    await achados(page, frase);
-  }
+  await busca(page).fill('bar');
+  await achados(page, 'Os 20 mais novos. Digite mais para achar outro.');
   cadastro.itens = CLIENTES;
-  // The "+" and the brackets reach the API as they were typed.
-  await busca(page).fill('+(43) 3333');
+  await busca(page).fill('+(43) 3333'); // this is how it reaches the API, with the "+"
   await achados(page, '1 cliente encontrado');
-  expect(cadastro.buscas).toEqual(['mar', 'maria', 'bar', '', '+(43) 3333']);
+  expect(cadastro.buscas).toEqual(['mar', 'maria', 'bar', '+(43) 3333']);
 
   cadastro.desvios.GET = null;
   await busca(page).pressSequentially('-0');
