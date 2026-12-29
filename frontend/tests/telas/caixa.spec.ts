@@ -30,7 +30,7 @@ test('fechado, o botão pergunta quanto há na gaveta e abre; aberto, a tela diz
   await digitar(page, ['10000', 'Enter']); // a code that is read ends with Enter: only the button opens
   expect(loja.enviados).toEqual([]);
   await digitar(page, ['Tab', 'Enter'], { certo: 'Caixa aberto por Davi Reis, com R$ 100,00 na gaveta.', foco: botao(page, 'Fechar caixa') });
-  await expect(page.locator('dl > div')).toHaveText(['Aberto por Davi Reis28/12/2026 às 08:02', 'Dinheiro na gaveta ao abrirR$ 100,00']);
+  await expect(page.locator('dl > div')).toHaveText(['Aberto por Davi Reis28/12/2026 08:02', 'Dinheiro na gaveta ao abrirR$ 100,00']);
   Object.assign(loja, { caixa: null, desvios: { 'caixa/abrir': 'gravou e caiu' } });
   await page.reload();
   await tocar(page, ['Abrir caixa', '5', '0', '00', 'Abrir caixa com R$ 50,00'], { duvida: 'Não sabemos se o caixa abriu.' });
@@ -110,7 +110,7 @@ test('fechar: a pessoa digita o que contou, vê o que vai acontecer e confirma, 
     await expect(janela(page).locator('.t-title').last()).toHaveText(resultado);
     await expect(conta(page)).toHaveText([
       'Dinheiro na gaveta ao abrirR$ 100,00', 'Dinheiro recebidoR$ 250,00', 'Dinheiro devolvido-R$ 20,00', 'SuprimentosR$ 30,00', 'Sangrias-R$ 80,00', 'Deveria ter na gavetaR$ 280,00', `Contado na gaveta${contado}`,
-      'Pix recebidoR$ 1.234,50', 'Débito recebidoR$ 41,00', 'Crédito recebidoR$ 52,00', 'Pedidos que ficaram a receber3', 'Aberto por Ana Souza28/12/2026 às 08:02', 'Fechado por Davi Reis28/12/2026 às 19:30',
+      'Pix recebidoR$ 1.234,50', 'Débito recebidoR$ 41,00', 'Crédito recebidoR$ 52,00', 'Pedidos que ficaram a receber3', 'Aberto por Ana Souza28/12/2026 08:02', 'Fechado por Davi Reis28/12/2026 19:30',
     ]);
     await digitar(page, ['Escape'], { foco: botao(page, 'Abrir caixa') });
     await expect(page.getByText(FECHADO)).toBeVisible();
@@ -150,9 +150,9 @@ test('os pedidos a receber dizem o número, para quem, há quanto tempo, que and
   await expect(page.getByText('Últimos fechamentos')).toHaveCount(0);
   expect(pedidas.filter((url) => url.endsWith('/api/caixas'))).toEqual([]);
   await abrir(page, DONO);
-  await expect(linhas(page)).toHaveText(['Faltou R$ 5,00', 'Sobrou R$ 2,00', 'Bateu'].map((resultado) => `28/12/2026 às 19:30Ana SouzaDavi Reis${resultado}`));
+  await expect(linhas(page)).toHaveText(['Faltou R$ 5,00', 'Sobrou R$ 2,00', 'Bateu'].map((resultado) => `28/12/2026 19:30Ana SouzaDavi Reis${resultado}`));
   await linhas(page).nth(1).getByRole('button').tap();
-  await expect(janela(page)).toContainText(/^Fechamento de 28\/12\/2026 às 19:30FecharSobrou R\$ 2,00/);
+  await expect(janela(page)).toContainText(/^Fechamento de 28\/12\/2026 19:30FecharSobrou R\$ 2,00/);
   await expect(conta(page)).toHaveCount(13);
   await digitar(page, ['Escape'], { foco: linhas(page).nth(1).getByRole('button') });
   // Without the answer nobody knows whether it is open: there is nothing to open or to close.

@@ -85,9 +85,6 @@ export function lerTelefone(texto: string): string | null {
 /** "43999990000" the way it is read: "(43) 99999-0000". */
 export const formatarTelefone = (algarismos: string): string => algarismos.replace(/^(\d{2})(\d{4,5})(\d{4})$/, '($1) $2-$3');
 
-/** An instant of the API as "28/12/2026 às 08:02", in the time of Brasília, wherever the computer thinks it is. */
-export const formatarMomento = (instante: string): string => new Date(instante).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Sao_Paulo' }).replace(', ', ' às ');
-
 /** How long ago, in whole parts: "8 min", "2 h 5 min", "3 dias". A clock that is behind the one of the API counts as now. */
 export function formatarEspera(instante: string, agora: number): string {
   const minutos = Math.max(0, Math.floor((agora - Date.parse(instante)) / 60_000));
