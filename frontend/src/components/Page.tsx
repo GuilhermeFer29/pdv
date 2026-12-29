@@ -16,7 +16,7 @@ export function Page({ title, actions, footer, notice, loading = false, failure,
   const titleId = useId();
   const ready = !loading && !failure;
   return (
-    <section aria-labelledby={titleId} className="flex h-full w-full min-w-0 flex-col">
+    <section aria-labelledby={titleId} className="flex h-full w-full flex-col">
       <div className="min-h-0 flex-1 overflow-y-auto p-xl [scrollbar-gutter:stable]">
         <div className={`grid grid-cols-1 gap-xl ${COLUMN}`}>
           <header className="flex min-h-touch flex-wrap items-center justify-between gap-md">
