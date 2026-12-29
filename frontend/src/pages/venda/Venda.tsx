@@ -43,8 +43,7 @@ export function Venda() {
   const motivo = porQueNaoRecebe(venda);
   const parado = registrado ? `O pedido ${registrado.numero} já foi para a cozinha, e o pagamento não foi confirmado. Receba agora, ou toque em Receber depois para começar outro.`
     : venda.envio === 'sem resposta' ? 'Este pedido foi enviado, e a resposta não chegou. Toque em Receber para saber se ele entrou: nada entra duas vezes.' : null;
-  // The best sellers change at each sale, and the hand learns where they are: their order is the one of when the screen opened.
-  const [maisVendidos, fixar] = useState<number[]>([]);
+  const [maisVendidos, fixar] = useState<number[]>([]); // they change at each sale, and the hand learns where they are: the order is the one of when the screen opened
   if (dados && !maisVendidos.length && dados.maisVendidos.length) fixar(dados.maisVendidos);
   const catalogo = dados && { ...dados, maisVendidos };
   const estoque = catalogo && verEstoque(linhas, catalogo);

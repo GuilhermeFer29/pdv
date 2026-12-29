@@ -169,9 +169,11 @@ test('outro toque no produto soma, e o segundo toque no mesmo ponto nunca faz ou
     const { x, y, width, height } = (await alvo.boundingBox())!;
     for (let vez = 0; vez < 2; vez += 1) await page.touchscreen.tap(x + width / 2, y + height / 2);
   };
-  await page.setViewportSize({ width: 1366, height: 600 });
-  await bloco(page, 'Suco de laranja').tap({ force: true });
-  await bloco(page, 'Hambúrguer simples').scrollIntoViewIfNeeded();
+  await page.setViewportSize({ width: 1366, height: 450 });
+  await bloco(page, 'Suco de laranja').press('Enter'); // sold out: a notice comes over the products
+  await duasVezes(botao(page, 'Fechar aviso'));
+  await bloco(page, 'Suco de laranja').press('Enter');
+  await blocos(page).last().evaluate((el) => { el.parentElement!.scrollTop = 1000; });
   await duasVezes(bloco(page, 'Hambúrguer simples')); // the notice goes away, and the product stays where it is
   await abrirItem(page, 0);
   await duasVezes(botao(janela(page), 'Fechar'));
@@ -211,9 +213,8 @@ test('o preço que mudou no caminho mostra o total certo e pede para confirmar, 
   balcao.produtos = PRODUTOS;
   await tocar(page, ['Receber R$ 53,00', 'Pix'], { errado: mudou('51,00'), valores: { Total: 'R$ 51,00' } });
   await tocar(page, 'Débito', { certo: pago(48, 'débito') });
-  // What changed after a refusal is another order. What did not change is the same.
   const numeros = balcao.enviados.map(({ identificador }) => identificador);
-  expect(numeros.map((numero) => numeros.indexOf(numero))).toEqual([0, 0, 0, 3, 4]);
+  expect(numeros.map((numero) => numeros.indexOf(numero))).toEqual([0, 0, 0, 3, 4]); // what changed after a refusal is another order
 });
 
 test('sem resposta, tentar de novo manda o mesmo pedido, que não muda nem entra duas vezes, na janela ou em "Receber depois"', async ({ page, balcao, loja }) => {
@@ -315,9 +316,8 @@ test('a fila mostra os pedidos abertos na ordem da API, a cada 3 segundos, sem m
   soltar({ json: NA_FILA }); // it comes after a newer one
   await chamar(page, '/fila');
   await total(0);
-  // With the tab hidden it stops, and coming back asks at once.
   const esconder = (oculta: boolean) => page.evaluate((valor) => { Object.defineProperty(document, 'hidden', { value: valor, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); }, oculta);
-  await esconder(true);
+  await esconder(true); // hidden, it stops, and coming back it asks at once
   await passar(NA_FILA, 0, 30_000, 0);
   await esconder(false);
   await total(6);
@@ -338,7 +338,7 @@ test('a fila mostra os pedidos abertos na ordem da API, a cada 3 segundos, sem m
   await expect(page).toHaveURL('/fila?pedido=42');
 });
 
-test('sem os produtos, a tela diz e deixa tentar de novo; no celular, os produtos e o pedido são duas telas, com o total embaixo; sem caixa, receber o abre antes de registrar', async ({ page, balcao, loja }) => {
+test('sem os produtos, a tela diz e deixa tentar de novo; no celular, os produtos e o pedido são duas telas, com o total embaixo; sem caixa, receber o abre antes de registrar', async ({ page, balcao, loja, api }) => {
   Object.assign(loja, { caixa: null, desvios: { produtos: null } });
   await page.reload();
   await expect(aviso(page)).toHaveText('Não deu certo. Os produtos não chegaram. Confira a internet e tente de novo.');
@@ -355,7 +355,8 @@ test('sem os produtos, a tela diz e deixa tentar de novo; no celular, os produto
   await conferirTela(page, page.locator('main'), ['Receber R$ 41,00', 'Pronto']);
   await tocar(page, ['Voltar aos produtos', 'Ver pedido (2)', 'Receber R$ 41,00', 'Abrir caixa com R$ 0,00', 'Fechar', 'Receber R$ 41,00']);
   expect(balcao.enviados).toEqual([]);
-  loja.desvios.produtos = { json: [produto(3, 'X-bacon duplo', 1, 3000)] }; // the products come again after a sale
+  loja.desvios.produtos = { json: [produto(4, 'X-salada', 1, 1900), produto(3, 'X-bacon duplo', 1, 3000)] };
+  api.respostas['/api/produtos/mais-vendidos'] = { json: [4, 3] }; // the products come again after a sale, and stay in the same places
   await tocar(page, 'Pix', { certo: pago(48, 'Pix') });
-  await expect(blocos(page)).toHaveText(['X-bacon duploR$ 30,00']);
+  await expect(blocos(page)).toHaveText(['X-bacon duploR$ 30,00', 'X-saladaR$ 19,00']);
 });
