@@ -335,7 +335,7 @@ test('a fila mostra os pedidos abertos na ordem da API, a cada 3 segundos, sem m
   await page.clock.runFor(3000);
   await expect(page.getByText('Sem conexão.')).toHaveCount(0);
   await botao(page, /^Pedido 42/).tap();
-  await expect(page).toHaveURL('/fila?pedido=42');
+  await expect(page).toHaveURL('/fila?pedido=420'); // its register, and not the number of the day, which repeats
 });
 
 test('sem os produtos, a tela diz e deixa tentar de novo; no celular, os produtos e o pedido são duas telas, com o total embaixo; sem caixa, receber o abre antes de registrar', async ({ page, balcao, loja, api }) => {

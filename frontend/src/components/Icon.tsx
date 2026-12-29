@@ -5,6 +5,7 @@ const PATHS = {
   estoque: 'M3 8l9-5 9 5v9l-9 5-9-5zM3 8l9 5 9-5M12 13v9',
   clientes: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8M4 21c1-5 4-7 8-7s7 2 8 7',
   caixa: 'M5 7h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2M3 12h18M8 16h3',
+  cozinha: 'M7 14a4 4 0 1 1 1-8 4.5 4.5 0 0 1 8 0 4 4 0 1 1 1 8v6H7zM7 17h10',
   produtos: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
   loja: 'M4 9l1-5h14l1 5M5 9v11h14V9M9 20v-6h6v6',
   relatorios: 'M5 20V10M12 20V4M19 20v-7',

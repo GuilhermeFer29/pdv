@@ -34,7 +34,7 @@ const INICIO = { busca: '', aba: null as number | null, vendoPedido: false, avis
 /** The sale: products, the order and the queue in one screen, for one person with a line in front. One window at a time: a line of the order, by its number, or the payment. `vendoPedido` only matters on a phone, where the products and the order are two screens. */
 export function Venda() {
   const { venda, mudar, marcar, recomecar } = useVenda();
-  const { dados, parada, atualizar } = useRepetir(verCatalogo, 60_000); // what another device sold or changed arrives by itself
+  const { dados, semRespostaDesde, atualizar } = useRepetir(verCatalogo, 60_000); // what another device sold or changed arrives by itself
   const [{ busca, aba, vendoPedido, avisosFechados, aviso }, setTela] = useState(INICIO);
   const [janela, setJanela] = useState<number | 'pagamento' | null>(null);
   const depois = useEnvio();
@@ -129,8 +129,8 @@ export function Venda() {
         <div role="group" aria-label="Produtos" className={`grid min-h-0 flex-1 grid-cols-1 content-start gap-md overflow-y-auto p-lg pt-sm sm:grid-cols-2 lg:pb-queue-bar md:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 ${produtosSemToque}`}>
           {produtos.map((produto) => <ProductTile key={produto.id} name={produto.nome} priceCents={produto.preco_centavos} stock={estoque?.(produto).selo} onAdd={() => tocar(produto)} onSoldOutTouch={() => tocar(produto)} />)}
           <div className="col-span-full empty:hidden">
-            {!catalogo && !parada && <p role="status">Carregando…</p>}
-            {!catalogo && parada && <Notice tone="failure" message="Os produtos não chegaram. Confira a internet e tente de novo." action={{ label: 'Tentar de novo', onClick: () => void atualizar() }} />}
+            {!catalogo && semRespostaDesde === null && <p role="status">Carregando…</p>}
+            {!catalogo && semRespostaDesde !== null && <Notice tone="failure" message="Os produtos não chegaram. Confira a internet e tente de novo." action={{ label: 'Tentar de novo', onClick: () => void atualizar() }} />}
             {catalogo && !produtos.length && <p className="text-text-muted">{busca.trim() ? 'Nenhum produto com esse nome. Confira o que foi digitado.' : 'Os mais vendidos aparecem aqui depois das primeiras vendas. Escolha uma categoria ou busque pelo nome.'}</p>}
           </div>
         </div>
