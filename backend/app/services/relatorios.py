@@ -36,8 +36,7 @@ def _entre(instante: ColumnElement, de: date, ate: date) -> ColumnElement[bool]:
 async def _contar_pedidos(session: AsyncSession, loja_id: int, de: date, ate: date) -> dict[str, object]:
     """O vendido e o cancelado contam no dia em que o pedido entrou, mesmo que ele tenha sido pago ou cancelado depois."""
     pedido = _so_da_loja(Order, loja_id, Order.dia.between(de, ate))
-    vale = pedido.preparo != Preparo.CANCELADO
-    total = pedido.total_centavos
+    vale, total = pedido.preparo != Preparo.CANCELADO, pedido.total_centavos
 
     def somar(valor: ColumnElement[int], *condicoes: ColumnElement[bool]) -> ColumnElement[int]:
         return func.coalesce(func.sum(valor).filter(*condicoes), 0)
@@ -71,12 +70,10 @@ async def _contar_itens(session: AsyncSession, loja_id: int, de: date, ate: date
     nome = array_agg(aggregate_order_by(item.nome, item.id.desc()))[1]
     por_produto = select(item.produto_id, nome.label("nome"), unidades.label("unidades"), func.sum(preco * item.unidades).label("vendido_centavos"), func.bool_or(item.custo_centavos.is_(None)).label("sem_custo"))
     produtos = (await session.exec(por_produto.group_by(item.produto_id).order_by(unidades.desc(), item.produto_id))).all()
-
     # "nome", sozinho, seria o do item.
     qual = adicional["nome"].as_string().label("adicional_nome")
     por_adicional = select(qual, unidades.label("unidades"), func.sum(preco_do_adicional * item.unidades).label("vendido_centavos"))
     adicionais = (await session.exec(por_adicional.group_by("adicional_nome").order_by(unidades.desc(), "adicional_nome"))).all()
-
     dos_adicionais = select(func.coalesce(func.sum(preco_do_adicional), 0)).scalar_subquery()
     vendido, gasto = func.sum((preco + dos_adicionais) * item.unidades), func.sum(custo * item.unidades)
     com_custo = select(vendido.label("vendido_centavos"), gasto.label("custo_centavos"), (vendido - gasto).label("ganho_centavos")).where(item.custo_centavos.is_not(None))

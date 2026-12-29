@@ -12,8 +12,7 @@ const RELATORIO = {
   horas: [[0, 1, 2100], [10, 2, 7800], [19, 1, 3650], [23, 1, 1000]].map(([hora, pedidos, vendido_centavos]) => ({ hora, pedidos, vendido_centavos })),
   produtos: [[7, 'Refrigerante', 6, 4200], [3, 'X-bacon', 3, 6600], [8, 'Suco', 2, 2000]].map(([produto_id, nome, unidades, vendido_centavos]) => ({ produto_id, nome, unidades, vendido_centavos })),
   adicionais: [{ nome: 'Bacon extra', unidades: 2, vendido_centavos: 1000 }],
-  ganho: { vendido_centavos: 11_800, custo_centavos: 5000, ganho_centavos: 6800 } as object | null,
-  sem_custo: ['Suco'],
+  ganho: { vendido_centavos: 11_800, custo_centavos: 5000, ganho_centavos: 6800 } as object | null, sem_custo: ['Suco'],
   perdas: [{ produto_id: 41, nome: 'Bacon', unidade: 'kg', motivo: 'Veio errado', quantidade: 50 }, { produto_id: 40, nome: 'Pão', unidade: 'un', motivo: 'Mofou', quantidade: 3000 }, { produto_id: 40, nome: 'Pão', unidade: 'un', motivo: 'Veio errado', quantidade: 1000 }],
   cancelamentos: [{ dia: '2026-03-10', numero: 4, total_centavos: 1500, motivo: 'Desistiu', cancelado_por: 'Ana Souza' }, { dia: '2026-03-09', numero: 4, total_centavos: 2200, motivo: 'Veio errado', cancelado_por: 'Davi Reis' }],
 };

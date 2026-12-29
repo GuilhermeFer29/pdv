@@ -58,14 +58,12 @@ function OQueSaiu({ produtos, adicionais, tipos, horas }: Relatorio) {
   );
 }
 
-const contarSemCusto = (nomes: string[]) => `${nomes.length === 1 ? '1 produto sem custo ficou' : `${nomes.length} produtos sem custo ficaram`} fora desta conta: ${new Intl.ListFormat('pt-BR').format(nomes)}.`;
-
 const Ganho = ({ ganho, sem_custo }: Relatorio) => (
   <Card title="Quanto ganhou">
     <div className="grid gap-md">
       {ganho && <Numeros valores={{ 'Vendido dos produtos com custo': formatarDinheiro(ganho.vendido_centavos), 'Custo desses produtos': formatarDinheiro(ganho.custo_centavos), Ganhou: formatarDinheiro(ganho.ganho_centavos) }} />}
       <p className="text-text-muted">{ganho ? 'Ganhou é o vendido menos o custo dos produtos. A taxa de entrega fica fora, porque costuma ir para quem entrega. Salário, aluguel e outras contas da loja também não entram. O adicional não tem custo no cadastro: o valor dele entra inteiro no ganho.' : 'Nenhum produto vendido neste período tinha custo no cadastro.'}</p>
-      <Notice tone="warning" message={sem_custo.length > 0 ? `${contarSemCusto(sem_custo)} Cadastre o custo em Produtos: ele vale para as vendas seguintes.` : null} />
+      <Notice tone="warning" message={sem_custo.length > 0 ? `${sem_custo.length === 1 ? '1 produto sem custo ficou' : `${sem_custo.length} produtos sem custo ficaram`} fora desta conta: ${new Intl.ListFormat('pt-BR').format(sem_custo)}. Cadastre o custo em Produtos: ele vale para as vendas seguintes.` : null} />
     </div>
   </Card>
 );

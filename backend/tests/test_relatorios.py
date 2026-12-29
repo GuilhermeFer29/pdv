@@ -19,7 +19,7 @@ from app.models import OrderItem, Perfil
 from tests.ajudas import ENDERECO, anotar_consultas, cancelar, criar_acesso, enviar, fechar, gravar, guardado, lancar, montar_lanchonete, pagar, pedir, ver
 
 COM_BACON = {"adicionais": ["Bacon extra"]}
-FORMAS, TIPOS = ("dinheiro", "pix", "debito", "credito"), ("balcao", "retirada", "entrega")
+FORMAS = ("dinheiro", "pix", "debito", "credito")
 # Um valor que não aparece em nenhum outro campo: achá-lo numa resposta é achar o custo.
 CUSTO = 31_415_926
 
@@ -47,10 +47,6 @@ def dinheiro(**formas: tuple[int, int]) -> dict:
     linhas = [formas.get(forma, (0, 0)) for forma in FORMAS]
     escritas = [{"recebido_centavos": entrou, "devolvido_centavos": saiu, "ficou_centavos": entrou - saiu} for entrou, saiu in (*linhas, tuple(map(sum, zip(*linhas, strict=True))))]
     return {"formas": [{"forma": forma, **linha} for forma, linha in zip(FORMAS, escritas, strict=False)], "recebido": escritas[-1]}
-
-
-def por(campo: str, **valores: tuple[int, int]) -> list[dict]:
-    return [{campo: chave, "pedidos": pedidos, "vendido_centavos": vendido} for chave, (pedidos, vendido) in valores.items()]
 
 
 def saiu(nome: str, unidades: int, vendido: int) -> dict:
@@ -119,7 +115,7 @@ async def test_os_tres_dias_juntos_dao_as_contas_feitas_a_mao(client, dono, tres
         "resumo": {"vendido_centavos": 14_550, "pedidos": 5, "medio_centavos": 2910, "a_receber_centavos": 1700, "cancelado_centavos": 3700, "taxas_de_entrega_centavos": 750},
         # O que ficou, 6100 + 3100 + 3650, é o vendido menos o que falta receber.
         **dinheiro(dinheiro=(1000 + 2100 + 2200, 2200), pix=(6100, 0), credito=(3650, 0)),
-        "tipos": por("tipo", balcao=(2, 8200), retirada=(2, 2700), entrega=(1, 3650)),
+        "tipos": [{"tipo": tipo, "pedidos": pedidos, "vendido_centavos": vendido} for tipo, pedidos, vendido in (("balcao", 2, 8200), ("retirada", 2, 2700), ("entrega", 1, 3650))],
         "horas": [{"hora": hora, "pedidos": pedidos, "vendido_centavos": vendido} for hora, pedidos, vendido in ((0, 1, 2100), (10, 2, 7800), (19, 1, 3650), (23, 1, 1000))],
         "produtos": [numero["refri"] | saiu("Refrigerante", 6, 4200), numero["xbacon"] | saiu("X-bacon", 3, 6600), numero["suco"] | saiu("Suco", 2, 2000)],
         "adicionais": [saiu("Bacon extra", 2, 1000)],
@@ -164,7 +160,7 @@ async def test_dia_sem_nada_vem_zerado_e_faz_as_mesmas_consultas_de_um_periodo_c
     await relatorio(client, dono, "2026-03-09", "2026-03-11")
 
     assert vazio == {
-        "resumo": {"vendido_centavos": 0, "pedidos": 0, "medio_centavos": 0, "a_receber_centavos": 0, "cancelado_centavos": 0, "taxas_de_entrega_centavos": 0}, **dinheiro(), "tipos": por("tipo", **dict.fromkeys(TIPOS, (0, 0))),
+        "resumo": {"vendido_centavos": 0, "pedidos": 0, "medio_centavos": 0, "a_receber_centavos": 0, "cancelado_centavos": 0, "taxas_de_entrega_centavos": 0}, **dinheiro(), "tipos": [{"tipo": tipo, "pedidos": 0, "vendido_centavos": 0} for tipo in ("balcao", "retirada", "entrega")],
         "horas": [], "produtos": [], "adicionais": [], "ganho": None, "sem_custo": [], "perdas": [], "cancelamentos": [],
     }
     assert len(comandos) == 2 * do_vazio
