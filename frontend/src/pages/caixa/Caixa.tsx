@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { pagarPedido, verComoAtendente, verComoDono, type Fechamento, type Movimento, type Pedido } from '../../api/caixa';
+import { lerPendente, pagarPedido, verComoAtendente, verComoDono, type Fechamento, type Movimento, type Pedido } from '../../api/caixa';
 import { focarTitulo, useCadastro } from '../../cadastro';
 import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
@@ -13,19 +13,17 @@ import { contarPagamento } from '../../pagamento';
 import { useSessao } from '../../sessao';
 import { JanelaDePagamento } from '../pagamento/JanelaDePagamento';
 import { AbrirCaixa } from './AbrirCaixa';
-import { Conta, contarDiferenca, Linhas } from './Conta';
-import { JanelaDeFechamento } from './JanelaDeFechamento';
+import { Conta, contarDiferenca, JanelaDeFechamento, Linhas } from './JanelaDeFechamento';
 import { JanelaDeMovimento, MOVIMENTOS } from './JanelaDeMovimento';
 
 const SEM_DADOS: Awaited<ReturnType<typeof verComoDono>> = { caixa: null, aReceber: [], fechamentos: [] };
 const TIPOS = { balcao: 'Balcão', retirada: 'Retirada', entrega: 'Entrega' };
 const TIPOS_DE_MOVIMENTO = Object.keys(MOVIMENTOS) as Movimento['tipo'][];
-const VOLTA_DO_RELOGIO = 30_000;
 
 /** The orders that nobody paid, the oldest first, as the API sends them: the number, for whom, how long ago and the value. */
 function AReceber({ pedidos, onReceive }: { pedidos: readonly Pedido[]; onReceive: (pedido: Pedido) => void }) {
   const [agora, setAgora] = useState(Date.now);
-  useEffect(() => { const relogio = setInterval(() => setAgora(Date.now()), VOLTA_DO_RELOGIO); return () => clearInterval(relogio); }, []);
+  useEffect(() => { const relogio = setInterval(() => setAgora(Date.now()), 30_000); return () => clearInterval(relogio); }, []);
   if (!pedidos.length) return <p className="text-text-muted">Nenhum pedido a receber. O que ficar para pagar depois aparece aqui.</p>;
   return (
     <ul aria-label="Pedidos a receber">
@@ -34,7 +32,7 @@ function AReceber({ pedidos, onReceive }: { pedidos: readonly Pedido[]; onReceiv
           <span className="t-number">Pedido {pedido.numero}</span>
           <span className="min-w-0 flex-1 t-item wrap-anywhere">{[pedido.nome, pedido.mesa && `Mesa ${pedido.mesa}`].filter(Boolean).join(' · ') || TIPOS[pedido.tipo]}</span>
           <span className="t-number text-text-muted">{formatarEspera(pedido.criado_em, agora)}</span>
-          <span className="min-w-[12ch] text-right t-number">{formatarDinheiro(pedido.total_centavos)}</span>
+          <span className="min-w-queue-bar text-right t-number">{formatarDinheiro(pedido.total_centavos)}</span>
           <Button aria-label={`Receber pedido ${pedido.numero}`} onClick={() => onReceive(pedido)}>Receber</Button>
         </li>
       ))}
@@ -43,13 +41,14 @@ function AReceber({ pedidos, onReceive }: { pedidos: readonly Pedido[]; onReceiv
 }
 
 type Janela = { qual?: 'abrir' | 'fechar' | Movimento['tipo']; pedido?: Pedido; conta?: Fechamento };
+const procurarPendente = (): Janela => ({ qual: TIPOS_DE_MOVIMENTO.find(lerPendente) });
 
-/** The register of the store: open, with what comes in and goes out of the drawer, or closed. One window at a time, and none when `janela` is empty. */
+/** The register of the store: open, with what comes in and goes out of the drawer, or closed. One window at a time, and none when `janela` is empty. It opens by itself for money that was sent and has no answer yet. */
 export function Caixa() {
   const dono = useSessao().sessao?.perfil === 'dono';
   const tela = useCadastro(dono ? verComoDono : verComoAtendente);
   const { caixa, aReceber, fechamentos } = tela.dados ?? SEM_DADOS;
-  const [{ qual, pedido, conta }, setJanela] = useState<Janela>({});
+  const [{ qual, pedido, conta }, setJanela] = useState(procurarPendente);
   const abertura = useEnvio();
   const abrir = (nova: Janela) => { tela.avisar(null); setJanela(nova); };
   const fechar = () => { setJanela({}); void tela.atualizar(); }; // whoever closes it without knowing what came of it finds what the API has
@@ -78,7 +77,7 @@ export function Caixa() {
       <MoneyDialog title="Abrir caixa" open={qual === 'abrir'} sent={abertura} onClose={() => { abertura.limpar(); fechar(); }}>
         <AbrirCaixa envio={abertura} onOpen={async (aviso) => { await tela.atualizar(); terminar(aviso); }} />
       </MoneyDialog>
-      {TIPOS_DE_MOVIMENTO.map((tipo) => <JanelaDeMovimento key={tipo} tipo={tipo} open={qual === tipo} onDone={terminar} onClose={fechar} />)}
+      {TIPOS_DE_MOVIMENTO.map((tipo) => <JanelaDeMovimento key={tipo} tipo={tipo} open={qual === tipo} onDone={(aviso) => { terminar(aviso); setJanela(procurarPendente()); }} onClose={fechar} />)}
       <JanelaDeFechamento caixa={caixa?.id ?? 0} aReceber={aReceber.length} open={qual === 'fechar'} onClose={fechar} />
       <JanelaDePagamento title={`Receber pedido ${pedido?.numero}`} total={pedido?.total_centavos ?? 0} open={pedido !== undefined} caixaFechado={!caixa} onClose={fechar}
         receber={async (partes) => { const pago = await pagarPedido(pedido!.id, partes); await tela.atualizar(); terminar(contarPagamento(pago)); }} />

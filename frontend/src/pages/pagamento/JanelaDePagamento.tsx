@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { verCaixa, type Forma, type Parte } from '../../api/caixa';
 import { ErroDaApi } from '../../api/cliente';
 import { AmountDisplay } from '../../components/AmountDisplay';
-import { AmountEntry } from '../../components/AmountEntry';
+import { AmountEntry, type Question } from '../../components/AmountEntry';
 import { Button } from '../../components/Button';
 import { MoneyDialog } from '../../components/MoneyDialog';
 import { Notice } from '../../components/Notice';
@@ -12,27 +12,26 @@ import { calcularEntregue, calcularFalta, FORMAS, MAIS_PARTES, pareceErrado, sug
 import { AbrirCaixa } from '../caixa/AbrirCaixa';
 
 const TODAS = Object.keys(FORMAS) as Forma[];
-type DaFase = { total: number; conferir: (partes: Parte[]) => void; recusar: (frase: string | null) => void; voltar: () => void };
+type DaFase = { total: number; question: Question | null; conferir: (partes: Parte[]) => void; recusar: (frase: string | null) => void; voltar: () => void };
 
 /** Cash with change. A note that is touched is what the customer handed over, and the next key starts another value. */
-function Troco({ total, conferir, recusar, voltar }: DaFase) {
+function Troco({ total, question, conferir, recusar, voltar }: DaFase) {
   const [{ digitado, nota }, setValor] = useState({ digitado: 0, nota: 0 });
   const recebido = digitado || nota;
   const falta = total - recebido;
   const mudar = (valor: { digitado: number; nota: number }) => { recusar(null); setValor(valor); };
   const concluir = () => (falta > 0 ? recusar(`Falta ${formatarDinheiro(falta)}. Digite quanto o cliente entregou.`) : conferir([{ forma: 'dinheiro', valor_centavos: total, recebido_centavos: recebido }]));
   return (
-    <AmountEntry label="Recebido" cents={digitado} shown={recebido} onChange={(centavos) => mudar({ digitado: centavos, nota: 0 })} onEnter={concluir}>
-      <AmountDisplay label={falta > 0 ? 'Falta' : 'Troco'} cents={Math.abs(falta)} />
+    <AmountEntry label="Recebido" cents={digitado} shown={recebido} onChange={(centavos) => mudar({ digitado: centavos, nota: 0 })} onEnter={concluir} question={question} action={<Button variant="receive" onClick={concluir}>Concluir</Button>}>
+      <div role="status"><AmountDisplay label={falta > 0 ? 'Falta' : 'Troco'} cents={Math.abs(falta)} /></div>
       <div className="grid grid-cols-3 gap-sm">{sugerirNotas(total).map((valor) => <Button key={valor} onClick={() => mudar({ digitado: 0, nota: valor })}>{formatarDinheiro(valor)}</Button>)}</div>
-      <Button variant="receive" onClick={concluir}>Concluir</Button>
       <Button onClick={voltar}>Voltar</Button>
     </AmountEntry>
   );
 }
 
 /** Several parts. A part is worth what was typed or, with nothing typed, all that is missing. In cash, more than what is missing is what the customer handed over. With nothing missing, Enter finishes, but after a code read by accident it only erases it. An order of zero is paid with no part. */
-function Divisao({ total, conferir, recusar, voltar }: DaFase) {
+function Divisao({ total, question, conferir, recusar, voltar }: DaFase) {
   const [partes, setPartes] = useState<Parte[]>([]);
   const [digitado, setDigitado] = useState(0);
   const falta = calcularFalta(total, partes);
@@ -44,7 +43,8 @@ function Divisao({ total, conferir, recusar, voltar }: DaFase) {
     trocar([...partes, { forma, valor_centavos: Math.min(valor, falta), ...(valor > falta && { recebido_centavos: valor }) }]);
   };
   return (
-    <AmountEntry label="Valor desta parte" cents={digitado} shown={valor} onChange={setDigitado} onEnter={() => (falta ? recusar('Escolha a forma desta parte.') : digitado ? setDigitado(0) : conferir(partes))}>
+    <AmountEntry label="Valor desta parte" cents={digitado} shown={valor} onChange={setDigitado} onEnter={() => (falta ? recusar('Escolha a forma desta parte.') : digitado ? setDigitado(0) : conferir(partes))}
+      question={question} action={!falta && <Button variant="receive" onClick={() => conferir(partes)}>Concluir</Button>}>
       <p role="status" className={`t-section ${falta ? 'text-danger' : ''}`}>{falta ? `Falta ${formatarDinheiro(falta)}` : 'Não falta nada.'}</p>
       <ul aria-label="Partes" className="grid gap-sm empty:hidden">
         {partes.map(({ forma, valor_centavos, recebido_centavos }, i) => (
@@ -55,7 +55,7 @@ function Divisao({ total, conferir, recusar, voltar }: DaFase) {
           </li>
         ))}
       </ul>
-      {falta ? <div className="grid grid-cols-2 gap-sm">{TODAS.map((forma) => <Button key={forma} variant="option" onClick={() => juntar(forma)}>{FORMAS[forma]}</Button>)}</div> : <Button variant="receive" onClick={() => conferir(partes)}>Concluir</Button>}
+      {falta > 0 && <div className="grid grid-cols-2 gap-sm">{TODAS.map((forma) => <Button key={forma} variant="option" onClick={() => juntar(forma)}>{FORMAS[forma]}</Button>)}</div>}
       {total > 0 && <Button onClick={voltar}>Voltar</Button>}
     </AmountEntry>
   );
@@ -84,32 +84,24 @@ export function JanelaDePagamento({ title, total, open, caixaFechado = false, re
     throw falha;
   }), 'Não sabemos se o pagamento entrou.');
   const conferir = (partes: Parte[]) => (pareceErrado(total, partes) ? mudar({ aConferir: partes }) : void concluir(partes));
-  const daFase = { total, conferir, recusar: envio.recusar, voltar: () => { envio.recusar(null); mudar({ fase: primeira }); } };
+  const question = aConferir && {
+    text: <p>O cliente entregou {formatarDinheiro(calcularEntregue(aConferir))} para pagar {formatarDinheiro(total)}? Confira antes de concluir.</p>,
+    back: 'Corrigir o valor', onBack: () => mudar({ aConferir: null }), go: `Concluir com ${formatarDinheiro(calcularEntregue(aConferir))}`, onGo: () => void concluir(aConferir),
+  };
+  const daFase = { total, question, conferir, recusar: envio.recusar, voltar: () => { envio.recusar(null); mudar({ fase: primeira }); } };
   return (
     <MoneyDialog title={title} open={open} step={`${atual} ${aConferir !== null}`} sent={envio} onClose={() => { recomecar(); onClose(); }}>
       <AmountDisplay label="Total" cents={total} />
       <Notice tone="success" message={abriu} />
-      {aConferir && (
-        <>
-          <p>O cliente entregou {formatarDinheiro(calcularEntregue(aConferir))} para pagar {formatarDinheiro(total)}? Confira antes de concluir.</p>
-          <div className="flex flex-wrap justify-end gap-sm">
-            <Button onClick={() => mudar({ aConferir: null })}>Corrigir o valor</Button>
-            <Button variant="primary" onClick={() => concluir(aConferir)}>Concluir com {formatarDinheiro(calcularEntregue(aConferir))}</Button>
-          </div>
-        </>
+      {atual === 'abrir' && <AbrirCaixa envio={envio} onOpen={(aviso) => mudar({ fase: primeira, abriu: `${aviso} Agora receba o pagamento.` })} />}
+      {atual === 'formas' && (
+        <div className="grid gap-sm sm:grid-cols-2 sm:gap-lg">
+          <div className="grid grid-cols-2 gap-sm">{TODAS.map((forma) => <Button key={forma} variant="option" onClick={() => concluir([{ forma, valor_centavos: total }])}>{forma === 'dinheiro' ? 'Dinheiro exato' : FORMAS[forma]}</Button>)}</div>
+          <div className="grid gap-sm">{([['troco', 'Dinheiro com troco'], ['dividir', 'Dividir']] as const).map(([passo, nome]) => <Button key={passo} variant="option" onClick={() => mudar({ fase: passo })}>{nome}</Button>)}</div>
+        </div>
       )}
-      <div hidden={aConferir !== null} inert={aConferir !== null}>
-        {atual === 'abrir' && <AbrirCaixa envio={envio} onOpen={(aviso) => mudar({ fase: primeira, abriu: `${aviso} Agora receba o pagamento.` })} />}
-        {atual === 'formas' && (
-          <div className="grid gap-sm sm:grid-cols-3">
-            {TODAS.map((forma) => <Button key={forma} variant="option" onClick={() => concluir([{ forma, valor_centavos: total }])}>{forma === 'dinheiro' ? 'Dinheiro exato' : FORMAS[forma]}</Button>)}
-            <Button variant="option" onClick={() => mudar({ fase: 'troco' })}>Dinheiro com troco</Button>
-            <Button variant="option" onClick={() => mudar({ fase: 'dividir' })}>Dividir</Button>
-          </div>
-        )}
-        {atual === 'troco' && <Troco {...daFase} />}
-        {atual === 'dividir' && <Divisao {...daFase} />}
-      </div>
+      {atual === 'troco' && <Troco {...daFase} />}
+      {atual === 'dividir' && <Divisao {...daFase} />}
     </MoneyDialog>
   );
 }
