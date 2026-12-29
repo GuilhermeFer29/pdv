@@ -143,7 +143,7 @@ async def test_duas_trocas_do_mesmo_cliente_ao_mesmo_tempo_deixam_uma_delas_inte
     # Pedaço do telefone, com ou sem pontuação, também com o código do país.
     ("0000123", ["José"]), ("(43) 90000-12", ["José"]), ("0-1234", ["José"]), ("+55 43 90000-1234", ["José"]), ("99", ["Antônia"]),
     # Só algarismos valem para os dois: há "24" no nome de um e no telefone de outra. Com letra no meio, só o nome conta.
-    ("24", ["Bar 24", "Antônia"]), ("bar 2", ["Bar 24"]), ("jose 4", []), ("4a", []),
+    ("24", ["Antônia", "Bar 24"]), ("bar 2", ["Bar 24"]), ("jose 4", []), ("4a", []),
     # Os curingas do banco são texto comum, e com eles o que foi digitado não é telefone.
     ("%", ["100%_"]), ("_", ["100%_"]), ("0%_", ["100%_"]), ("j%e", []), ("jos_", []), ("43%", []), ("4_9", []), ("\\", []), ("/", []), ("-", []), ("ninguém", []),
     ("", ["100%_", "Bar 24", "Antônia", "João", "José"]), ("   ", ["100%_", "Bar 24", "Antônia", "João", "José"]),
@@ -154,6 +154,16 @@ async def test_busca_por_pedaco_do_nome_ou_do_telefone_sem_diferenciar_maiuscula
     apelidos = {(await gravar(client, dono, "clientes", nome=nome, telefone=telefone)).json()["id"]: apelido for apelido, (nome, telefone) in clientes.items()}
 
     assert [apelidos[cliente["id"]] for cliente in await buscar(client, dono, busca)] == achados
+
+
+async def test_os_achados_sao_os_vinte_ultimos_como_no_dicionario_e_sem_busca_o_ultimo_cadastrado_vem_primeiro(client, dono):
+    nomes = ["Zé 0", "Ana 0", "zeca", "Álvaro", *[f"Bia {numero:02}" for numero in range(15)], "alice", "Élcio", "Eva"]
+    for numero, nome in enumerate(nomes):
+        assert (await gravar(client, dono, "clientes", nome=nome, telefone=f"43333300{numero:02}")).status_code == 201
+
+    # Os dois mais antigos ficam de fora, mesmo que o nome de um deles viesse na frente.
+    assert [cliente["nome"] for cliente in await buscar(client, dono, "433333")] == ["alice", "Álvaro", *nomes[4:19], "Élcio", "Eva", "zeca"]
+    assert [cliente["nome"] for cliente in await ver(client, dono, "clientes")] == nomes[:1:-1]
 
 
 async def test_lista_e_busca_trazem_os_vinte_ultimos_com_as_mesmas_consultas_vazias_ou_cheias(client, dono, engine):

@@ -6,7 +6,7 @@ import pytest
 from app.models import Perfil
 from tests.ajudas import CATEGORIA, FALTA, PRODUTO, como_ve, criar_acesso, gravar, ver
 
-# Só a categoria e os campos fiscais do produto podem faltar (`FALTA`): o resto não vira zero quando é esquecido.
+# Só a categoria, o código de barras, o custo e os campos fiscais podem faltar (`FALTA`) ao criar um produto: o resto não vira zero quando é esquecido.
 RECUSADOS = {
     "categorias": {"nome": ("", "   ", "x" * 61, "Chá\x00", 7, None, FALTA), "ordem": (-1, 10_000, 1.5, "1", True, None, FALTA)},
     "produtos": {
@@ -18,6 +18,18 @@ RECUSADOS = {
         "tipo": ("caixa", "COMPOSTO", "", 7, None, FALTA), "receita": ("pão", [7], {}, None, FALTA), "adicionais": ("extra", [7], {}, None, FALTA),
     },
 }
+
+
+# Como no dicionário. Pelo código das letras, o "Z" viria antes do "a", e o "Á", depois de todas.
+NO_DICIONARIO = ["açaí", "acarajé", "Agua a", "Água b", "agua c", "Batata a", "batata b", "Éclair", "edamame", "Óleo", "ovo", "Zebra"]
+
+
+@pytest.mark.parametrize("rota", ["categorias", "produtos", "estoque/saldos"])
+async def test_as_listas_vem_como_no_dicionario_sem_diferenciar_maiuscula_nem_acento(client, dono, rota):
+    for nome in reversed(NO_DICIONARIO):
+        assert (await gravar(client, dono, "categorias" if rota == "categorias" else "produtos", nome=nome)).status_code == 201
+
+    assert [linha["nome"] for linha in await ver(client, dono, rota)] == NO_DICIONARIO
 
 
 @pytest.mark.parametrize("perfil", list(Perfil))

@@ -1,7 +1,6 @@
-"""Cria a loja de exemplo num banco que ainda não tem loja. Uso, em `backend/`, com a senha dos três usuários na variável SENHA_INICIAL: uv run python -m scripts.semear
+"""Cria a loja de exemplo num banco que ainda não tem loja. Uso, em `backend/`, com a senha dos três usuários na variável SENHA_INICIAL, do terminal ou do `.env`: uv run python -m scripts.semear
 Com `--demonstracao`, e DEMONSTRACAO=sim na configuração, cria a loja de demonstração: a mesma, com um mês de movimento e sem senha nenhuma para guardar."""
 import asyncio
-import os
 import secrets
 import sys
 from collections.abc import AsyncIterator
@@ -9,7 +8,9 @@ from contextlib import asynccontextmanager
 from functools import partial
 
 from pydantic import ValidationError
+from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import text
+from sqlalchemy.exc import DBAPIError
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -52,16 +53,29 @@ CLIENTES_DA_DEMONSTRACAO = [
 MAIS_PRODUTOS = (("X-tudo", "Lanches", 2800, 1100), ("X-frango", "Lanches", 2400, 850), ("Pastel de queijo", "Porções", 900, 300), ("Açaí na tigela", "Porções", 1600, 600))
 
 
+SEM_BANCO = "O banco de dados não respondeu. Na pasta do projeto, rode `docker compose up -d --wait postgres` e depois este comando de novo."
+SEM_TABELAS = "Faltam tabelas neste banco, ou elas são de uma versão antiga. Em `backend/`, rode `uv run alembic upgrade head` e depois este comando de novo."
+
+
 class Recusa(Exception):
     """O comando não pode rodar assim. A frase vai para a tela."""
 
 
-def _conferir_usuarios(senha: str) -> list[UsuarioCriar]:
+class _Ambiente(BaseSettings):
+    """Só este comando lê a senha: a do terminal vale mais que a do `.env`. Ela não fica nas configurações da API."""
+
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    senha_inicial: str = ""
+
+
+def _conferir_usuarios() -> list[UsuarioCriar]:
     try:
+        senha = _Ambiente().senha_inicial
         return [UsuarioCriar(nome=f"{perfil.value.capitalize()} de exemplo", email=email, senha=senha, perfil=perfil) for perfil, email in EMAILS.items()]
     except ValidationError:
         # Frase fixa, e sem o erro original: ele repete a senha recusada.
-        raise Recusa("Falta uma senha de 8 a 128 letras na variável SENHA_INICIAL. Nada foi gravado.") from None
+        raise Recusa("Falta uma senha de 8 a 128 letras na variável SENHA_INICIAL, do terminal ou do backend/.env. Nada foi gravado.") from None
 
 
 async def _ja_existe(session: AsyncSession) -> bool:
@@ -178,9 +192,17 @@ async def semear_demonstracao() -> str:
     return "A Lanchonete Modelo de demonstração foi criada. Na tela de entrar, escolha um dos três perfis: não há senha."
 
 
-async def _rodar(senha: str, demonstracao: bool) -> None:
+async def _rodar(demonstracao: bool) -> None:
     try:
-        print(await (semear_demonstracao() if demonstracao else semear(_conferir_usuarios(senha))))
+        print(await (semear_demonstracao() if demonstracao else semear(_conferir_usuarios())))
+    except OSError:
+        raise Recusa(SEM_BANCO) from None
+    except DBAPIError as erro:
+        # Os códigos são do PostgreSQL: a conexão caiu (08), ele está ligando ou desligando (57), a tabela ou a coluna não existe.
+        codigo = erro.orig.sqlstate or ""
+        if codigo[:2] in ("08", "57") or codigo in ("42P01", "42703"):
+            raise Recusa(SEM_TABELAS if codigo.startswith("42") else SEM_BANCO) from None
+        raise
     finally:
         await engine.dispose()
     for perfil, email in EMAILS.items() if not demonstracao else ():
@@ -189,6 +211,6 @@ async def _rodar(senha: str, demonstracao: bool) -> None:
 
 if __name__ == "__main__":
     try:
-        asyncio.run(_rodar(os.environ.get("SENHA_INICIAL", ""), demonstracao=sys.argv[1:] == ["--demonstracao"]))
+        asyncio.run(_rodar(demonstracao=sys.argv[1:] == ["--demonstracao"]))
     except Recusa as recusa:
         raise SystemExit(str(recusa)) from None

@@ -204,6 +204,14 @@ async def test_o_maior_pedido_cabe_na_conta_e_o_valor_medio_vai_para_o_centavo_m
     assert visto["ganho"] == {"vendido_centavos": 199_899_998_003, "custo_centavos": 99_899_999_003, "ganho_centavos": 99_999_999_000}
 
 
+async def test_as_perdas_vem_pelo_nome_do_produto_como_no_dicionario(client, dono, acertar_relogio):
+    acertar_relogio(9, "12:00")
+    for nome in ("Zebra", "banana", "Água"):
+        await lancar(client, dono, "perdas", (await gravar(client, dono, "produtos", nome=nome)).json(), motivo="Venceu")
+
+    assert [linha["nome"] for linha in (await relatorio(client, dono, "2026-03-09"))["perdas"]] == ["Água", "banana", "Zebra"]
+
+
 async def test_uma_loja_nao_entra_na_conta_da_outra(client, dono, outra_loja, acertar_relogio):
     async def um_dia(quem) -> dict:
         """Uma venda, um cancelamento já pago, uma perda e um caixa: um pouco de cada conta."""
@@ -251,7 +259,7 @@ async def test_o_custo_do_item_nao_sai_em_nenhuma_resposta_de_pedido_nem_para_o_
 @pytest.mark.parametrize(("de", "ate", "motivo"), [
     ("2026-03-10", "2026-03-09", "A data final vem antes da inicial. Troque as datas e veja de novo"),
     ("2025-01-01", "2026-01-02", "O relatório vai até 366 dias de cada vez. Escolha um período menor"),
-    ("2026-02-31", "2026-03-01", None), ("ontem", "2026-03-01", None), ("2026-03-01", None, None), (None, "2026-03-01", None),
+    ("2026-02-31", "2026-03-01", None), ("ontem", "2026-03-01", None), ("1772323200", "2026-03-01", None), ("2026-03-01", "2026-03-01T00:00:00", None), ("2026-03-01", None, None), (None, "2026-03-01", None),
 ])
 async def test_recusa_o_periodo_que_nao_existe_ou_passa_de_um_ano(client, dono, de, ate, motivo):
     recusa = await client.get("/api/relatorios", params={campo: valor for campo, valor in (("de", de), ("ate", ate)) if valor}, headers=dono.cabecalho)

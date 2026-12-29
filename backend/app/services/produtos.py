@@ -5,14 +5,14 @@ from fastapi import HTTPException, status
 from sqlalchemy.exc import IntegrityError
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from app.deps import MAIOR_ID, Contexto, buscar_da_loja, da_loja
+from app.deps import MAIOR_ID, Contexto, buscar_da_loja, da_loja, no_dicionario
 from app.models import Addon, Category, Perfil, Product, RecipeItem, TipoProduto
 from app.schemas.produtos import CategoriaDados, ProdutoDados, ProdutoDoDono, ProdutoSaida
 from app.services.estoque import calcular_disponivel, controla_estoque, gasto_de_uma_unidade, listar_com_saldo, segurar_desligadas, somar_livro
 
 
 async def listar_categorias(session: AsyncSession, loja_id: int) -> list[Category]:
-    return list((await session.exec(da_loja(Category, loja_id).order_by(Category.ordem, Category.nome, Category.id))).all())
+    return list((await session.exec(da_loja(Category, loja_id).order_by(Category.ordem, no_dicionario(Category.nome), Category.id))).all())
 
 
 async def salvar_categoria(session: AsyncSession, loja_id: int, dados: CategoriaDados, categoria_id: int | None = None) -> Category:

@@ -1,5 +1,6 @@
+import { trocarMinhaSenha } from '../../api/acesso';
 import { lerSessao } from '../../api/cliente';
-import { criarPessoa, desativarPessoa, lerNumeroDeQuemEntrou, listarPessoas, salvarLoja, verLojaInteira, type Loja as DadosDaLoja, type NovaPessoa, type Pessoa } from '../../api/loja';
+import { criarPessoa, criarSenha, desativarPessoa, lerNumeroDeQuemEntrou, listarPessoas, reativarPessoa, salvarLoja, verLojaInteira, type Loja as DadosDaLoja, type NovaPessoa, type Pessoa } from '../../api/loja';
 import { useCadastro, useFicha } from '../../cadastro';
 import { Badge } from '../../components/Badge';
 import { Button } from '../../components/Button';
@@ -10,6 +11,7 @@ import { Table } from '../../components/Table';
 import { useSessao } from '../../sessao';
 import { Backup } from './Backup';
 import { CamposDaLoja, CamposDaPessoa, conferirLoja, conferirPessoa, PERFIS, PESSOA_NOVA, type FichaDaLoja, type FichaDePessoa } from './CamposDaLoja';
+import { CamposDaSenha, conferirSenha, type FichaDaSenha } from './CamposDaSenha';
 import { JanelaDaPessoa, type FichaDeAcesso } from './JanelaDaPessoa';
 
 /** The name of the store, when an order is late, the last copy of the data and who enters the system. Only the owner comes here. */
@@ -37,9 +39,26 @@ export function Loja() {
   });
   const acesso = useFicha<FichaDeAcesso, Pessoa>(tela, {
     conferir: ({ pessoa }) => ({ erros: {}, dados: pessoa }), lista: pessoas, listar: listarPessoas,
-    salvar: ({ id }) => desativarPessoa(id),
-    contar: (nome) => `${nome} não entra mais no sistema.`,
+    salvar: ({ id, ativo }) => (ativo ? desativarPessoa(id) : reativarPessoa(id)),
+    contar: (nome, _, { ativo }) => (ativo ? `${nome} não entra mais no sistema.` : `${nome} pode entrar de novo no sistema.`),
   });
+  const senha = useFicha<FichaDaSenha, FichaDaSenha>(tela, {
+    conferir: conferirSenha, lista: pessoas, listar: listarPessoas,
+    acharCampo: (frase) => (frase.startsWith('A senha atual') ? 'atual' : undefined),
+    salvar: async ({ id, minha, atual, senha }) => {
+      if (!minha) return criarSenha(id, senha);
+      const nova = await trocarMinhaSenha(atual, senha);
+      // Whoever left while it was being saved, or gave place to someone else in another tab, is not brought back.
+      if (lerSessao()?.token === sessao?.token) entrar(nova);
+    },
+    duvidar: ({ minha }) => `Não dá para saber se a senha foi trocada, porque a resposta não chegou. Salve de novo${minha ? '. Se o sistema pedir para entrar, use a senha nova.' : ': vale a última que você salvar.'}`,
+    contar: (nome, _, { minha }) => (minha ? 'A sua senha foi trocada. Nos outros aparelhos, entre de novo com ela.' : `Senha nova de ${nome} criada. Passe a senha para essa pessoa.`),
+  });
+  /** One window never opens over another: the one of the person closes first, and gives the focus back to the row, where it returns when the one of the password closes. */
+  const abrirSenha = ({ id, nome }: Pessoa) => {
+    acesso.janela.onClose();
+    senha.abrir({ id, nome, minha: id === eu, atual: '', senha: '' });
+  };
 
   return (
     <>
@@ -67,7 +86,10 @@ export function Loja() {
       <FormDialog title="Nova pessoa" saveLabel="Salvar pessoa" {...nova.janela}>
         {nova.valores && <CamposDaPessoa valores={nova.valores} erros={nova.erros} mudar={nova.mudar} />}
       </FormDialog>
-      <JanelaDaPessoa {...acesso} euMesmo={acesso.valores?.id === eu} />
+      <JanelaDaPessoa {...acesso} euMesmo={acesso.valores?.id === eu} onPassword={abrirSenha} />
+      <FormDialog title={senha.valores?.minha ? 'Trocar a minha senha' : `Senha nova de ${senha.valores?.nome}`} saveLabel="Salvar senha" {...senha.janela}>
+        {senha.valores && <CamposDaSenha valores={senha.valores} erros={senha.erros} mudar={senha.mudar} />}
+      </FormDialog>
     </>
   );
 }

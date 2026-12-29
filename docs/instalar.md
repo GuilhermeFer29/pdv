@@ -102,6 +102,16 @@ Se **faltar luz** no meio, ninguém liga o sistema de novo: quando o computador 
 
 Cada vez que se restaura, os dados de antes também continuam guardados dentro do banco, ocupando espaço. Quem instalou pode apagar depois, com calma.
 
+### O dono esqueceu a senha
+
+Quem esquece a senha pede uma nova ao dono, que a cria na tela **Loja**. Se quem esqueceu foi o dono, e não há outro, abra um terminal na pasta do sistema e rode:
+
+```bash
+docker compose -p pdv-loja exec sistema python -m scripts.nova_senha
+```
+
+Ele pergunta o e-mail e a senha nova, que não aparece enquanto você digita, e diz se deu certo.
+
 ### O computador quebrou
 
 1. No computador novo, siga os passos 1 e 2. Quando ele perguntar se quer criar a loja, responda **n**.
@@ -164,7 +174,7 @@ As vendas são as dos trinta dias antes da instalação. Antes de cada apresenta
 docker compose -p pdv-demonstracao exec sistema python -m scripts.voltar_ao_inicio
 ```
 
-Nela ninguém troca senhas, mexe nas pessoas nem muda o nome da loja. E escrever `DEMONSTRACAO=sim` numa loja que já existe não a transforma nem apaga nada: os comandos se recusam.
+Qualquer aparelho da mesma rede a abre, sem senha. Nela ninguém troca senhas, mexe nas pessoas nem muda o nome da loja. E escrever `DEMONSTRACAO=sim` numa loja que já existe não a transforma nem apaga nada: os comandos se recusam.
 
 ## 9. No Windows
 

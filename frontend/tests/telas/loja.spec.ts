@@ -167,7 +167,7 @@ test('desativar pergunta antes, na mesma janela, e só vale para outra pessoa qu
   await expect(janela(page)).toContainText('Atendente: vende e cuida dos clientes.');
   for (const desistir of ['Não desativar', 'Fechar']) {
     await botao(janela(page), 'Desativar acesso').press('Enter');
-    await expect(aviso(page)).toHaveText('Desativar este acesso? Bia Lima sai do sistema na hora e não entra mais. O que essa pessoa fez continua registrado. Ainda não dá para ativar de novo.');
+    await expect(aviso(page)).toHaveText('Desativar este acesso? Bia Lima sai do sistema na hora e não entra mais. O que essa pessoa fez continua registrado. Dá para reativar depois, nesta mesma tela.');
     await expect(botao(janela(page), 'Não desativar')).toBeFocused();
     await botao(janela(page), desistir).press('Enter');
     if (desistir !== 'Fechar') await expect(botao(janela(page), 'Desativar acesso')).toBeFocused();
@@ -184,7 +184,7 @@ test('desativar pergunta antes, na mesma janela, e só vale para outra pessoa qu
   await deuCerto(page, 'Bia Lima não entra mais no sistema.');
   await expect(linhas(page).first()).toContainText('Desativado');
   expect(pessoas.enviados).toEqual([['POST /2/desativar', null]]);
-  for (const [linha, frase, botoes] of [[1, 'Este acesso está desativado.', ['Fechar']], [2, 'Este é o seu acesso. Só outro dono pode desativar.', ['Fechar']], [3, 'Dono: faz tudo', ['Fechar', 'Desativar acesso']]] as const) {
+  for (const [linha, frase, botoes] of [[1, 'Este acesso está desativado.', ['Fechar', 'Criar senha nova', 'Reativar acesso']], [2, 'Este é o seu acesso. Só outro dono pode desativar.', ['Fechar', 'Trocar a minha senha']], [3, 'Dono: faz tudo', ['Fechar', 'Criar senha nova', 'Desativar acesso']]] as const) {
     await linhas(page).nth(linha).getByRole('button').click();
     await expect(janela(page)).toContainText(frase);
     await expect(janela(page).getByRole('button')).toHaveText([...botoes]);

@@ -6,14 +6,15 @@ from datetime import timedelta
 from math import ceil
 
 from fastapi import HTTPException, status
-from sqlalchemy import ColumnElement, delete, func
+from sqlalchemy import ColumnElement, and_, delete, func, update
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.config import get_settings
+from app.deps import Contexto, sem_sessao
 from app.models import RefusedLogin, Store, User
 from app.models.base import agora
-from app.schemas.auth import Eu, Sessao
+from app.schemas.auth import Eu, Sessao, TrocarSenha
 from app.security import create_access_token, hash_password, verify_password
 
 # Conferida quando o e-mail não existe, para a resposta dar o mesmo trabalho que a de uma senha errada.
@@ -83,5 +84,40 @@ async def abrir_sessao(session: AsyncSession, email: str, senha: str) -> Sessao 
     usuario = await conferir_senha(session, email, senha)
     if usuario is None:
         return None
+    return await _montar_sessao(session, usuario)
+
+
+async def _montar_sessao(session: AsyncSession, usuario: User) -> Sessao:
+    # A versão é a lida junto com a senha conferida: se ela trocou enquanto isso, esta sessão já nasce sem valer.
     eu = await descrever(session, usuario)
-    return Sessao(**eu.model_dump(), token=create_access_token(usuario.id))
+    return Sessao(**eu.model_dump(), token=create_access_token(usuario.id, usuario.versao_da_sessao))
+
+
+async def embaralhar(senha: str) -> str:
+    """É lento de propósito: roda à parte, para não segurar os outros pedidos, e antes de a gravação prender alguma linha."""
+    return await asyncio.to_thread(hash_password, senha)
+
+
+async def gravar_senha(session: AsyncSession, quem: ColumnElement[bool], senha_hash: str) -> User | None:
+    """Troca a senha de quem atende à condição, derruba as sessões abertas com a antiga e acaba com a espera de quem errou demais. None quando ninguém atende."""
+    # A conta é feita no banco: duas trocas ao mesmo tempo contam as duas.
+    troca = update(User).where(quem).values(senha_hash=senha_hash, versao_da_sessao=User.versao_da_sessao + 1).returning(User)
+    usuario = (await session.exec(troca, execution_options={"synchronize_session": False, "populate_existing": True})).scalar_one_or_none()
+    if usuario is not None:
+        await _apagar_recusas(session, RefusedLogin.email_resumo == _resumir(usuario.email))
+    await session.commit()
+    return usuario
+
+
+async def trocar_a_propria_senha(session: AsyncSession, contexto: Contexto, dados: TrocarSenha) -> Sessao:
+    """Troca a senha de quem está dentro e devolve a sessão nova, a única que continua valendo."""
+    usuario = await conferir_senha(session, contexto.usuario.email, dados.senha_atual)
+    if usuario is None:
+        # Não é 401: quem errou a senha atual continua dentro.
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="A senha atual não confere, e nada mudou. Confira e tente de novo.")
+    # Se outra pessoa trocou a senha ou o acesso depois da conferência, vale o que ela fez, e esta sessão já terminou.
+    ainda_a_mesma = and_(User.id == usuario.id, User.versao_da_sessao == usuario.versao_da_sessao)
+    trocado = await gravar_senha(session, ainda_a_mesma, await embaralhar(dados.senha_nova))
+    if trocado is None:
+        raise sem_sessao()
+    return await _montar_sessao(session, trocado)

@@ -1,12 +1,13 @@
 """Dados da loja e cadastro de usuários. Os testes de outra loja falham se `da_loja` perder o filtro por loja."""
 import asyncio
+from types import SimpleNamespace
 
 import pytest
 from fastapi import HTTPException
 
 from app import deps
 from app.models import Perfil, User
-from tests.ajudas import criar_acesso
+from tests.ajudas import criar_acesso, em_fila
 
 LOJA_A = {"nome": "Lanchonete A", "minutos_atraso": 15}
 # A senha da Bia tem 8 caracteres, o menor tamanho aceito.
@@ -136,6 +137,37 @@ async def test_dono_desativa_usuario_que_perde_a_sessao_e_nao_entra_mais(client,
     assert (await client.get("/api/loja", headers=sessao)).status_code == 401
     assert (await client.post("/api/entrar", json=entrada)).status_code == 401
     assert {**bia, "ativo": False} in await ver(client, dono, "usuarios")
+
+
+async def test_as_pessoas_vem_como_no_dicionario_sem_diferenciar_maiuscula_nem_acento(client, dono):
+    for numero, nome in enumerate(("Zeca", "bruna", "Átila", "Bruno", "ana")):
+        assert (await cadastrar(client, dono, nome=nome, email=f"pessoa{numero}@teste.dev")).status_code == 201
+
+    assert [usuario["nome"] for usuario in await ver(client, dono, "usuarios")] == ["ana", "Átila", "bruna", "Bruno", "dono Lanchonete A", "Zeca"]
+
+
+@pytest.mark.parametrize("donos", [2, 3])
+async def test_donos_que_se_desativam_ao_mesmo_tempo_nunca_deixam_a_loja_sem_dono(client, dono, donos):
+    outros = []
+    for numero in range(1, donos):
+        email = f"dona{numero}@teste.dev"
+        numero_dela = (await cadastrar(client, dono, email=email, perfil="dono")).json()["id"]
+        token = (await client.post("/api/entrar", json={"email": email, "senha": BIA["senha"]})).json()["token"]
+        outros.append(SimpleNamespace(usuario_id=numero_dela, cabecalho={"Authorization": f"Bearer {token}"}))
+
+    # Em roda: cada um desativa o seguinte, e o último, o primeiro. Quem já foi desativado quando chega a vez dele não muda mais nada.
+    roda = [dono, *outros]
+    respostas = await em_fila({"id": dono.usuario_id}, *[desativar(client, quem, alvo.usuario_id) for quem, alvo in zip(roda, roda[1:] + roda[:1])], tabela=User)
+
+    ativos, esperadas = roda[:], []
+    for quem, alvo in zip(roda, roda[1:] + roda[:1]):
+        esperadas.append(200 if quem in ativos else 401)
+        if quem in ativos:
+            ativos.remove(alvo)
+    assert [resposta.status_code for resposta in respostas] == esperadas and 401 in esperadas
+    # Quem sobra ainda entra e desativa quem não é dono.
+    assert [usuario["id"] for usuario in await ver(client, ativos[0], "usuarios") if usuario["ativo"]] == [quem.usuario_id for quem in ativos]
+    assert (await desativar(client, ativos[0], (await cadastrar(client, ativos[0])).json()["id"])).status_code == 200
 
 
 async def test_ninguem_desativa_o_proprio_acesso(client, dono):

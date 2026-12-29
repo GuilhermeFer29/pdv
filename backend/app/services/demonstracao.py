@@ -63,4 +63,4 @@ async def abrir_sessao(session: AsyncSession, perfil: Perfil) -> Sessao:
     if usuario is None:
         # A volta ao início acabou entre as duas consultas: esta loja já não existe.
         raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="A demonstração acabou de voltar ao início. Toque de novo para entrar.")
-    return Sessao(**(await descrever(session, usuario)).model_dump(), token=create_access_token(usuario.id))
+    return Sessao(**(await descrever(session, usuario)).model_dump(), token=create_access_token(usuario.id, usuario.versao_da_sessao))

@@ -89,7 +89,7 @@ async def movimentar(session: AsyncSession, contexto: Contexto, dados: Movimento
         movimento = CashMovement(loja_id=contexto.loja_id, caixa_id=caixa.id, usuario_id=contexto.usuario.id, **dados.model_dump())
         session.add(movimento)
     elif (movimento.tipo, movimento.valor_centavos, movimento.motivo) != (dados.tipo, dados.valor_centavos, dados.motivo):
-        raise conflito("Esse identificador já é de outra sangria ou suprimento, e nada foi gravado. Confira o valor e lance de novo")
+        raise conflito("O primeiro envio deste lançamento já está gravado, e este, com outro conteúdo, não entrou. Se faltar algum valor, faça um lançamento novo")
     await session.commit()
     quem = (await session.exec(da_loja(User, contexto.loja_id).where(User.id == movimento.usuario_id))).one()
     return MovimentoDeCaixaSaida.model_validate(movimento.model_dump() | {"registrado_por": quem.nome}), novo
