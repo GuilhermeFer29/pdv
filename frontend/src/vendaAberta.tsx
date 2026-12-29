@@ -120,10 +120,8 @@ export function ProvedorDeVenda({ children }: { children: ReactNode }) {
   // A sale that came back without an answer goes again at once, as it was, and then only the payment is left. While there is no answer it cannot change.
   const conferir = useEffectEvent(() => { void enviar((pedido) => (pedido.pagamentos.length ? contar(pedido) : null)).catch(lerFalha); });
   useEffect(() => { if (aConferir) conferir(); }, [aConferir]);
-  /**
-   * What was not sent comes back by the catalog of today. What was sent and had no answer comes back as it went, and `conferir` sends it again before anything can change.
-   * The address of a delivery is not in the browser: if the order entered, it is in the order itself, among the last ones of the client. If it did not, the person chooses the address again, and the number is still the same, so the API never takes a second order for it.
-   */
+  // What was not sent comes back by the catalog of today. What was sent and had no answer comes back as it went, and `conferir` sends it again before anything can change.
+  // The address of a delivery is not in the browser: if the order entered, it is in the order itself, among the last ones of the client. If it did not, the person chooses the address again, and the number is still the same, so the API never takes a second order for it.
   const retomarVenda: Valor['retomar'] = async (cliente, produtos, acabou) => {
     if (!interrompida || enviando) return;
     const { envio, enviado: { identificador, tipo, cliente_id } } = interrompida;

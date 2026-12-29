@@ -71,7 +71,7 @@ export function Venda() {
   /** The only address of a client is the one of the delivery until the person says another. */
   const escolher = (quem: Cliente | null) => { mexer(() => ({ cliente: quem, endereco: quem?.enderecos.length === 1 ? quem.enderecos[0]! : null })); clientes.setDigitado(''); };
   const ficha = useFichaDeCliente({ ...clientes.tela, atualizar: async () => {} }, clientes.clientes, escolher);
-  const cadastrar = () => (travado ? dizer(null) : ficha.abrir({ ...comecarFicha(clientes.procurada), enderecos: venda.tipo === 'entrega' ? [{ ...ENDERECO_NOVO }] : [] }));
+  const cadastrar = () => ficha.abrir({ ...comecarFicha(clientes.procurada), enderecos: venda.tipo === 'entrega' ? [{ ...ENDERECO_NOVO }] : [] });
   const acabouNoEstoque = (produto: Produto) => estoque?.(produto).resta === 0;
   /** Whether the items went in: not into what was already sent, and not before the products are here to say the price of today. */
   const repetir = (pedido: PedidoDoCliente) => {
