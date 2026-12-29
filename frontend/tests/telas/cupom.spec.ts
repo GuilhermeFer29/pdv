@@ -16,11 +16,11 @@ const DO_CLIENTE = [
 const DA_COZINHA = ['Pedido 42', 'Entrega · Maria Lima                       19:11', TRACO, '1x X-bacon', '   SEM CEBOLA', '   SEM TOMATE', '   MAIS BACON EXTRA', '   “bem passado”', '2x Refrigerante lata'];
 
 const papel = (page: Page) => janela(page).getByRole('region');
-const impresso = (page: Page) => papel(page).locator('.whitespace-pre');
+const impresso = (page: Page) => papel(page).locator('.t-number > div > div');
 const conferirPapel = (page: Page, certas: string[]) => expect.poll(() => impresso(page).allTextContents()).toEqual(certas);
 const escolher = async (page: Page, via: string) => (await firmar(page, page.getByRole('radio', { name: via }))).check();
 /** The window of the browser that prints is not opened in a test: it only counts how many times it was asked for. */
-const simularImpressora = (page: Page) => page.addInitScript(() => { Object.assign(window, { impressas: 0, print: () => { Object.assign(window, { impressas: (window as unknown as { impressas: number }).impressas + 1 }); } }); });
+const simularImpressora = (page: Page) => page.addInitScript('window.impressas = 0; window.print = () => { window.impressas += 1; };');
 const conferirImpressas = async (page: Page, quantas: number) => expect(await page.evaluate('impressas')).toBe(quantas);
 /** Each page that the browser prints, in millimeters. */
 const lerFolhas = async (page: Page) => [...(await page.pdf({ preferCSSPageSize: true })).toString('latin1').matchAll(/\/MediaBox \[0 0 ([\d.]+) ([\d.]+)\]/g)].map((folha) => folha.slice(1).map((pontos) => Math.round((Number(pontos) / 72) * 25.4)));
@@ -48,7 +48,7 @@ naFila.describe('na fila', () => {
     await abrirFila(page);
     await verCupom(page, 42);
     await conferirPapel(page, DO_CLIENTE);
-    Object.assign(loja, { lidos: [] });
+    loja.lidos = [];
     for (const [i, [via, foto, certas]] of ([['Cupom do cliente', 'cliente', DO_CLIENTE], ['Via da cozinha', 'cozinha', DA_COZINHA]] as const).entries()) {
       await escolher(page, via);
       await conferirPapel(page, [...certas]);

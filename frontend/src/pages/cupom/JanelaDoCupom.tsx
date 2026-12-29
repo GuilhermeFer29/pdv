@@ -42,7 +42,7 @@ function Cupom({ id }: { id: number }) {
         <span className="ml-auto"><Button variant="primary" onClick={imprimir}>Imprimir</Button></span>
       </div>
       {/* On a phone the paper is wider than the window, and moves sideways. */}
-      <div role="region" aria-label={VIAS.find(({ value }) => value === via)!.label} tabIndex={0} className="overflow-x-auto contain-inline-size">
+      <div role="region" aria-label={VIAS.find(({ value }) => value === via)!.label} tabIndex={0} className="overflow-x-auto">
         <div className="mx-auto w-fit border border-border px-xl py-lg t-number"><div className="w-[48ch]">{linhas}</div></div>
       </div>
       {createPortal(<div className="cupom t-number">{linhas}</div>, document.body)}
