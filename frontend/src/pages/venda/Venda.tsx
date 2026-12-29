@@ -12,6 +12,7 @@ import { SegmentedControl } from '../../components/SegmentedControl';
 import { TextField } from '../../components/TextField';
 import { formatarDinheiro } from '../../formato';
 import { useLeitor } from '../../leitor';
+import { useRascunho } from '../../rascunho';
 import { useAssentar, useRepetir } from '../../repetir';
 import { aceitaDepois, adicionar, calcularTotal, escolherProdutos, escreverEndereco, estaAVenda, juntarIguais, lerRegistrado, listarAbas, porQueNaoRecebe, refazer, trocarPrecos, verDeHoje, verEstoque, type Linha } from '../../venda';
 import { useVenda } from '../../vendaAberta';
@@ -40,6 +41,7 @@ export function Venda() {
   const [{ busca, aba, avisosFechados, ...tela }, setTela] = useState(INICIO);
   const vendoPedido = tela.vendoPedido || interrompida !== null;
   const [janela, setJanela] = useState<number | 'endereco' | 'pagamento' | null>(null);
+  useRascunho('janela', () => (janela === 'endereco' ? janela : null), setJanela);
   const clientes = useBuscaDeClientes(bastaParaSugerir);
   const { linhas, identificador, cliente } = venda;
   const registrado = lerRegistrado(venda);
@@ -93,7 +95,7 @@ export function Venda() {
   /** The window that asks before leaving the system, or any other that is not of this screen. */
   const temOutraJanela = () => janela === null && document.querySelector('dialog[open]') !== null;
   useLeitor(janela !== 'pagamento' && catalogo !== undefined, (codigo) => {
-    if (temOutraJanela()) return;
+    if (janela === 'endereco' || temOutraJanela()) return; // it goes neither into the field that has the focus nor into the order behind the window
     fecharLinha();
     const produto = catalogo?.produtos.find(({ codigo_de_barras }) => codigo_de_barras === codigo);
     if (produto && estaAVenda(produto)) tocar(produto);

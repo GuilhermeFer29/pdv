@@ -177,10 +177,10 @@ test('a janela de quem já é cliente mostra os últimos pedidos e manda o cadas
   await salvar(page, 'Cadastro de Maria da Silva alterado.'); // without touching anything, what was read is written back the same
   await botao(page, 'Maria da Silva').click();
   await endereco(page, 2, 'Referência').fill('Depois da ponte');
-  const chegar = segurar(cadastro.desvios, 'GET');
+  const chegar = segurar(cadastro.desvios, 'GET ?busca='); // the list. Before saving, the client is read again by the phone
   cadastro.buscas.length = 0;
   await salvar(page);
-  await expect.poll(() => cadastro.buscas).toEqual(['']);
+  await expect.poll(() => cadastro.buscas).toEqual(['(43) 99999-0000', '']);
   await expect(botao(janela(page), 'Salvando…')).toBeVisible(); // it was saved, and the old one is not there to be opened again
   chegar();
   await botao(page, 'Maria da Silva').click();

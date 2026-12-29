@@ -342,7 +342,7 @@ test('a janela não fecha nem envia duas vezes até a lista nova chegar, e ningu
   await botao(page, 'X-bacon').click();
   await campo(page, 'Nome').fill('X-bacon duplo');
   // Saved without the list: the notice says so, and the failure is in the place of the old list.
-  loja.desvios['GET produtos'] = null;
+  loja.desvios['GET categorias'] = null;
   await salvar(page, 'X-bacon duplo alterado.');
   await expect(aviso(page)).toHaveText(`Não deu certo. ${SEM_CONEXAO}`);
   await expect(page.getByRole('table')).toHaveCount(0);

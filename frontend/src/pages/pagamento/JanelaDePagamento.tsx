@@ -4,6 +4,7 @@ import { ErroDaApi } from '../../api/cliente';
 import { AmountDisplay } from '../../components/AmountDisplay';
 import { AmountEntry, type Question } from '../../components/AmountEntry';
 import { Button } from '../../components/Button';
+import { Filled } from '../../components/LeaveGuard';
 import { MoneyDialog } from '../../components/MoneyDialog';
 import { Notice } from '../../components/Notice';
 import { useEnvio } from '../../envio';
@@ -23,6 +24,7 @@ function Troco({ total, question, conferir, recusar, voltar }: DaFase) {
   const concluir = () => (falta > 0 ? recusar(`Falta ${formatarDinheiro(falta)}. Digite quanto o cliente entregou.`) : conferir([{ forma: 'dinheiro', valor_centavos: total, recebido_centavos: recebido }]));
   return (
     <AmountEntry label="Recebido" cents={digitado} shown={recebido} onChange={(centavos) => mudar({ digitado: centavos, nota: 0 })} onEnter={concluir} question={question} action={<Button variant="receive" onClick={concluir}>Concluir</Button>}>
+      <Filled when={recebido > 0} />
       <div role="status"><AmountDisplay label={falta > 0 ? 'Falta' : 'Troco'} cents={Math.abs(falta)} /></div>
       <div className="grid grid-cols-3 gap-sm">{sugerirNotas(total).map((valor) => <Button key={valor} onClick={() => mudar({ digitado: 0, nota: valor })}>{formatarDinheiro(valor)}</Button>)}</div>
       <Button onClick={voltar}>Voltar</Button>
@@ -45,6 +47,7 @@ function Divisao({ total, question, conferir, recusar, voltar }: DaFase) {
   return (
     <AmountEntry label="Valor desta parte" cents={digitado} shown={valor} onChange={setDigitado} onEnter={() => (falta ? recusar('Escolha a forma desta parte.') : digitado ? setDigitado(0) : conferir(partes))}
       question={question} action={!falta && <Button variant="receive" onClick={() => conferir(partes)}>Concluir</Button>}>
+      <Filled when={partes.length > 0 || digitado > 0} />
       <p role="status" className={`t-section ${falta ? 'text-danger' : ''}`}>{falta ? `Falta ${formatarDinheiro(falta)}` : 'Não falta nada.'}</p>
       <ul aria-label="Partes" className="grid gap-sm empty:hidden">
         {partes.map(({ forma, valor_centavos, recebido_centavos }, i) => (

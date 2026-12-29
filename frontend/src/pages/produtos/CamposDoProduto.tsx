@@ -12,8 +12,8 @@ const [MAIOR_QUANTIDADE, MAIS_OBSERVACOES] = [999_999_999, 20]; // the limits of
 export const SEM_CATEGORIA = 0; // a choice, which is not the same as not having chosen yet (`null`)
 const UNIDADES: { value: Unidade; label: string }[] = [{ value: 'un', label: 'un' }, { value: 'kg', label: 'kg' }, { value: 'g', label: 'g' }, { value: 'l', label: 'litro' }, { value: 'ml', label: 'ml' }];
 
-/** The product as it is typed: money and quantities are the words of the person until they are saved. `observacao` is the one being written. */
-export interface FichaDeProduto extends Pick<DadosDoProduto, 'nome' | 'unidade' | 'remocoes' | 'vendavel' | 'ativo'>, FichaDeComposicao { id: number | null; categoria: number | null; preco: string; custo: string; codigo: string; observacao: string; minimo: string }
+/** The product as it is typed: money and quantities are the words of the person until they are saved. `observacao` is the one being written, and `original` is the product being changed, as it was read. */
+export interface FichaDeProduto extends Pick<DadosDoProduto, 'nome' | 'unidade' | 'remocoes' | 'vendavel' | 'ativo'>, FichaDeComposicao { id: number | null; categoria: number | null; preco: string; custo: string; codigo: string; observacao: string; minimo: string; original?: Produto }
 
 export const FICHA_NOVA: FichaDeProduto = { id: null, nome: '', categoria: null, preco: '', custo: '', codigo: '', unidade: 'un', remocoes: [], observacao: '', vendavel: true, ativo: true, minimo: '', tipo: 'unidade', receita: [], busca: '', adicionais: [] };
 const CADASTRO_NOVO: Omit<DadosDoProduto, 'nome'> = { categoria_id: null, codigo_de_barras: null, preco_centavos: 0, custo_centavos: null, unidade: 'un', tipo: 'unidade', estoque_minimo: 0, vendavel: true, ativo: true, remocoes: [], receita: [], adicionais: [], ncm: null, cest: null, origem: null, csosn: null, cclasstrib: null };
