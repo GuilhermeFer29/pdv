@@ -34,7 +34,7 @@ class MovimentoSaida(BaseModel):
     quantidade: int
     motivo: str
     usuario_id: int
-    # Só na venda.
+    # Só no que um pedido escreveu: a venda, o cancelamento e a perda do lanche já feito.
     pedido_id: int | None
     criado_em: datetime
 

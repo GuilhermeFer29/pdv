@@ -59,8 +59,8 @@ async def _conferir_espera(session: AsyncSession, resumo: str) -> None:
     raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=detalhe, headers={"Retry-After": str(segundos)})
 
 
-async def abrir_sessao(session: AsyncSession, email: str, senha: str) -> Sessao | None:
-    """Devolve a sessão, ou None se o e-mail não existe, a senha está errada ou o acesso foi desativado. Depois de recusas demais, nem confere a senha."""
+async def conferir_senha(session: AsyncSession, email: str, senha: str) -> User | None:
+    """O usuário, ou None se o e-mail não existe, a senha está errada ou o acesso foi desativado. A recusa entra na conta do e-mail, venha da entrada ou de um cancelamento; depois de recusas demais, nem confere a senha. Grava a conta antes de voltar: só se chama sem nada por gravar e sem nenhuma trava na mão."""
     email = email.strip().lower()
     resumo = _resumir(email)
     await _conferir_espera(session, resumo)
@@ -75,5 +75,13 @@ async def abrir_sessao(session: AsyncSession, email: str, senha: str) -> Sessao 
         return None
     await _apagar_recusas(session, RefusedLogin.email_resumo == resumo)
     await session.commit()
+    return usuario
+
+
+async def abrir_sessao(session: AsyncSession, email: str, senha: str) -> Sessao | None:
+    """Devolve a sessão, ou None quando a senha não confere."""
+    usuario = await conferir_senha(session, email, senha)
+    if usuario is None:
+        return None
     eu = await descrever(session, usuario)
     return Sessao(**eu.model_dump(), token=create_access_token(usuario.id))
