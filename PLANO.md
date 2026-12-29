@@ -1,6 +1,6 @@
 # Plano de construção do PDV Balcão
 
-Atualizado em 29 de dezembro de 2026. As fases 0 a 2 estão em construção; o que já foi feito e o que falta estão na seção 6. Este plano e o [DESIGN.md](DESIGN.md) são os dois documentos de partida, e o nome "PDV Balcão" é provisório.
+Atualizado em 29 de dezembro de 2026. **As fases 0 a 2 estão prontas**, e o que o sistema faz hoje está no [README](README.md). As fases 3 a 5 ficaram para depois, sem data. As seções abaixo guardam o plano como foi escrito, com as decisões e os motivos. Este plano e o [DESIGN.md](DESIGN.md) são os dois documentos de partida, e o nome "PDV Balcão" é provisório.
 
 ## 1. O que vamos construir
 
@@ -145,24 +145,14 @@ O projeto novo copia a forma do Gestor Financeiro IA, do mesmo autor, que fica n
 
 Três adaptações ao PDV:
 
-- **Linha de construção.** Não há envio ao GitHub, então não há pull request. Os pedidos provados e revisados são juntados na branch `construcao`. A `main` só recebe código quando o dono do projeto aprovar, de uma vez ou aos poucos.
+- **Linha de construção.** Durante a construção não houve envio ao GitHub, nem pull request: os pedidos provados e revisados foram juntados na branch `construcao`. A `main` recebeu a versão pronta de uma vez, com a aprovação do dono do projeto.
 - **Risco.** Logins, dinheiro, venda, pedido, cozinha, pagamento, estoque, caixa, relatórios, configurações, pacotes, migrações, a própria fábrica, o `DESIGN.md` e linha trocada em teste são sempre risco alto. Um pedido de risco alto só entra se a ordem dele disser que isso era esperado.
 - **Tamanho.** Por decisão do dono em 28/12/2026, para entregar mais rápido, cada pedido traz uma função inteira, regra e tela juntas, em até 1.000 linhas. Antes o limite era 400.
 - **Revisão conforme o risco.** O que o classificador chama de risco alto só entra com nota 5 de 5. O resto passa por uma leitura, e repete só se ela achar um defeito de verdade. As notas opcionais vão para [docs/ajustes-finais.md](docs/ajustes-finais.md) e são resolvidas juntas, no fim.
 
-### O que falta até o fim da fase 2
+### Como terminou
 
-As regras de venda, estoque, caixa, fila e cancelamento estão prontas na API. As telas de entrar e de produtos também. O placar de cada pedido está em `factory/log.csv`. Falta:
-
-1. Clientes e loja (34)
-2. Estoque por categoria, com receita e adicionais (35)
-3. Caixa e janela de pagamento (36)
-4. Venda (37)
-5. Fila e cozinha (38)
-6. Relatório do dia (39)
-7. Cupom na tela (40)
-8. Dia simulado de 100 pedidos e ajustes finais
-9. Instalação no computador da loja e na internet, com backup diário
+Os 47 pedidos das fases 0 a 2 foram provados, revisados e juntados. O placar está em `factory/log.csv`, e as notas pequenas que sobraram das revisões, em [docs/ajustes-finais.md](docs/ajustes-finais.md). A instalação num servidor da internet está escrita no manual, e ainda não foi testada num servidor de verdade.
 
 ## 7. Fases
 
@@ -172,7 +162,7 @@ As regras de venda, estoque, caixa, fila e cancelamento estão prontas na API. A
 
 **Complexidade: média.**
 
-- Repositório privado, pastas, PostgreSQL local e testes rodando a cada envio.
+- Repositório, pastas, PostgreSQL local e testes rodando a cada envio.
 - Tema gerado do `DESIGN.md` e as duas fontes guardadas no projeto, com a função `liga` da Rethink Sans desligada.
 - Componentes de base: botões, campo, selo, cartão, bloco de produto, linha do pedido, teclado numérico, janela, menu, tabela e medidor de estoque.
 - **Galeria:** uma página, só no ambiente de desenvolvimento, com todos os componentes em todos os estados, nas duas paletas.
@@ -293,7 +283,7 @@ O adiamento para março ainda [depende do plenário do STF](https://lefosse.com/
 | Maquininha e Pix | A consultar | Taxas do Mercado Pago |
 | WhatsApp oficial | Cerca de R$ 154, só na fase 5 | 1.000 mensagens grátis por mês e R$ 0,035 por mensagem depois, para 60 pedidos por dia com 3 mensagens cada |
 
-O custo da nota pesa no preço da mensalidade. É o principal motivo para avaliar a biblioteca livre depois.
+O custo da nota é o principal motivo para avaliar a biblioteca livre depois.
 
 ## 10. Riscos
 
@@ -317,11 +307,8 @@ Nada disto impede as fases 0 e 1.
 
 ## 12. Perguntas em aberto
 
-1. De quem é a lanchonete, e ela topa testar durante um mês?
-2. Qual é o regime da empresa? O plano considera Simples Nacional comum, no Paraná.
-3. Quem prepara os lanches? O plano considera outra pessoa na cozinha, com uma tela.
-4. O sistema vai ser vendido por mensalidade a outras lojas? O plano considera que sim.
-5. Qual será o nome do sistema?
+1. Qual é o regime da empresa? O plano considera Simples Nacional comum, no Paraná.
+2. Qual será o nome do sistema? "PDV Balcão" é provisório.
 
 ## 13. Comandos de conferência
 
