@@ -68,7 +68,7 @@ test('sair numa aba tira a outra do sistema, e entrar numa põe a outra de volta
   await expect(email(outra)).toBeVisible();
   await entrar(page);
   await expect(sair(outra)).toBeVisible();
-  await expect(outra).toHaveURL('/fila');
+  await expect(outra).toHaveURL('/');
   // A wrong password on its way in one tab, while the other enters, does not end the session of the other.
   await sair(page).click();
   const responder = api.segurar('/api/entrar');
@@ -103,7 +103,7 @@ test('a resposta de um formulário que já saiu da tela não põe de volta quem 
 });
 
 test('outra aba que sai enquanto esta envia não faz perder a entrada', async ({ page, context, api }) => {
-  // A tab that is in would bring this one in too, so the other only erases what is stored, as "Sair" does. An old value makes it a change that this tab hears.
+  // A tab that is in would bring this one in too, so the other only erases what is stored. An old value makes it a change that this tab hears.
   await abrirTela(page, '/entrar');
   await guardar(page, 'versão antiga');
   const outra = await context.newPage();
