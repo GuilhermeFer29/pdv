@@ -4,8 +4,8 @@ from app.models.caixa import CashMovement, CashRegister, FormaPagamento, Payment
 from app.models.catalogo import Addon, Category, Product, RecipeItem, TipoProduto, Unidade
 from app.models.clientes import Address, Customer
 from app.models.estoque import StockMovement, TipoMovimento
-from app.models.pedidos import Order, OrderItem, Pagamento, Preparo, TipoPedido
+from app.models.pedidos import Order, OrderItem, OrderStep, Pagamento, Preparo, TipoPedido
 
 __all__ = [
-    "Addon", "Address", "CashMovement", "CashRegister", "Category", "Customer", "FormaPagamento", "Order", "OrderItem", "Pagamento", "Payment", "Perfil", "Preparo", "Product", "RecipeItem", "RefusedLogin", "StockMovement", "Store", "TipoMovimento", "TipoMovimentoCaixa", "TipoPedido", "TipoProduto", "Unidade", "User",
+    "Addon", "Address", "CashMovement", "CashRegister", "Category", "Customer", "FormaPagamento", "Order", "OrderItem", "OrderStep", "Pagamento", "Payment", "Perfil", "Preparo", "Product", "RecipeItem", "RefusedLogin", "StockMovement", "Store", "TipoMovimento", "TipoMovimentoCaixa", "TipoPedido", "TipoProduto", "Unidade", "User",
 ]

@@ -68,6 +68,7 @@ async def test_um_dia_com_as_quatro_formas_troco_divisao_sangria_suprimento_e_co
     esperado = aberto | {
         "fechado_em": fechado.json()["fechado_em"], "fechado_por": "dono Lanchonete A", "contado_centavos": 12_150, "esperado_centavos": 12_200, "diferenca_centavos": -50,
         "dinheiro_centavos": 6200, "pix_centavos": 3500, "debito_centavos": 4000, "credito_centavos": 5300, "sangrias_centavos": 6000, "suprimentos_centavos": 2000, "pedidos_a_receber": 1,
+        **{f"devolvido_{forma}_centavos": 0 for forma in FormaPagamento},
     }
     assert (fechado.status_code, fechado.json()) == (200, esperado)
     assert antes <= datetime.fromisoformat(esperado["aberto_em"]) < datetime.fromisoformat(esperado["fechado_em"]) <= datetime.now(UTC)

@@ -2,7 +2,7 @@
 import hashlib
 from collections import defaultdict
 from collections.abc import Sequence
-from datetime import timedelta
+from datetime import date, timedelta
 from zoneinfo import ZoneInfo
 
 from fastapi import HTTPException, status
@@ -10,7 +10,7 @@ from sqlmodel import func, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.deps import Contexto, buscar_da_loja, da_loja
-from app.models import Customer, Order, OrderItem, Payment, Product, StockMovement, Store, TipoMovimento, TipoPedido, User
+from app.models import Customer, Order, OrderItem, OrderStep, Pagamento, Payment, Preparo, Product, StockMovement, Store, TipoMovimento, TipoPedido, User
 from app.models.base import agora
 from app.schemas.pedidos import PedidoDados, PedidoSaida
 from app.services.estoque import CadastroDaVenda, calcular_baixa, segurar_venda
@@ -51,14 +51,18 @@ async def partes_que_valem(session: AsyncSession, loja_id: int, *pedidos: int) -
 
 
 async def _montar(session: AsyncSession, loja_id: int, pedidos: Sequence[Order]) -> list[PedidoSaida]:
-    """Três consultas, seja um pedido ou vários: os itens, os pagamentos e quem registrou."""
-    itens, partes = defaultdict(list), await partes_que_valem(session, loja_id, *[pedido.id for pedido in pedidos])
-    dos_pedidos = da_loja(OrderItem, loja_id).where(OrderItem.pedido_id.in_([pedido.id for pedido in pedidos]))
+    """Quatro consultas, seja um pedido ou vários: os itens, os pagamentos, os cancelamentos e o nome de quem registrou e de quem cancelou."""
+    numeros = [pedido.id for pedido in pedidos]
+    itens, partes = defaultdict(list), await partes_que_valem(session, loja_id, *numeros)
+    dos_pedidos = da_loja(OrderItem, loja_id).where(OrderItem.pedido_id.in_(numeros))
     for item in (await session.exec(dos_pedidos.order_by(OrderItem.id))).all():
         itens[item.pedido_id].append(item.model_dump() | {"total_centavos": _valor(item)})
-    quem = {usuario.id: usuario.nome for usuario in (await session.exec(da_loja(User, loja_id).where(User.id.in_({pedido.usuario_id for pedido in pedidos})))).all()}
+    passos = (await session.exec(da_loja(OrderStep, loja_id).where(OrderStep.pedido_id.in_(numeros), OrderStep.preparo == Preparo.CANCELADO))).all()
+    pessoas = {pedido.usuario_id for pedido in pedidos} | {numero for passo in passos for numero in (passo.usuario_id, passo.autorizado_por)}
+    quem = {usuario.id: usuario.nome for usuario in (await session.exec(da_loja(User, loja_id).where(User.id.in_(pessoas)))).all()}
+    cancelamentos = {passo.pedido_id: passo.model_dump() | {"cancelado_por": quem[passo.usuario_id], "autorizado_por": quem.get(passo.autorizado_por), "cancelado_em": passo.criado_em} for passo in passos}
     com_troco = {numero: [parte.model_dump() | {"troco_centavos": None if parte.recebido_centavos is None else parte.recebido_centavos - parte.valor_centavos} for parte in do_pedido] for numero, do_pedido in partes.items()}
-    return [PedidoSaida.model_validate(pedido.model_dump() | {"registrado_por": quem[pedido.usuario_id], "itens": itens[pedido.id], "pagamentos": com_troco.get(pedido.id, [])}) for pedido in pedidos]
+    return [PedidoSaida.model_validate(pedido.model_dump() | {"registrado_por": quem[pedido.usuario_id], "itens": itens[pedido.id], "pagamentos": com_troco.get(pedido.id, []), "cancelamento": cancelamentos.get(pedido.id)}) for pedido in pedidos]
 
 
 async def ver_pedido(session: AsyncSession, loja_id: int, pedido_id: int) -> PedidoSaida:
@@ -66,16 +70,28 @@ async def ver_pedido(session: AsyncSession, loja_id: int, pedido_id: int) -> Ped
     return (await _montar(session, loja_id, [pedido]))[0]
 
 
+async def listar_do_dia(session: AsyncSession, loja_id: int, dia: date | None) -> list[PedidoSaida]:
+    """Todos os pedidos de um dia de Brasília, também os cancelados, do mais novo para o mais antigo. Sem dia, vale hoje."""
+    do_dia = da_loja(Order, loja_id).where(Order.dia == (dia or agora().astimezone(BRASILIA).date())).order_by(Order.numero.desc())
+    return await _montar(session, loja_id, (await session.exec(do_dia)).all())
+
+
+async def listar_a_receber(session: AsyncSession, loja_id: int) -> list[PedidoSaida]:
+    """Do mais antigo para o mais novo, na fila ou já entregues, de qualquer dia: os mesmos que o fechamento do caixa conta."""
+    a_receber = da_loja(Order, loja_id).where(Order.pagamento == Pagamento.A_RECEBER, Order.preparo != Preparo.CANCELADO).order_by(Order.id)
+    return await _montar(session, loja_id, (await session.exec(a_receber)).all())
+
+
 async def listar_ultimos_do_cliente(session: AsyncSession, loja_id: int, cliente_id: int) -> list[PedidoSaida]:
     cliente = await buscar_da_loja(session, Customer, cliente_id, loja_id, "Cliente não encontrado")
-    ultimos = da_loja(Order, loja_id).where(Order.cliente_id == cliente.id).order_by(Order.id.desc()).limit(ULTIMOS_DO_CLIENTE)
+    ultimos = da_loja(Order, loja_id).where(Order.cliente_id == cliente.id, Order.preparo != Preparo.CANCELADO).order_by(Order.id.desc()).limit(ULTIMOS_DO_CLIENTE)
     return await _montar(session, loja_id, (await session.exec(ultimos)).all())
 
 
 async def listar_mais_vendidos(session: AsyncSession, loja_id: int) -> list[int]:
     """Os números dos produtos à venda que mais saíram, em unidades. No empate, vem antes o de menor número."""
     vendidos = da_loja(OrderItem, loja_id).join(Order, Order.id == OrderItem.pedido_id).join(Product, Product.id == OrderItem.produto_id)
-    vendidos = vendidos.where(Order.criado_em >= agora() - PERIODO_DOS_MAIS_VENDIDOS, Product.ativo, Product.vendavel).group_by(OrderItem.produto_id)
+    vendidos = vendidos.where(Order.criado_em >= agora() - PERIODO_DOS_MAIS_VENDIDOS, Order.preparo != Preparo.CANCELADO, Product.ativo, Product.vendavel).group_by(OrderItem.produto_id)
     vendidos = vendidos.order_by(func.sum(OrderItem.unidades).desc(), OrderItem.produto_id).limit(MAIS_VENDIDOS)
     return list((await session.exec(vendidos.with_only_columns(OrderItem.produto_id))).all())
 
