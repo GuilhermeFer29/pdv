@@ -4,7 +4,7 @@ version = "0.1.0"
 description = "API do PDV Balcão (FastAPI + SQLModel + PostgreSQL assíncrono)"
 requires-python = ">=3.12"
 dependencies = [
-    "fastapi>=0.115,<1.0",
+    "fastapi>=0.143.2,<1.0",
     "uvicorn[standard]>=0.30",
     "sqlmodel>=0.0.22",
     "sqlalchemy[asyncio]>=2.0",
