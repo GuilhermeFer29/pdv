@@ -116,8 +116,8 @@ test('um fechamento sem resposta vai de novo igual, "Contar de novo" guarda o va
   await expect(janela(page)).toContainText('Sobrou R$ 1,00');
   expect(loja.enviados).toEqual(Array(2).fill(['caixa/fechar', { caixa_id: 7, contado_centavos: 28_100 }]));
 
-  loja.caixa = ABERTO;
-  await page.reload();
+  // The next register starts from zero, without the count of the one before.
+  await tocar(page, ['Fechar', 'Abrir caixa', 'Abrir caixa com R$ 0,00'], { certo: 'Caixa aberto por Davi Reis, com R$ 0,00 na gaveta.' });
   await tocar(page, ['Fechar caixa', 'Continuar com R$ 0,00']);
   Object.assign(loja, { caixa: null, desvios: { 'caixa/fechar': recusa(409, OUTRO_VALOR) } });
   await tocar(page, 'Fechar caixa com R$ 0,00', { errado: OUTRO_VALOR });

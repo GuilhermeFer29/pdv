@@ -172,7 +172,7 @@ test('sem caixa aberto, receber abre o caixa na mesma janela e volta ao pagament
   await page.reload();
   await tocar(page, [RECEBER, '8', '0', '00', 'Abrir caixa com R$ 80,00'], { certo: 'Caixa aberto por Davi Reis, com R$ 80,00 na gaveta. Agora receba o pagamento.' });
   loja.caixa = null;
-  await tocar(page, 'Pix', { errado: 'O caixa está fechado, e o pagamento não foi gravado.' });
+  await tocar(page, ['Dinheiro com troco', '9', '9', '9', '00', 'Concluir', 'Concluir com R$ 999,00'], { errado: 'O caixa está fechado, e o pagamento não foi gravado.' });
   // Someone opened it before: the screen goes on with that one and says how much it has.
   loja.caixa = { id: 9, aberto_em: '2026-12-28T22:00:00Z', aberto_por: 'Bia Lima', fundo_centavos: 5000 };
   await teclar(page, '100', 'Enter', 'Tab', 'Enter');
@@ -180,7 +180,7 @@ test('sem caixa aberto, receber abre o caixa na mesma janela e volta ao pagament
   await tocar(page, 'Fechar');
   await expect(page.getByText('Aberto por Bia Lima')).toBeVisible();
   await tocar(page, [RECEBER, 'Pix'], { certo: RECEBIDO });
-  expect(loja.enviados).toEqual([['caixa/abrir', { fundo_centavos: 8000 }], enviou('pix'), ['caixa/abrir', { fundo_centavos: 100 }], enviou('pix')]);
+  expect(loja.enviados).toEqual([['caixa/abrir', { fundo_centavos: 8000 }], enviou('dinheiro', 99_900), ['caixa/abrir', { fundo_centavos: 100 }], enviou('pix')]);
 });
 
 test('na venda, a mesma janela registra o pedido e depois recebe: o que falha em cada parte tem a sua frase, e tentar de novo não registra dois', async ({ page, loja, api }) => {

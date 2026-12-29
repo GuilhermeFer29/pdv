@@ -80,7 +80,7 @@ export function JanelaDePagamento({ title, total, open, caixaFechado = false, re
   const concluir = (partes: Parte[]) => envio.enviar(() => receber(partes).then(recomecar, async (falha) => {
     // The same number says that the register is closed and that the order was already paid. Who knows is the register.
     const fechado = falha instanceof ErroDaApi && falha.status === 409 && (await verCaixa().catch(() => undefined)) === null;
-    mudar({ aConferir: null, ...(fechado && { fase: 'abrir', abriu: null }) });
+    if (fechado) setEstado({ ...INICIO, fase: 'abrir' });
     throw falha;
   }), 'Não sabemos se o pagamento entrou.');
   const conferir = (partes: Parte[]) => (pareceErrado(total, partes) ? mudar({ aConferir: partes }) : void concluir(partes));
