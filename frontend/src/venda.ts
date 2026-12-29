@@ -4,10 +4,13 @@ import type { Categoria, Produto, Saldo } from './api/produtos';
 
 /** One line of the order. It keeps the product as it was when it was touched: the price only changes when the API says that it did. The choices are in the order of the product. */
 export type Linha = { id: number; produto: Produto; unidades: number; remocoes: string[]; adicionais: string[]; observacao: string };
-/** The order being put together. `envio` is what came of sending it: nothing yet, a refusal, no answer or the order that the API registered. */
-export type Venda = { identificador: string; tipo: 'balcao' | 'retirada'; nome: string; mesa: string; linhas: Linha[]; envio: null | 'recusado' | 'sem resposta' | Pedido };
+/** The order being put together. `envio` is what came of sending it: nothing yet, a refusal, no answer or the order that the API registered. `totalCerto` is only there while the API said that a price changed and the new ones did not arrive: the total that it gave or, once the order changes, `null`, because nobody knows it. */
+export type Venda = { identificador: string; tipo: 'balcao' | 'retirada'; nome: string; mesa: string; linhas: Linha[]; envio: null | 'recusado' | 'sem resposta' | Pedido; totalCerto?: number | null };
 /** The order as the API registered it: from then on only the payment is left. */
 export const lerRegistrado = ({ envio }: Venda) => (typeof envio === 'object' ? envio : null);
+/** The order with something changed. What was sent and is not refused stays as it is: the API would not recognize it, or would register another. What changes after a refusal is another order. */
+export const alterar = (venda: Venda, parte: Partial<Omit<Venda, 'identificador' | 'envio'>>): Venda =>
+  lerRegistrado(venda) || venda.envio === 'sem resposta' ? venda : { ...venda, ...(venda.totalCerto !== undefined && { totalCerto: null }), ...parte, envio: null, identificador: venda.envio ? crypto.randomUUID() : venda.identificador };
 export type Catalogo = { categorias: Categoria[]; produtos: Produto[]; saldos: Map<number, Pick<Saldo, 'saldo' | 'situacao'>>; maisVendidos: number[] };
 
 export const TIPOS = { balcao: 'Balcão', retirada: 'Retirada', entrega: 'Entrega' };
@@ -27,6 +30,12 @@ export const adicionar = (linhas: readonly Linha[], produto: Produto) => juntarI
 const escolhidos = ({ produto, adicionais }: Linha) => produto.adicionais.filter(({ nome }) => adicionais.includes(nome));
 export const valorDaLinha = (linha: Linha) => escolhidos(linha).reduce((soma, { preco_centavos }) => soma + preco_centavos, linha.produto.preco_centavos) * linha.unidades;
 export const somar = (linhas: readonly Linha[]) => linhas.reduce((soma, linha) => soma + valorDaLinha(linha), 0);
+/** What the customer has to pay, or `null` while nobody knows it. */
+export const calcularTotal = ({ linhas, totalCerto }: Venda) => (totalCerto === undefined ? somar(linhas) : totalCerto);
+/** The product as the catalog has it now. One that left the catalog stays as it was in the order. */
+export const verDeHoje = (produto: Produto, produtos: readonly Produto[] = []) => produtos.find(({ id }) => id === produto.id) ?? produto;
+/** The new prices, in every line. */
+export const trocarPrecos = ({ linhas }: Venda, produtos: readonly Produto[]) => ({ totalCerto: undefined, linhas: linhas.map((linha) => ({ ...linha, produto: verDeHoje(linha.produto, produtos) })) });
 export const escreverEscolhas = ({ remocoes, adicionais, observacao }: Linha) => [...remocoes, ...adicionais.map((nome) => `mais ${nome.toLowerCase()}`), observacao.trim()].filter(Boolean).join(', ');
 
 /** What one unit takes from the stock: a product made of others has no shelf of its own. */
@@ -34,11 +43,11 @@ const gastoDe = ({ id, tipo, receita }: Produto): { ingrediente_id: number | nul
 
 /**
  * How many units of a product can still be sold after what is in the order, and its badge. `resta` is `null` when nothing limits it.
- * It is the count of the API, which has the last word: what it already says is running low or sold out stays so.
+ * It is the count of the API, which has the last word: what it already says is running low or sold out stays so, and it has already taken from the stock what a registered order spends.
  */
-export function verEstoque(linhas: readonly Linha[], { categorias, produtos, saldos }: Omit<Catalogo, 'maisVendidos'>) {
+export function verEstoque(venda: Venda, { categorias, produtos, saldos }: Omit<Catalogo, 'maisVendidos'>) {
   const gasto = new Map<number | null, number>();
-  for (const linha of linhas) {
+  for (const linha of lerRegistrado(venda) ? [] : venda.linhas) {
     if (categorias.find(({ id }) => id === linha.produto.categoria_id)?.controla_estoque === false) continue;
     for (const { ingrediente_id, quantidade } of [...gastoDe(linha.produto), ...escolhidos(linha)]) gasto.set(ingrediente_id, (gasto.get(ingrediente_id) ?? 0) + (quantidade ?? 0) * linha.unidades);
   }
@@ -68,7 +77,8 @@ export function escolherProdutos(catalogo: Omit<Catalogo, 'saldos'>, busca: stri
 }
 
 /** Why the order cannot be received yet, or `null`. */
-export function porQueNaoRecebe({ tipo, nome, linhas }: Venda): string | null {
+export function porQueNaoRecebe({ tipo, nome, linhas, totalCerto }: Venda): string | null {
+  if (totalCerto === null) return 'Um preço mudou, e os preços novos ainda não chegaram. Espere um instante.';
   if (!linhas.length) return 'O pedido está vazio. Toque em um produto para começar.';
   if (linhas.length > MAIS_LINHAS) return `Cabem até ${MAIS_LINHAS} linhas num pedido. Tire alguma e faça outro pedido com ela.`;
   if (linhas.some(({ unidades }) => unidades > MAIS_UNIDADES)) return `Cabem até ${MAIS_UNIDADES} unidades numa linha. Diminua a quantidade.`;
@@ -76,7 +86,7 @@ export function porQueNaoRecebe({ tipo, nome, linhas }: Venda): string | null {
 }
 /** An order that is paid later needs someone to be called: at the counter, a name or a table. */
 export const aceitaDepois = ({ tipo, nome, mesa }: Venda) => tipo !== 'balcao' || Boolean(nome.trim() || mesa.trim());
-export const montarPedido = ({ identificador, tipo, nome, mesa, linhas }: Venda): DadosDoPedido => ({
-  identificador, tipo, nome, mesa: tipo === 'balcao' ? mesa : null, total_centavos: somar(linhas),
-  itens: linhas.map(({ produto, unidades, remocoes, adicionais, observacao }) => ({ produto_id: produto.id, unidades, remocoes, adicionais, observacao })),
+export const montarPedido = (venda: Venda): DadosDoPedido => ({
+  identificador: venda.identificador, tipo: venda.tipo, nome: venda.nome, mesa: venda.tipo === 'balcao' ? venda.mesa : null, total_centavos: calcularTotal(venda) ?? 0,
+  itens: venda.linhas.map(({ produto, unidades, remocoes, adicionais, observacao }) => ({ produto_id: produto.id, unidades, remocoes, adicionais, observacao })),
 });

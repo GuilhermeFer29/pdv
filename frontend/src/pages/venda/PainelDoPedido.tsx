@@ -4,15 +4,16 @@ import { Button } from '../../components/Button';
 import { OrderLine } from '../../components/OrderLine';
 import { TextField } from '../../components/TextField';
 import { formatarDinheiro } from '../../formato';
-import { aceitaDepois, escreverEscolhas, lerRegistrado, somar, TIPOS, valorDaLinha, type Venda } from '../../venda';
+import { aceitaDepois, calcularTotal, escreverEscolhas, lerRegistrado, TIPOS, valorDaLinha, type Venda } from '../../venda';
 
-type Props = { venda: Venda; motivo: string | null; parado: string | null; enviando: boolean; onChange: (parte: Partial<Venda>) => void; onOpen: (linha: number) => void; onLater: () => void; onReceive: () => void; onBack: () => void };
+type Props = { venda: Venda; motivo: string | null; enviando: boolean; onChange: (parte: Partial<Venda>) => void; onOpen: (linha: number) => void; onLater: () => void; onReceive: () => void; onBack: () => void };
 
-/** The order at the right of the screen: only its lines scroll, and the total and the button that receives stay in the same corner. `motivo` says why it cannot be received and `parado`, why what was already sent cannot change. On a phone it is a screen of its own, with `onBack`, and all of it scrolls when it does not fit. */
-export function PainelDoPedido({ venda, motivo, parado, enviando, onChange, onOpen, onLater, onReceive, onBack }: Props) {
+/** The order at the right of the screen: only its lines scroll, and the total and the button that receives stay in the same corner. `motivo` says why it cannot be received. On a phone it is a screen of its own, with `onBack`, and all of it scrolls when it does not fit. */
+export function PainelDoPedido({ venda, motivo, enviando, onChange, onOpen, onLater, onReceive, onBack }: Props) {
   const { linhas, tipo, nome, mesa } = venda;
   const registrado = lerRegistrado(venda);
-  const total = formatarDinheiro(somar(linhas));
+  const centavos = calcularTotal(venda);
+  const total = centavos === null ? '' : formatarDinheiro(centavos);
   const lista = useRef<HTMLUListElement>(null);
   useEffect(() => { lista.current?.lastElementChild?.scrollIntoView({ block: 'nearest' }); }, [linhas.at(-1)?.id]); // the line that came in is in view
   return (
@@ -33,7 +34,7 @@ export function PainelDoPedido({ venda, motivo, parado, enviando, onChange, onOp
       </ul>
       <div className="grid gap-md border-t border-border p-lg">
         <p className="flex items-baseline justify-between"><span>Total</span><span className="t-number-lg">{total}</span></p>
-        <p role="status" className="t-label text-text-muted empty:absolute">{enviando ? 'Enviando…' : parado ?? motivo}</p>
+        <p role="status" className="t-label text-text-muted empty:absolute">{enviando ? 'Enviando…' : motivo}</p>
         {(registrado || aceitaDepois(venda)) && <Button disabled={motivo !== null || enviando} onClick={onLater}>Receber depois</Button>}
         <Button variant="receive" disabled={motivo !== null || enviando} onClick={onReceive}>Receber {total}</Button>
         <div className="grid lg:hidden"><Button onClick={onBack}>Voltar aos produtos</Button></div>

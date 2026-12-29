@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test';
-import { abrirPronta, botao } from './cadastro';
+import { abrirPronta } from './cadastro';
 import { test as base, tocar } from './caixa';
 import { recusa, SESSAO, type Resposta } from './simulacao';
 
@@ -62,7 +62,7 @@ export const bloco = (page: Page, nome: string) => blocos(page).filter({ hasText
 export const fila = (page: Page) => page.getByRole('region', { name: 'Fila' }).getByRole('button');
 export const abrirItem = (page: Page, qual: number, ...toques: string[]) => itens(page).nth(qual).getByRole('button').tap().then(() => tocar(page, toques));
 export const pedir = async (page: Page, ...nomes: string[]) => { for (const nome of nomes) await bloco(page, nome).tap(); };
-export const atencao = (page: Page, frase: string) => expect(page.getByRole('status').filter({ hasText: 'Atenção.' })).toHaveText(`Atenção. ${frase}`).then(() => botao(page, 'Fechar aviso').tap());
+export const atencao = (page: Page, frase: string) => expect(page.getByRole('status').filter({ hasText: 'Atenção.' })).toHaveText(`Atenção. ${frase}`);
 /** The buttons that close the order, and whether each one answers. */
 export const conferirBotoes = (page: Page, ...certos: [nome: string, ligado: boolean][]) => {
   const doPedido = page.getByRole('complementary', { name: 'Pedido' }).getByRole('button', { name: /^Receber/ });

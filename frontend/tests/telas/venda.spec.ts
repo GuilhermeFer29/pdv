@@ -1,10 +1,11 @@
 import { expect, type Locator, type Page } from '@playwright/test';
-import { botao, campo, conferirTela, deuCerto, janela, segurar, SEM_CONEXAO, teclar, titulo } from './cadastro';
-import { AGORA, digitar, tocar } from './caixa';
-import { aviso, chamar, entrar, recusa, sair, VENCIDA } from './simulacao';
+import { botao, campo, conferirTela, deuCerto, janela, segurar, teclar, titulo } from './cadastro';
+import { AGORA, digitar, ler, tocar } from './caixa';
+import { aviso, chamar, entrar, guardar, recusa, sair, SESSAO, VENCIDA, type Resposta } from './simulacao';
 import { abrir, abrirItem, atencao, bloco, blocos, conferirBotoes, fila, itens, NA_FILA, pedir, produto, PRODUTOS, test } from './venda';
 
 const [RECEBER, PAGAMENTO, LATA] = ['Receber R$ 51,00', 'pedidos/480/pagamento', '2000000000015'];
+const BIA = { ...SESSAO, nome: 'Bia Lima', perfil: 'atendente', token: 'outra.sessao.assinatura' };
 const pago = (numero: number, forma: string) => `Pedido ${numero} pago em ${forma} e enviado para a cozinha.`;
 const busca = (page: Page) => page.getByRole('textbox', { name: 'Buscar produto' });
 const nome = (page: Page) => page.getByRole('textbox', { name: /^Nome/ });
@@ -23,6 +24,7 @@ for (const [width, colunas, largura] of [[1366, 4, 380], [1024, 3, 320]] as cons
   test(`em ${width} px, com 40 produtos e 30 itens, o total, "Receber" e a fila ficam à vista, só as duas listas rolam, e tudo cumpre as regras do design`, async ({ page, balcao }) => {
     await page.setViewportSize({ width, height: 768 });
     await montar(page);
+    await expect(janela(page)).toHaveCount(0);
     await page.screenshot({ path: `../docs/telas/venda${width === 1366 ? '' : '-tablet'}.png`, animations: 'disabled' });
     await abrirItem(page, 0).then(() => conferirTela(page, janela(page), ['Voltar ao pedido']));
     balcao.produtos = Array.from({ length: 40 }, (_, i) => produto(100 + i, `Refrigerante de guaraná ${i} de 2 litros`, 2, 9990, { disponivel: 9, situacao: 'acabando' }));
@@ -86,18 +88,18 @@ test('o leitor de código põe o produto no pedido de qualquer ponto da tela, se
   await page.reload();
   await expect(blocos(page).first()).toBeVisible();
   await page.clock.pauseAt(new Date(AGORA.getTime() + 60_000));
-  const ler = async (codigo: string, frase?: string) => { await teclar(page, codigo, 'Enter'); await page.clock.runFor(1000); if (frase) await atencao(page, frase); };
+  const lerCodigo = async (codigo: string, frase?: string) => { await teclar(page, codigo, 'Enter'); await page.clock.runFor(1000); if (frase) await atencao(page, frase); };
   await bloco(page, 'X-bacon').focus();
-  await ler(LATA);
+  await lerCodigo(LATA);
   await nome(page).fill('Rosa');
-  await ler(LATA);
+  await lerCodigo(LATA);
   await abrirItem(page, 0);
   await campo(page, 'Observação').fill('bem gelado');
-  await ler(LATA);
+  await lerCodigo(LATA);
   await botao(page, 'Receber R$ 21,00').focus(); // the window has closed
-  await ler('7891000100103', 'Nenhum produto tem o código 7891000100103. Leia de novo ou busque pelo nome.');
-  await ler('2000000000099', 'Cerveja antiga tem este código, mas não está à venda.');
-  await ler('2000000000046', 'Suco de laranja 400 ml acabou no estoque e não pode ser vendido. Se chegou mais, lance a entrada em Estoque.');
+  await lerCodigo('7891000100103', 'Nenhum produto tem o código 7891000100103. Leia de novo ou busque pelo nome.');
+  await lerCodigo('2000000000099', 'Cerveja antiga tem este código, mas não está à venda.');
+  await lerCodigo('2000000000046', 'Suco de laranja 400 ml acabou no estoque e não pode ser vendido. Se chegou mais, lance a entrada em Estoque.');
   await expect(itens(page)).toHaveText(['2 unRefrigerante latabem geladoR$ 14,00', '1 unRefrigerante lataR$ 7,00']);
   await busca(page).focus();
   for (const tecla of LATA) { await teclar(page, tecla); await page.clock.runFor(51); }
@@ -134,7 +136,7 @@ test('os selos já contam o que está no pedido, o esgotado explica o motivo, e 
   await expect(bloco(page, 'X-bacon')).toHaveText('X-baconR$ 22,00');
   await bloco(page, 'Refrigerante lata').tap({ force: true });
   await atencao(page, 'Tudo o que resta de Refrigerante lata já está neste pedido. Se chegou mais, lance a entrada em Estoque.');
-  await expect(titulo(page)).toBeFocused();
+  await tocar(page, 'Fechar aviso', { foco: titulo(page) });
   await abrirItem(page, 0);
   await expect(botao(janela(page), 'Uma unidade a mais')).toBeDisabled();
   await expect(janela(page).getByText('O estoque não tem mais nenhuma unidade.')).toBeVisible();
@@ -207,41 +209,96 @@ test('o preço que mudou no caminho mostra o total certo e pede para confirmar, 
   loja.desvios.pedidos = recusa(409, 'Falta estoque de Refrigerante lata para este pedido. Resta: 0 un');
   await tocar(page, [RECEBER, 'Pix'], { errado });
   await tocar(page, ['Fechar', 'Receber depois'], { errado });
+  await abrirItem(page, 1, 'Uma unidade a mais', 'Uma unidade a menos', 'Voltar ao pedido'); // refused, it can be put right
   loja.desvios = {};
   balcao.produtos = PRODUTOS.map((cada) => (cada.id === 3 ? { ...cada, preco_centavos: 2300 } : cada));
   await tocar(page, 'Receber depois', { errado: mudou('53,00') });
+  // Without the new prices, the total is the one that the API said. After a change nobody knows it, until they arrive.
   balcao.produtos = PRODUTOS;
+  loja.desvios.produtos = null;
   await tocar(page, ['Receber R$ 53,00', 'Pix'], { errado: mudou('51,00'), valores: { Total: 'R$ 51,00' } });
-  await tocar(page, 'Débito', { certo: pago(48, 'débito') });
+  await tocar(page, 'Fechar');
+  await pedir(page, 'X-salada');
+  await expect(painel(page)).toContainText('Um preço mudou, e os preços novos ainda não chegaram. Espere um instante.');
+  await conferirBotoes(page, ['Receber depois', false], ['Receber ', false]);
+  loja.desvios = {};
+  await tocar(page, ['Receber R$ 70,00', 'Débito'], { certo: pago(48, 'débito') });
   const numeros = balcao.enviados.map(({ identificador }) => identificador);
-  expect(numeros.map((numero) => numeros.indexOf(numero))).toEqual([0, 0, 0, 3, 4]); // what changed after a refusal is another order
+  expect(numeros.map((numero) => numeros.indexOf(numero))).toEqual([0, 0, 2, 3, 4]); // what changed after a refusal is another order
 });
 
-test('sem resposta, tentar de novo manda o mesmo pedido, que não muda nem entra duas vezes, na janela ou em "Receber depois"', async ({ page, balcao, loja }) => {
-  const ESPERANDO = 'Este pedido foi enviado, e a resposta não chegou. Toque em Receber para saber se ele entrou: nada entra duas vezes.';
+test('sem resposta, receber de novo manda o mesmo pedido, que não muda nem entra duas vezes', async ({ page, balcao, loja }) => {
   await montar(page);
   loja.desvios.pedidos = 'gravou e caiu';
   await tocar(page, [RECEBER, 'Pix'], { duvida: 'Não sabemos se o pagamento entrou. O pedido também não foi confirmado.' });
   await tocar(page, 'Fechar');
-  await expect(painel(page)).toContainText(ESPERANDO);
-  for (const mexer of [() => pedir(page, 'X-tudo'), () => itens(page).first().getByRole('button').tap(), () => opcao(page, 'Retirada').tap(), () => nome(page).pressSequentially('R')]) {
-    await mexer();
-    await atencao(page, ESPERANDO);
-  }
+  for (const mexer of [() => pedir(page, 'X-tudo'), () => itens(page).first().getByRole('button').tap(), () => opcao(page, 'Retirada').tap(), () => nome(page).pressSequentially('R')]) await mexer();
+  await atencao(page, 'Este pedido foi enviado, e a resposta não chegou. Toque em Receber para saber se ele entrou: nada entra duas vezes.');
+  await sair(page).tap();
+  await expect(janela(page)).toContainText('O último pedido foi enviado, e a resposta não chegou. Se ele entrou, fica no Caixa, nos pedidos a receber.');
   loja.desvios = {};
-  await tocar(page, [RECEBER, 'Pix'], { certo: pago(48, 'Pix') });
+  await tocar(page, ['Continuar aqui', RECEBER, 'Pix'], { certo: pago(48, 'Pix') });
+  expect(balcao.enviados).toEqual([balcao.enviados[0], balcao.enviados[0]]);
+});
+
+test('quem sai da tela durante o envio e volta encontra "Enviando…", sem poder enviar nem receber, e depois o que resultou, tenha a resposta chegado antes ou depois', async ({ page, balcao, loja, api }) => {
+  api.respostas['/api/clientes'] = { json: [] };
+  const respostas: [Resposta | undefined, { errado?: string; certo?: string }][] = [[recusa(409, 'Falta pão.'), { errado: 'O pedido não entrou, e nada foi cobrado. Falta pão.' }], [null, {}], [undefined, { certo: 'Falta receber R$ 51,00.' }]];
+  for (const [numero, voltaAntes] of [[48, true], [49, false]] as const) {
+    await montar(page);
+    await nome(page).fill('Rosa');
+    for (const [resposta, { errado, certo }] of respostas) {
+      const soltar = segurar(loja.desvios, 'pedidos');
+      await tocar(page, 'Receber depois');
+      await page.getByRole('link', { name: 'Clientes' }).tap();
+      if (!voltaAntes) soltar(resposta);
+      await chamar(page, '/clientes'); // what was answered has arrived
+      await page.getByRole('link', { name: 'Venda' }).tap();
+      if (voltaAntes) {
+        await expect(painel(page).getByText('Enviando…')).toBeVisible();
+        await expect(page.getByText('Atenção.')).toHaveCount(0);
+        await teclar(page, 'F9'); // a window here would keep the next touches from the page
+        await conferirBotoes(page, ['Receber depois', false], [RECEBER, false]);
+        soltar(resposta);
+      }
+      await ler(page, { errado, certo: certo && `Pedido ${numero} enviado para a cozinha. ${certo}` });
+      if (resposta === null) await atencao(page, 'Este pedido foi enviado, e a resposta não chegou. Toque em Receber ou em Receber depois para saber se ele entrou: nada entra duas vezes.');
+      await expect(itens(page)).toHaveCount(certo ? 0 : 2);
+      loja.desvios = {};
+    }
+  }
+  expect(balcao.enviados).toEqual([0, 0, 0, 3, 3, 3].map((qual) => balcao.enviados[qual]));
+  expect(new Set(balcao.enviados.map(({ identificador }) => identificador)).size).toBe(2);
+});
+
+test('a resposta do pedido de quem saiu do sistema não mexe no de quem entrou, que não vê nada dela; quem enviou fica sabendo quando volta', async ({ page, balcao, loja, api }) => {
   await montar(page);
   await nome(page).fill('Rosa');
   const soltar = segurar(loja.desvios, 'pedidos');
   await tocar(page, 'Receber depois');
-  await expect(page.getByText('Enviando…')).toBeVisible();
-  await teclar(page, 'F9'); // a window here would keep the next touches from the page
-  await conferirBotoes(page, ['Receber depois', false], [RECEBER, false]);
-  soltar(null);
-  await expect(page.getByText(`Atenção. Não sabemos se o pedido entrou. ${SEM_CONEXAO} Nada é lançado duas vezes.`)).toBeVisible();
-  loja.desvios = {};
-  await tocar(page, 'Tentar de novo', { certo: 'Pedido 49 enviado para a cozinha. Falta receber R$ 51,00.' });
-  expect(balcao.enviados).toEqual([0, 0, 2, 2].map((qual) => balcao.enviados[qual]));
+  api.respostas['/api/entrar'] = { json: BIA };
+  await sair(page).tap();
+  await entrar(page);
+  await pedir(page, 'X-tudo');
+  await conferirBotoes(page, ['Receber R$ 28,00', true]);
+  soltar();
+  await expect.poll(() => loja.pedidos.length).toBe(1);
+  await chamar(page, '/clientes');
+  await expect(itens(page)).toHaveText(['1 unX-tudoR$ 28,00']);
+  await expect(page.getByText('Deu certo.')).toHaveCount(0);
+  await sair(page).tap();
+  api.respostas['/api/entrar'] = { json: { ...SESSAO, perfil: 'atendente' } };
+  await entrar(page);
+  await ler(page, { certo: 'Pedido 48 enviado para a cozinha. Falta receber R$ 51,00.' });
+  // Whoever leaves between the order and the payment does not pay in the name of who entered.
+  await pedir(page, 'X-tudo');
+  const outra = segurar(loja.desvios, 'pedidos');
+  await tocar(page, ['Receber R$ 28,00', 'Pix']);
+  await expect.poll(() => balcao.enviados.length).toBe(2);
+  await guardar(page, JSON.stringify(BIA));
+  outra();
+  await ler(page, { certo: 'Pedido 49 enviado para a cozinha. Falta receber R$ 28,00.' });
+  expect(loja.enviados).toEqual([]);
 });
 
 test('se o pedido entrou e o pagamento não, a tela diz isso e só o pagamento falta: receber agora, ou depois, sem outro pedido', async ({ page, balcao, loja }) => {
@@ -253,10 +310,13 @@ test('se o pedido entrou e o pagamento não, a tela diz isso e só o pagamento f
   loja.desvios = { [PAGAMENTO]: recusa(422, 'O pagamento não foi gravado.') };
   await tocar(page, 'Tentar de novo', { errado: 'O pedido 48 já foi para a cozinha. O pagamento não foi gravado.' });
   loja.desvios = { pedidos: recusa(409, 'Recusado.') }; // whatever comes later, a registered order stays registered
-  await tocar(page, ['Fechar', 'Receber depois'], { errado: 'O pedido não entrou, e nada foi cobrado. Recusado.' });
-  for (const frase of ['Pedido 48A receber', NA_COZINHA]) await expect(painel(page)).toContainText(frase);
+  await tocar(page, ['Fechar', 'Receber depois'], { errado: 'O pedido 48 já foi para a cozinha. Recusado.' });
+  await expect(painel(page)).toContainText('Pedido 48A receber');
   await pedir(page, 'X-tudo');
   await atencao(page, NA_COZINHA);
+  await sair(page).tap();
+  await expect(janela(page)).toContainText('O pedido 48 já foi para a cozinha, e o pagamento não foi confirmado. Se você sair, ele fica no Caixa, nos pedidos a receber.');
+  await tocar(page, 'Continuar aqui');
   loja.desvios = { [PAGAMENTO]: 'gravou e caiu' };
   await tocar(page, RECEBER);
   await expect(janela(page).getByRole('heading')).toHaveText('Receber pedido 48');
@@ -273,16 +333,19 @@ test('sair da tela, ou perder a sessão, mantém o pedido que estava sendo monta
   await page.getByRole('link', { name: 'Clientes' }).tap();
   await expect(titulo(page)).toHaveText('Clientes');
   await page.getByRole('link', { name: 'Venda' }).tap();
-  api.respostas['/api/entrar'] = { json: { token: 'a.b.c', nome: 'Bia', perfil: 'atendente', loja: 'Lanchonete' } };
+  api.respostas['/api/entrar'] = { json: BIA };
   api.respostas['/api/clientes'] = VENCIDA;
   await chamar(page, '/clientes');
   await entrar(page);
   await expect(itens(page)).toHaveText(['2 unX-baconsem cebolaR$ 44,00', '1 unRefrigerante lataR$ 7,00']);
   await expect(nome(page)).toHaveValue('Rosa');
+  await bloco(page, 'Suco de laranja').press('Enter');
+  await expect(page.getByText('Atenção.')).toBeVisible();
   await sair(page).tap();
   await entrar(page);
   await expect(titulo(page)).toHaveText('Venda');
   await expect(itens(page)).toHaveCount(0);
+  await expect(page.getByText('Atenção.')).toHaveCount(0);
 });
 
 test('a fila mostra os pedidos abertos na ordem da API, a cada 3 segundos, sem mexer no foco nem no que se digita, e para com a aba escondida', async ({ page, balcao, loja }) => {

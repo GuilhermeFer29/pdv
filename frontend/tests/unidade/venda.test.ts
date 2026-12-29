@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import type { Produto } from '../../src/api/produtos';
-import { aceitaDepois, adicionar, escreverEscolhas, juntarIguais, montarPedido, paraQuem, porQueNaoRecebe, somar, valorDaLinha, verEstoque, type Linha, type Venda } from '../../src/venda';
+import { aceitaDepois, adicionar, alterar, calcularTotal, escreverEscolhas, juntarIguais, montarPedido, paraQuem, porQueNaoRecebe, somar, trocarPrecos, valorDaLinha, verEstoque, type Linha, type Venda } from '../../src/venda';
 
 const produto = (id: number, nome: string, categoria_id: number | null, mais: object = {}) => ({ id, nome, categoria_id, preco_centavos: 1000, tipo: 'unidade', estoque_minimo: 0, disponivel: null, situacao: 'ok', vendavel: true, ativo: true, receita: [], adicionais: [], ...mais }) as unknown as Produto;
 const LATA = produto(7, 'Refrigerante lata', 2, { preco_centavos: 700, disponivel: 5, estoque_minimo: 2000 });
@@ -8,6 +8,7 @@ const LANCHE = produto(3, 'Pão de açaí', 1, { preco_centavos: 2200, tipo: 'co
 const COMBO = { ...LANCHE, id: 4, nome: 'Combo', categoria_id: 2, disponivel: 4 }; // the same recipe, in a category that controls the stock
 const linha = (de: Produto, unidades = 1, mais: Partial<Linha> = {}): Linha => ({ id: 1, produto: de, unidades, remocoes: [], adicionais: [], observacao: '', ...mais });
 const venda = (mais: Partial<Venda>): Venda => ({ identificador: 'a', tipo: 'balcao', nome: '', mesa: '', linhas: [linha(LATA)], envio: null, ...mais });
+const REGISTRADO = { numero: 48 } as Venda['envio'];
 const ESCOLHAS = { remocoes: ['sem cebola'], adicionais: ['Bacon extra'], observacao: 'bem passado' };
 const catalogo = {
   categorias: [{ id: 1, nome: 'Lanches', ordem: 1, controla_estoque: false }, { id: 2, nome: 'Bebidas', ordem: 2, controla_estoque: true }],
@@ -36,7 +37,21 @@ it.each([
   ['um combo, que gasta a receita', [linha(COMBO)], COMBO, 3, 'ok'], ['um combo com adicional', [linha(COMBO, 1, ESCOLHAS)], COMBO, 2, 'low'], ['lanches que não controlam estoque', [linha(LANCHE, 90)], COMBO, 4, 'ok'], ['combos demais', [linha(COMBO, 9)], LANCHE, null, 'ok'],
   ['nada, e a API diz que está acabando', [], { ...LATA, situacao: 'acabando' as const }, 5, 'low'], ['nada, e a API diz que acabou', [], { ...LATA, disponivel: 0 }, 0, 'out'],
 ] as const)('com %s no pedido, o que resta e o selo contam o que ele gasta', (_, linhas, qual, resta, selo) => {
-  expect(verEstoque(linhas, catalogo)(qual)).toEqual({ resta, selo });
+  expect(verEstoque(venda({ linhas: [...linhas] }), catalogo)(qual)).toEqual({ resta, selo });
+  expect(verEstoque(venda({ linhas: [...linhas], envio: REGISTRADO }), catalogo)(qual), 'a API já tirou do estoque o que foi registrado').toEqual(verEstoque(venda({ linhas: [] }), catalogo)(qual));
+});
+
+it('o que foi enviado não muda, e o que muda depois de uma recusa é outro pedido', () => {
+  for (const envio of ['sem resposta', REGISTRADO] as const) expect(alterar(venda({ envio }), { nome: 'Rosa' })).toEqual(venda({ envio }));
+  expect([alterar(venda({}), { nome: 'Rosa' }), alterar(venda({ envio: 'recusado' }), { nome: 'Rosa' })].map(({ nome, envio, identificador }) => [nome, envio, identificador === 'a'])).toEqual([['Rosa', null, true], ['Rosa', null, false]]);
+});
+
+it('com os preços velhos, o total é o que a API disse, até o pedido mudar: aí ninguém sabe, e não dá para receber até os novos chegarem', () => {
+  const recusada = venda({ totalCerto: 900 });
+  expect([calcularTotal(recusada), montarPedido(recusada).total_centavos, porQueNaoRecebe(recusada)]).toEqual([900, 900, null]);
+  const mudada = alterar(recusada, { linhas: [linha(LATA, 2)] });
+  expect([calcularTotal(mudada), porQueNaoRecebe(mudada)]).toEqual([null, 'Um preço mudou, e os preços novos ainda não chegaram. Espere um instante.']);
+  expect(calcularTotal(alterar(mudada, trocarPrecos(mudada, [{ ...LATA, preco_centavos: 900 }])))).toBe(1800);
 });
 
 it('diz por que não dá para receber, quando dá para receber depois e para quem é o pedido', () => {
