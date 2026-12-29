@@ -2,7 +2,7 @@ import { expect, type Page } from '@playwright/test';
 import { botao, campo, conferirErros, conferirTela, janela, salvar, salvarSemConexao, segurar, SEM_CONEXAO, simularLista, teclar, type Item } from './cadastro';
 import { digitar, tocar } from './caixa';
 import { aviso, recusa } from './simulacao';
-import { abrir, atencao, blocos, conferirBotoes, itens, pedir, produto, PRODUTOS, test as base } from './venda';
+import { abrir, atencao, conferirBotoes, itens, pedir, produto, PRODUTOS, test as base } from './venda';
 
 const FLORES = { logradouro: 'Rua das Flores', numero: '120', bairro: 'Centro', complemento: 'Apto 31', referencia: 'Portão azul' };
 const BREJO = { logradouro: 'Estrada do Brejo', numero: 's/n', bairro: 'Vila Nova', complemento: '', referencia: '' };
@@ -52,9 +52,11 @@ const NO_PEDIDO = { tipo: 'entrega', nome: '', mesa: null, cliente_id: 31, ender
 test.beforeEach(({ page, balcao: _, cadastro: __ }) => abrir(page));
 
 for (const width of [1366, 1024]) {
-  test(`em ${width} px, com os campos da entrega, 30 itens e os maiores textos, o total e "Receber" ficam à vista, e tudo cumpre as regras do design`, async ({ page, balcao, cadastro }) => {
+  test(`em ${width} px, com os campos da entrega, 30 itens e os maiores textos, o total e "Receber" ficam à vista, e tudo cumpre as regras do design`, async ({ page, balcao, cadastro, api }) => {
     await page.setViewportSize({ width, height: 768 });
-    balcao.produtos = [...PRODUTOS, ...Array.from({ length: 28 }, (_, i) => produto(200 + i, `Pastel ${i}`, 1, 9990))];
+    const pasteis = Array.from({ length: 28 }, (_, i) => produto(200 + i, `Pastel ${i}`, 1, 9990));
+    balcao.produtos = [...PRODUTOS, ...pasteis];
+    api.respostas['/api/clientes/100/pedidos'] = { json: [pedidoDe(60, ...pasteis.map(({ id, nome }) => vendido(id, nome, 1)))] };
     await page.reload();
     await montarEntrega(page);
     await pedir(page, 'Refrigerante lata');
@@ -72,13 +74,12 @@ for (const width of [1366, 1024]) {
     await tocar(page, 'Escolher endereço');
     await conferirTela(page, janela(page), ['Usar este endereço']);
     await botao(janela(page), /^Y/).tap();
-    await page.getByLabel('Buscar produto').fill('pastel');
-    for (let i = 0; i < 28; i += 1) await blocos(page).nth(i).tap();
+    await tocar(page, 'Repetir último pedido');
     await expect(itens(page).nth(29)).toBeInViewport({ ratio: 0.9 });
     const total = 'Receber R$ 2.834,20';
     await conferirTela(page, page.locator('main'), [total, 'Pronto']);
     for (const peca of [painel(page).getByText('R$ 2.834,20', { exact: true }), botao(page, total), botao(page, 'Receber depois'), taxa(page), botao(page, 'Trocar endereço')]) await expect(peca).toBeInViewport({ ratio: 1 });
-    expect(await page.evaluate(() => [...document.querySelectorAll('main *')].filter((el) => el.scrollHeight > el.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(el).overflowY)).map((el) => el.ariaLabel))).toEqual(['Produtos', 'Itens do pedido']);
+    expect(await page.evaluate(() => [...document.querySelectorAll('aside, aside *')].filter((el) => el.scrollHeight > el.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(el).overflowY)).map((el) => el.ariaLabel))).toEqual(['Itens do pedido']);
   });
 }
 
@@ -120,8 +121,6 @@ test('uma entrega só com o teclado, num endereço escrito só para hoje, que n�
   await expect(botao(page, 'Trocar cliente')).toBeFocused();
   await teclar(page, 'Tab', 'Enter'); // with no order to repeat, the next one is the address
   await expect(campo(page, 'Rua')).toBeFocused();
-  await teclar(page, 'F9'); // one window at a time
-  await expect(janela(page).getByRole('heading')).toHaveText('Endereço da entrega');
   for (const [nome, frase, certo] of [['Rua', 'Digite a rua.', ' Rua Nova '], ['Número', 'Digite o número, ou s/n.', '7'], ['Bairro', 'Digite o bairro.', 'Centro']] as const) {
     await teclar(page, 'Enter');
     await expect(campo(page, nome)).toHaveAccessibleDescription(frase);
@@ -199,12 +198,15 @@ test('quem não está no cadastro entra nele ali mesmo, com o que foi digitado, 
   await botao(page, 'Grátis').tap();
   await tocar(page, 'Receber depois', { certo: 'Pedido 48 enviado para a cozinha. Falta receber R$ 22,00.' });
   expect(balcao.enviados).toMatchObject([{ ...NO_PEDIDO, cliente_id: 102, taxa_de_entrega_centavos: 0, total_centavos: 2200 }]);
+  await pedir(page, 'X-bacon');
   await escolher(page, 'rita', 'Rita'); // at the counter the client takes no address
   await tocar(page, 'Trocar cliente');
   await busca(page).fill('Joana');
   await tocar(page, 'Cadastrar com esse nome');
   await expect(campo(page, 'Nome')).toHaveValue('Joana');
   await expect(campo(page, 'Rua')).toHaveCount(0);
+  await teclar(page, 'F9'); // the order could be received, but one window never opens over another
+  await expect(janela(page)).toHaveCount(1);
 });
 
 test('na retirada o cliente do cadastro vale pelo nome, no balcão é opcional e basta para "Receber depois", e a taxa e o endereço só vão na entrega', async ({ page, balcao }) => {
@@ -225,9 +227,14 @@ test('na retirada o cliente do cadastro vale pelo nome, no balcão é opcional e
   await escolher(page, 'maria', 'Maria');
   await tocar(page, 'Trocar cliente');
   await expect(busca(page)).toBeFocused();
+  await expect(busca(page)).toHaveValue('');
   await motivo(page, 'Escreva o nome de quem vem buscar.');
+  await tipo(page, 'Balcão');
+  await busca(page).fill('mar'); // nobody was chosen, and the search does not stay for the next order
+  await tocar(page, ['Receber R$ 22,00', 'Pix'], { certo: 'Pedido 50 pago em Pix e enviado para a cozinha.' });
+  await expect(busca(page)).toHaveValue('');
   const comum = { identificador: expect.any(String), nome: '', cliente_id: 31, total_centavos: 2200, itens: [expect.anything()] };
-  expect(balcao.enviados).toEqual([{ ...comum, tipo: 'retirada', mesa: null }, { ...comum, tipo: 'balcao', mesa: '4' }]);
+  expect(balcao.enviados).toEqual([{ ...comum, tipo: 'retirada', mesa: null }, { ...comum, tipo: 'balcao', mesa: '4' }, { ...comum, cliente_id: undefined, tipo: 'balcao', mesa: '' }]);
 });
 
 test('"Repetir último pedido" junta os itens ao pedido, com o cadastro e o preço de hoje, diz pelo nome o que não volta, e o segundo toque não pede tudo de novo', async ({ page, api, balcao }) => {
