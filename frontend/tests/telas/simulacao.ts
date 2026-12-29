@@ -30,8 +30,7 @@ export const test = base.extend<{ api: Api }>({
       await (resposta ? rota.fulfill(resposta) : rota.abort());
     });
     await usar({ respostas, pedidos, segurar });
-    // A screen that asks by itself would send its last question to the API of this machine, without the answers of the test.
-    await Promise.all(context.pages().map((aba) => aba.goto('about:blank')));
+    await Promise.all(context.pages().map((aba) => aba.goto('about:blank'))); // a screen that asks by itself would send its last question to the API of this machine
   }, { auto: true }],
 });
 

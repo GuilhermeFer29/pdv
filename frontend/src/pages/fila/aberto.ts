@@ -36,10 +36,7 @@ export function usePedidoAberto(id: number | null) {
   };
   useEffect(() => { if (id !== null) abrir(); }, [id]);
 
-  /**
-   * Sends one change, once. When its answer is lost the order is read again and says if it entered (`entrou`), and if not even that comes, calling it again only reads.
-   * When it is refused the order is read too, because someone may have been faster.
-   */
+  /** Sends one change, once. When its answer is lost the order is read again and says if it entered (`entrou`), and if not even that comes, calling it again only reads. When it is refused the order is read too, because someone may have been faster. */
   const mudar = async (enviar: () => Promise<Partial<PedidoInteiro>>, entrou: (agora: PedidoInteiro) => boolean) => {
     if (!semResposta.current) {
       try {

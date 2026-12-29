@@ -32,6 +32,7 @@ export function Fila() {
   const [aba, setAba] = useState<'abertos' | 'dia'>('abertos');
   const [dia, setDia] = useState<string | null>(null); // `null` is today, also after midnight
   const [aviso, avisar] = useState<string | null>(null);
+  const linha = useRef<HTMLElement>(null); // the row that opened the window
   const [abertos, hoje] = [aba === 'abertos', hojeEmBrasilia()];
   const { dados, falha, desde, atualizar } = useRepetir(useCallback((): Promise<Linha[]> => (abertos ? listarFila() : listarDoDia(dia)), [abertos, dia]), abertos ? RITMO : RITMO_DO_DIA);
 
@@ -43,12 +44,11 @@ export function Fila() {
     irPara(id === null ? {} : { pedido: String(id) }, { replace: true });
   };
   // After the window, which may have given its place to the one of the payment, the focus goes back to the row or, if that is gone, to the title. The title also takes it when the row that has it goes away, and never moves the list.
-  const linha = useRef<HTMLElement>(null);
   useEffect(() => { if (aberto === null) (linha.current?.isConnected ? linha.current.focus() : focarTitulo({ preventScroll: true })); }, [aberto]);
   useEffect(() => { if (document.activeElement === document.body) focarTitulo({ preventScroll: true }); }, [dados]);
 
   const espera = desde && formatarEspera(desde, Date.now());
-  const parada = dados && falha ? `Sem resposta do sistema há ${espera === '0 min' ? 'menos de 1 min' : espera}. A lista pode ter mudado, e volta a andar sozinha.` : null;
+  const parada = dados && falha ? `A lista está parada há ${espera === '0 min' ? 'menos de 1 min' : espera}: o sistema não responde. Ela volta a andar sozinha.` : null;
   return (
     <>
       <Page title="Fila" loading={!dados && !falha} failure={!dados && falha ? { message: falha, onRetry: atualizar } : undefined}
