@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent, useState } from 'react';
 import { pagarPedido, verCaixa, type Parte } from '../../api/caixa';
 import { ErroDaApi } from '../../api/cliente';
-import { lerTotalCerto, listarMaisVendidos, registrarPedido } from '../../api/pedidos';
+import { listarMaisVendidos, registrarPedido } from '../../api/pedidos';
 import { listarCatalogo, type Produto } from '../../api/produtos';
 import { focarTitulo, lerFalha } from '../../cadastro';
 import { Button } from '../../components/Button';
@@ -14,7 +14,7 @@ import { useEnvio } from '../../envio';
 import { formatarDinheiro } from '../../formato';
 import { useLeitor } from '../../leitor';
 import { contarVenda } from '../../pagamento';
-import { useRepetir } from '../../repetir';
+import { useAssentar, useRepetir } from '../../repetir';
 import { adicionar, escolherProdutos, estaAVenda, juntarIguais, lerRegistrado, listarAbas, montarPedido, porQueNaoRecebe, somar, verEstoque, type Linha, type Venda as VendaAberta } from '../../venda';
 import { useVenda } from '../../vendaAberta';
 import { JanelaDePagamento } from '../pagamento/JanelaDePagamento';
@@ -22,7 +22,6 @@ import { BarraDaFila } from './BarraDaFila';
 import { JanelaDoItem } from './JanelaDoItem';
 import { PainelDoPedido } from './PainelDoPedido';
 
-const VOLTA_DO_CATALOGO = 60_000; // what another device sold or changed arrives by itself
 const TIPOS = [{ value: 'balcao', label: 'Balcão' }, { value: 'retirada', label: 'Retirada' }] as const;
 const CAMPOS: Record<string, string> = { F2: 'busca', F4: 'nome' };
 const NENHUMA = -1; // no tab is chosen while the search looks in all of them
@@ -31,13 +30,12 @@ const verCatalogo = () => Promise.all([listarCatalogo(), listarMaisVendidos(), v
 /** The product as the catalog has it now. One that left the catalog stays as it was in the order. */
 const verDeHoje = (produto: Produto, produtos: readonly Produto[] = []) => produtos.find(({ id }) => id === produto.id) ?? produto;
 const explicar = (frase: string) => (causa: unknown) => { const { message, status } = lerFalha(causa); throw new ErroDaApi(`${frase} ${message}`, status); };
-const INICIO = { busca: '', aba: null as number | null, vendoPedido: false, aviso: null as { tone: 'success' | 'warning'; message: string } | null };
-
+const INICIO = { busca: '', aba: null as number | null, vendoPedido: false, avisosFechados: 0, aviso: null as { tone: 'success' | 'warning'; message: string } | null };
 /** The sale: products, the order and the queue in one screen, for one person with a line in front. One window at a time: a line of the order, by its number, or the payment. `vendoPedido` only matters on a phone, where the products and the order are two screens. */
 export function Venda() {
   const { venda, mudar, marcar, recomecar } = useVenda();
-  const { dados: catalogo, parada, atualizar } = useRepetir(verCatalogo, VOLTA_DO_CATALOGO);
-  const [{ busca, aba, vendoPedido, aviso }, setTela] = useState(INICIO);
+  const { dados, parada, atualizar } = useRepetir(verCatalogo, 60_000); // what another device sold or changed arrives by itself
+  const [{ busca, aba, vendoPedido, avisosFechados, aviso }, setTela] = useState(INICIO);
   const [janela, setJanela] = useState<number | 'pagamento' | null>(null);
   const depois = useEnvio();
   const { linhas, identificador } = venda;
@@ -45,10 +43,15 @@ export function Venda() {
   const motivo = porQueNaoRecebe(venda);
   const parado = registrado ? `O pedido ${registrado.numero} já foi para a cozinha, e o pagamento não foi confirmado. Receba agora, ou toque em Receber depois para começar outro.`
     : venda.envio === 'sem resposta' ? 'Este pedido foi enviado, e a resposta não chegou. Toque em Receber para saber se ele entrou: nada entra duas vezes.' : null;
+  // The best sellers change at each sale, and the hand learns where they are: their order is the one of when the screen opened.
+  const [maisVendidos, fixar] = useState<number[]>([]);
+  if (dados && !maisVendidos.length && dados.maisVendidos.length) fixar(dados.maisVendidos);
+  const catalogo = dados && { ...dados, maisVendidos };
   const estoque = catalogo && verEstoque(linhas, catalogo);
   const abas = catalogo ? listarAbas(catalogo) : [];
   const escolhida = abas.some(({ id }) => id === aba) ? aba : null;
   const produtos = catalogo ? escolherProdutos(catalogo, busca, escolhida) : [];
+  const [semToque, produtosSemToque] = [useAssentar(`${janela} ${vendoPedido} ${avisosFechados}`), useAssentar(String(produtos.map(({ id }) => id)))];
   const linha = linhas.find(({ id }) => id === janela);
   const acabou = linha !== undefined && estoque?.(verDeHoje(linha.produto, catalogo?.produtos)).resta === 0;
   // What had the focus may be gone: a line that was removed, a button of the order before. Just after a window closes, the focus may still be inside it.
@@ -84,7 +87,7 @@ export function Venda() {
       const falha = lerFalha(causa);
       if (!RECUSAS.includes(falha.status)) return explicar(seSePerder)(falha);
       marcar('recusado');
-      const [novo, certo] = [await atualizar(), lerTotalCerto(falha)];
+      const [novo, certo] = [await atualizar(), (falha.dados as { total_centavos?: number } | undefined)?.total_centavos];
       if (certo !== undefined) mudar((antes) => ({ linhas: antes.linhas.map((cada) => ({ ...cada, produto: verDeHoje(cada.produto, novo?.produtos) })) }));
       const porque = certo === undefined ? falha.message : `Um preço mudou, e o total certo é ${formatarDinheiro(certo)}. Confirme com o cliente antes de continuar.`;
       throw new ErroDaApi(`O pedido não entrou, e nada foi cobrado. ${porque}`, falha.status);
@@ -113,9 +116,9 @@ export function Venda() {
   useEffect(() => { window.addEventListener('keydown', aoTeclar); return () => window.removeEventListener('keydown', aoTeclar); }, []);
   const frase = depois.duvida ?? depois.recusa ?? aviso?.message ?? null;
   return (
-    <div className="relative grid h-full grid-cols-1 grid-rows-[minmax(0,1fr)_auto_auto_auto] lg:grid-cols-[minmax(0,1fr)_320px] xl:grid-cols-[minmax(0,1fr)_var(--spacing-order-panel)]">
+    <div className={`relative grid h-full grid-cols-1 grid-rows-[minmax(0,1fr)_auto_auto_auto] lg:grid-cols-[minmax(0,1fr)_320px] xl:grid-cols-[minmax(0,1fr)_var(--spacing-order-panel)] ${semToque}`}>
       <h1 tabIndex={-1} className="sr-only">Venda</h1>
-      <div className={`${vendoPedido ? 'hidden' : 'flex'} min-h-0 min-w-0 flex-col lg:flex`}>
+      <div className={`${vendoPedido ? 'hidden' : 'flex'} min-h-0 min-w-0 flex-col lg:col-start-1 lg:row-start-1 lg:flex`}>
         <div className="grid min-w-0 gap-md p-lg pb-sm">
           <div className="flex flex-wrap gap-md">
             <SegmentedControl label="Tipo de pedido" options={TIPOS} value={venda.tipo} onChange={(tipo) => mexer(() => ({ tipo }))} />
@@ -124,7 +127,7 @@ export function Venda() {
           </div>
           <CategoryTabs label="Categorias" first="Mais vendidos" categories={abas} value={busca.trim() ? NENHUMA : escolhida} onChange={(nova) => mexerNaTela({ aba: nova, busca: '' })} />
         </div>
-        <div role="group" aria-label="Produtos" className="grid min-h-0 flex-1 grid-cols-1 content-start gap-md overflow-y-auto p-lg pt-sm sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
+        <div role="group" aria-label="Produtos" className={`grid min-h-0 flex-1 grid-cols-1 content-start gap-md overflow-y-auto p-lg pt-sm sm:grid-cols-2 lg:pb-queue-bar md:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 ${produtosSemToque}`}>
           {produtos.map((produto) => <ProductTile key={produto.id} name={produto.nome} priceCents={produto.preco_centavos} stock={estoque?.(produto).selo} onAdd={() => tocar(produto)} onSoldOutTouch={() => tocar(produto)} />)}
           <div className="col-span-full empty:hidden">
             {!catalogo && !parada && <p role="status">Carregando…</p>}
@@ -136,9 +139,10 @@ export function Venda() {
       <aside aria-label="Pedido" className={`${vendoPedido ? 'flex' : 'hidden'} min-h-0 min-w-0 flex-col overflow-y-auto border-border bg-surface lg:col-start-2 lg:row-span-full lg:row-start-1 lg:flex lg:border-l`}>
         <PainelDoPedido venda={venda} motivo={motivo} parado={parado} enviando={depois.enviando} onChange={(parte) => mexer(() => parte)} onOpen={(id) => (parado ? dizer(parado) : setJanela(id))} onLater={receberDepois} onReceive={abrirPagamento} onBack={() => mexerNaTela({ vendoPedido: false })} />
       </aside>
-      <div className={`min-w-0 px-lg ${frase ? 'py-sm' : ''}`}>
+      {/* Over the end of the products, whose list has room for it: a notice that comes or goes moves nothing under a finger. On a phone it would cover the order. */}
+      <div className={`min-w-0 px-lg lg:col-start-1 lg:row-start-1 lg:self-end ${frase ? 'py-sm' : ''}`}>
         <Notice tone={depois.duvida ? 'warning' : depois.recusa ? 'failure' : aviso?.tone ?? 'success'} message={frase}
-          action={depois.repetir && !depois.enviando ? { label: 'Tentar de novo', onClick: depois.repetir } : undefined} onClose={depois.duvida ? undefined : () => { dizer(null); focarTitulo(); }} />
+          action={depois.repetir && !depois.enviando ? { label: 'Tentar de novo', onClick: depois.repetir } : undefined} onClose={depois.duvida ? undefined : () => { dizer(null); mexerNaTela({ avisosFechados: avisosFechados + 1 }); focarTitulo(); }} />
       </div>
       {!vendoPedido && (
         <div className="flex flex-wrap items-center justify-between gap-md border-t border-border bg-surface px-lg py-md lg:hidden">

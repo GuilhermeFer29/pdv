@@ -11,13 +11,13 @@ import { useEnvio } from '../../envio';
 import { formatarDinheiro, formatarEspera, formatarMomento } from '../../formato';
 import { contarPagamento } from '../../pagamento';
 import { useSessao } from '../../sessao';
-import { paraQuem } from '../../venda';
 import { JanelaDePagamento } from '../pagamento/JanelaDePagamento';
 import { AbrirCaixa } from './AbrirCaixa';
 import { Conta, contarDiferenca, JanelaDeFechamento, Linhas } from './JanelaDeFechamento';
 import { JanelaDeMovimento, MOVIMENTOS } from './JanelaDeMovimento';
 
 const SEM_DADOS: Awaited<ReturnType<typeof verComoDono>> = { caixa: null, aReceber: [], fechamentos: [] };
+const TIPOS = { balcao: 'Balcão', retirada: 'Retirada', entrega: 'Entrega' };
 const TIPOS_DE_MOVIMENTO = Object.keys(MOVIMENTOS) as Movimento['tipo'][];
 
 /** The orders that nobody paid, the oldest first, as the API sends them: the number, for whom, how long ago and the value. */
@@ -30,7 +30,7 @@ function AReceber({ pedidos, onReceive }: { pedidos: readonly Pedido[]; onReceiv
       {pedidos.map((pedido) => (
         <li key={pedido.id} className="flex flex-wrap items-center gap-x-lg gap-y-xs border-b border-border py-sm">
           <span className="t-number">Pedido {pedido.numero}</span>
-          <span className="min-w-0 flex-1 t-item wrap-anywhere">{paraQuem(pedido)}</span>
+          <span className="min-w-0 flex-1 t-item wrap-anywhere">{[pedido.nome, pedido.mesa && `Mesa ${pedido.mesa}`].filter(Boolean).join(' · ') || TIPOS[pedido.tipo]}</span>
           <span className="t-number text-text-muted">{formatarEspera(pedido.criado_em, agora)}</span>
           <span className="min-w-queue-bar text-right t-number">{formatarDinheiro(pedido.total_centavos)}</span>
           <Button aria-label={`Receber pedido ${pedido.numero}`} onClick={() => onReceive(pedido)}>Receber</Button>

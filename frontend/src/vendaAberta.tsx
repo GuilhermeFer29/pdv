@@ -8,8 +8,7 @@ const Contexto = createContext<Valor | null>(null);
 
 /**
  * The order being put together. It lives above the screens, so whoever leaves the sale and comes back finds it, also after a session that ended. Leaving by the button throws it away, and so does reloading the page.
- * `mudar` changes what is in it. The number that the API recognizes (`identificador`) is born with the order: only what changes after a refusal is another order.
- * `marcar` keeps what came of sending it. An order that the API registered stays as it is, whatever comes later, until `recomecar`.
+ * `mudar` changes what is in it. The number that the API recognizes (`identificador`) is born with the order: only what changes after a refusal is another order. `marcar` keeps what came of sending it. An order that the API registered stays as it is, whatever comes later, until `recomecar`.
  */
 export function ProvedorDeVenda({ children }: { children: ReactNode }) {
   const [venda, setVenda] = useState(nova);

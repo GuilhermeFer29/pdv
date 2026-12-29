@@ -40,18 +40,15 @@ export const test = base.extend<{ balcao: Balcao }>({
       loja.pedidos = [...loja.pedidos, novo];
       return { json: novo };
     };
-    Object.assign(api.respostas, {
-      '/api/categorias': { json: [[1, 'Lanches', false], [2, 'Bebidas', true], [3, 'Ingredientes', true]].map(([id, nome, controla_estoque], ordem) => ({ id, nome, ordem, controla_estoque })) },
-      '/api/estoque/saldos': { json: [[7, 5000, 'ok'], [8, 0, 'esgotado'], [9, 3000, 'acabando']].map(([produto_id, saldo, situacao]) => ({ produto_id, saldo, situacao })) },
-      '/api/produtos/mais-vendidos': { json: [3, 4, 5, 6, 11, 7, 8, 9, 12, 13] },
-    });
+    api.respostas['/api/categorias'] = { json: [[1, 'Lanches', false], [2, 'Bebidas', true], [3, 'Ingredientes', true]].map(([id, nome, controla_estoque], ordem) => ({ id, nome, ordem, controla_estoque })) };
+    api.respostas['/api/estoque/saldos'] = { json: [[7, 5000, 'ok'], [8, 0, 'esgotado'], [9, 3000, 'acabando']].map(([produto_id, saldo, situacao]) => ({ produto_id, saldo, situacao })) };
+    api.respostas['/api/produtos/mais-vendidos'] = { json: [3, 4, 5, 6, 11, 7, 8, 9, 12, 13] };
     await context.route(/\/api\/(produtos|pedidos|fila)$/, async (rota) => {
       const [caminho, corpo] = [rota.request().url().split('/').at(-1)!, rota.request().postDataJSON() as Enviado];
       if (caminho === 'pedidos') balcao.enviados.push(corpo);
       if (caminho === 'fila') balcao.consultas += 1;
-      const desvio = loja.desvios[caminho];
-      const resposta = desvio === 'gravou e caiu' ? undefined : await desvio;
-      const certa = resposta !== undefined ? resposta : caminho === 'produtos' ? { json: balcao.produtos } : caminho === 'fila' ? { json: balcao.fila } : registrar(corpo);
+      const desvio = await loja.desvios[caminho];
+      const certa = desvio !== undefined && desvio !== 'gravou e caiu' ? desvio : caminho === 'produtos' ? { json: balcao.produtos } : caminho === 'fila' ? { json: balcao.fila } : registrar(corpo);
       return certa && desvio !== 'gravou e caiu' ? rota.fulfill(certa) : rota.abort();
     });
     await usar(balcao);
@@ -63,10 +60,8 @@ export const itens = (page: Page) => page.getByRole('list', { name: 'Itens do pe
 export const blocos = (page: Page) => page.getByRole('group', { name: 'Produtos' }).getByRole('button');
 export const bloco = (page: Page, nome: string) => blocos(page).filter({ hasText: nome });
 export const fila = (page: Page) => page.getByRole('region', { name: 'Fila' }).getByRole('button');
-/** Touches a line of the order and then, in its window, one button after the other. */
 export const abrirItem = (page: Page, qual: number, ...toques: string[]) => itens(page).nth(qual).getByRole('button').tap().then(() => tocar(page, toques));
 export const pedir = async (page: Page, ...nomes: string[]) => { for (const nome of nomes) await bloco(page, nome).tap(); };
-/** Reads what the screen explains, and closes it. */
 export const atencao = (page: Page, frase: string) => expect(page.getByRole('status').filter({ hasText: 'Atenção.' })).toHaveText(`Atenção. ${frase}`).then(() => botao(page, 'Fechar aviso').tap());
 /** The buttons that close the order, and whether each one answers. */
 export const conferirBotoes = (page: Page, ...certos: [nome: string, ligado: boolean][]) => {

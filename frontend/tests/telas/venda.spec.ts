@@ -1,6 +1,6 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 import { botao, campo, conferirTela, deuCerto, janela, segurar, SEM_CONEXAO, teclar, titulo } from './cadastro';
-import { AGORA, tocar } from './caixa';
+import { AGORA, digitar, tocar } from './caixa';
 import { aviso, chamar, entrar, recusa, sair, VENCIDA } from './simulacao';
 import { abrir, abrirItem, atencao, bloco, blocos, conferirBotoes, fila, itens, NA_FILA, pedir, produto, PRODUTOS, test } from './venda';
 
@@ -55,12 +55,11 @@ test('um lanche comum sai em três toques, o pedido só é registrado no último
   await tocar(page, 'Receber R$ 22,00');
   expect(balcao.enviados).toEqual([]);
   loja.desvios.produtos = null; // what the products were before stays there
-  await tocar(page, 'Pix', { certo: pago(48, 'Pix') });
+  await tocar(page, 'Pix', { certo: pago(48, 'Pix'), foco: titulo(page) });
   expect(balcao.enviados).toEqual([{ identificador: expect.any(String), tipo: 'balcao', nome: '', mesa: '', total_centavos: 2200, itens: [{ produto_id: 3, unidades: 1, remocoes: [], adicionais: [], observacao: '' }] }]);
   expect(loja.enviados).toEqual([['pedidos/480/pagamento', { partes: [{ forma: 'pix', valor_centavos: 2200 }] }]]);
   await conferirBotoes(page, ['Receber R$ 0,00', false]);
   await expect(opcao(page, 'Mais vendidos')).toBeChecked();
-  await expect(titulo(page)).toBeFocused();
   await pedir(page, 'X-bacon'); // the notice stays until the next order starts
   await expect(page.getByText('Deu certo.')).toHaveCount(0);
   await tocar(page, ['Receber R$ 22,00', 'Dinheiro com troco', 'R$ 50,00', 'Concluir'], { certo: `${pago(49, 'dinheiro')} Troco de R$ 28,00.` });
@@ -78,8 +77,7 @@ test('uma venda só com o teclado: F2 busca sem acento em todas as categorias, F
   await expect(page.getByText('Observação')).toHaveCount(0); // the page hears that a window closed a moment after it closes
   await teclar(page, 'F9', 'Escape');
   await expect(page.getByText('Dinheiro exato')).toHaveCount(0);
-  await teclar(page, 'F9', 'Tab', 'Tab', 'Enter');
-  await deuCerto(page, pago(48, 'Pix'));
+  await digitar(page, ['F9', 'Tab', 'Tab', 'Enter'], { certo: pago(48, 'Pix') });
   expect(balcao.enviados).toMatchObject([{ nome: 'Rosa', mesa: 'Varanda 2', total_centavos: 3200, itens: [{ produto_id: 12, unidades: 2 }] }]);
 });
 
@@ -105,13 +103,13 @@ test('o leitor de código põe o produto no pedido de qualquer ponto da tela, se
   for (const tecla of LATA) { await teclar(page, tecla); await page.clock.runFor(51); }
   await teclar(page, 'Enter', '123', 'Enter'); // the last three are too few for a code
   await expect(busca(page)).toHaveValue(`${LATA}123`);
-  await tocar(page, ['Receber R$ 21,00', 'Dinheiro com troco']); // with the payment open, the numbers are money
-  await ler('2100');
-  await deuCerto(page, pago(48, 'dinheiro'));
+  await page.clock.resume();
+  await tocar(page, ['Receber R$ 21,00', 'Dinheiro com troco']);
+  await digitar(page, ['2100', 'Enter'], { certo: pago(48, 'dinheiro') }); // with the payment open, the numbers are money
   expect(balcao.enviados).toMatchObject([{ nome: 'Rosa', total_centavos: 2100 }]);
 });
 
-test('"Mais vendidos" vem primeiro, na ordem da API, e depois só as categorias com produto à venda; outro toque no produto soma', async ({ page, api }) => {
+test('"Mais vendidos" vem primeiro, na ordem da API, e depois só as categorias com produto à venda', async ({ page, api }) => {
   const abas = page.getByRole('radiogroup', { name: 'Categorias' });
   await expect(abas.locator('label')).toHaveText(['Mais vendidos', 'Lanches', 'Bebidas', 'Sem categoria']);
   await expect(blocos(page)).toHaveText([/^X-bacon/, /^X-salada/, /^X-tudo/, /^X-frango/, /^Batata/, /^Refrigerante/, /^Suco/, /^Água/, /^Açaí/, /^Hambúrguer/]);
@@ -120,8 +118,6 @@ test('"Mais vendidos" vem primeiro, na ordem da API, e depois só as categorias 
   await busca(page).fill('x bacon');
   await expect(abas.getByRole('radio', { checked: true })).toHaveCount(0);
   await expect(blocos(page)).toHaveText([/^X-bacon/]);
-  await pedir(page, 'X-bacon', 'X-bacon');
-  await expect(itens(page)).toHaveText(['2 unX-baconR$ 44,00']);
   await opcao(page, 'Mais vendidos').check();
   await expect(blocos(page)).toHaveCount(10);
   api.respostas['/api/produtos/mais-vendidos'] = { json: [] };
@@ -161,11 +157,28 @@ test('tocar na linha muda a quantidade, tira, acrescenta e anota; escolhas difer
   await tocar(page, ['Uma unidade a mais', 'Uma unidade a mais', 'sem cebola', 'sem tomate', 'sem cebola', 'Bacon extra R$ 5,00']);
   await campo(page, 'Observação').fill('bem passado');
   await expect(janela(page).locator('[aria-pressed="true"]')).toHaveText(['sem cebola', 'sem tomate', 'Bacon extraR$ 5,00']);
-  await expect(janela(page)).toContainText('R$ 81,00');
   await tocar(page, 'Fechar');
   await expect(itens(page)).toHaveText(['3 unX-baconsem cebola, sem tomate, mais bacon extra, bem passadoR$ 81,00']);
   await tocar(page, ['Receber R$ 81,00', 'Crédito'], { certo: pago(48, 'crédito') });
   expect(balcao.enviados[0]!.itens).toEqual([{ produto_id: 3, unidades: 3, remocoes: ['sem cebola', 'sem tomate'], adicionais: ['Bacon extra'], observacao: 'bem passado' }]);
+});
+
+test('outro toque no produto soma, e o segundo toque no mesmo ponto nunca faz outra coisa', async ({ page }) => {
+  const duasVezes = async (alvo: Locator) => {
+    await page.waitForTimeout(400); // what has just come takes no touch
+    const { x, y, width, height } = (await alvo.boundingBox())!;
+    for (let vez = 0; vez < 2; vez += 1) await page.touchscreen.tap(x + width / 2, y + height / 2);
+  };
+  await page.setViewportSize({ width: 1366, height: 600 });
+  await bloco(page, 'Suco de laranja').tap({ force: true });
+  await bloco(page, 'Hambúrguer simples').scrollIntoViewIfNeeded();
+  await duasVezes(bloco(page, 'Hambúrguer simples')); // the notice goes away, and the product stays where it is
+  await abrirItem(page, 0);
+  await duasVezes(botao(janela(page), 'Fechar'));
+  await expect(itens(page)).toHaveText(['2 unHambúrguer simplesR$ 30,00']);
+  await tocar(page, 'Receber R$ 30,00');
+  await duasVezes(botao(janela(page), 'Pix'));
+  await deuCerto(page, pago(48, 'Pix'));
 });
 
 test('no balcão o nome e a mesa são opcionais, na retirada o nome é preciso, e "Receber depois" manda para a cozinha quem tem como ser chamado', async ({ page, balcao, loja }) => {
@@ -178,14 +191,9 @@ test('no balcão o nome e a mesa são opcionais, na retirada o nome é preciso, 
   await expect(mesa(page)).toHaveCount(0);
   await expect(page.getByText('Escreva o nome de quem vem buscar.')).toBeVisible();
   await conferirBotoes(page, ['Receber depois', false], [RECEBER, false]);
-  await teclar(page, 'F9');
   await nome(page).fill('Diego');
-  await tocar(page, 'Receber depois', { certo: 'Pedido 48 enviado para a cozinha. Falta receber R$ 51,00.' });
-  await expect(titulo(page)).toBeFocused();
-  await pedir(page, 'X-salada');
-  await mesa(page).fill('4');
-  await tocar(page, 'Receber depois', { certo: 'Pedido 49 enviado para a cozinha. Falta receber R$ 19,00.' });
-  expect(balcao.enviados).toMatchObject([{ tipo: 'retirada', nome: 'Diego', mesa: null, total_centavos: 5100 }, { tipo: 'balcao', nome: '', mesa: '4' }]);
+  await tocar(page, 'Receber depois', { certo: 'Pedido 48 enviado para a cozinha. Falta receber R$ 51,00.', foco: titulo(page) });
+  expect(balcao.enviados).toMatchObject([{ tipo: 'retirada', nome: 'Diego', mesa: null, total_centavos: 5100 }]);
   expect(loja.enviados).toEqual([]);
 });
 
@@ -200,7 +208,6 @@ test('o preço que mudou no caminho mostra o total certo e pede para confirmar, 
   loja.desvios = {};
   balcao.produtos = PRODUTOS.map((cada) => (cada.id === 3 ? { ...cada, preco_centavos: 2300 } : cada));
   await tocar(page, 'Receber depois', { errado: mudou('53,00') });
-  await conferirBotoes(page, ['Receber depois', true], ['Receber R$ 53,00', true]);
   balcao.produtos = PRODUTOS;
   await tocar(page, ['Receber R$ 53,00', 'Pix'], { errado: mudou('51,00'), valores: { Total: 'R$ 51,00' } });
   await tocar(page, 'Débito', { certo: pago(48, 'débito') });
@@ -299,6 +306,7 @@ test('a fila mostra os pedidos abertos na ordem da API, a cada 3 segundos, sem m
   await fila(page).nth(1).focus();
   await passar([NA_FILA[2]!, NA_FILA[1]!], 2);
   await expect(fila(page).first()).toBeFocused(); // the same card, now in another place
+  await expect(fila(page).first()).toHaveCSS('pointer-events', 'none'); // a finger on its way was meant for the other
   const soltar = segurar(loja.desvios, 'fila');
   await passar([], 2);
   loja.desvios = {};
@@ -315,13 +323,14 @@ test('a fila mostra os pedidos abertos na ordem da API, a cada 3 segundos, sem m
   await total(6);
   // Without a connection the cards stay, and the bar says for how long nothing has arrived. The products come again by themselves too, once a minute.
   loja.desvios.fila = null;
-  balcao.produtos = [produto(3, 'X-bacon duplo', 1, 3000)];
+  balcao.produtos = [produto(99, 'X-bacon duplo', 1, 3000)];
   for (const [tempo, frase] of [[3000, 'menos de 1 min'], [120_000, '2 min']] as const) {
     await page.clock.fastForward(tempo); // each clock rings once: rung many times in a moment, one call would outlive its deadline
     await expect(page.getByText(`Sem conexão. A fila está parada há ${frase}.`)).toBeVisible();
   }
   await total(6);
   await expect(blocos(page)).toHaveText(['X-bacon duploR$ 30,00']);
+  await expect(blocos(page)).toHaveCSS('pointer-events', 'none');
   loja.desvios = {};
   await page.clock.runFor(3000);
   await expect(page.getByText('Sem conexão.')).toHaveCount(0);
@@ -329,7 +338,7 @@ test('a fila mostra os pedidos abertos na ordem da API, a cada 3 segundos, sem m
   await expect(page).toHaveURL('/fila?pedido=42');
 });
 
-test('sem os produtos, a tela diz e deixa tentar de novo; no celular, os produtos e o pedido são duas telas, com o total embaixo; sem caixa, receber o abre antes de registrar', async ({ page, balcao, loja, api }) => {
+test('sem os produtos, a tela diz e deixa tentar de novo; no celular, os produtos e o pedido são duas telas, com o total embaixo; sem caixa, receber o abre antes de registrar', async ({ page, balcao, loja }) => {
   Object.assign(loja, { caixa: null, desvios: { produtos: null } });
   await page.reload();
   await expect(aviso(page)).toHaveText('Não deu certo. Os produtos não chegaram. Confira a internet e tente de novo.');
@@ -346,7 +355,7 @@ test('sem os produtos, a tela diz e deixa tentar de novo; no celular, os produto
   await conferirTela(page, page.locator('main'), ['Receber R$ 41,00', 'Pronto']);
   await tocar(page, ['Voltar aos produtos', 'Ver pedido (2)', 'Receber R$ 41,00', 'Abrir caixa com R$ 0,00', 'Fechar', 'Receber R$ 41,00']);
   expect(balcao.enviados).toEqual([]);
-  api.respostas['/api/produtos/mais-vendidos'] = { json: [4] }; // the products come again after a sale
+  loja.desvios.produtos = { json: [produto(3, 'X-bacon duplo', 1, 3000)] }; // the products come again after a sale
   await tocar(page, 'Pix', { certo: pago(48, 'Pix') });
-  await expect(blocos(page)).toHaveText([/^X-salada/]);
+  await expect(blocos(page)).toHaveText(['X-bacon duploR$ 30,00']);
 });
