@@ -69,6 +69,14 @@ async def test_o_erro_da_api_continua_o_mesmo_com_o_site_montado_e_nunca_vira_a_
     assert (com_site.status_code, com_site.json()) == (sem_site.status_code, sem_site.json())
 
 
+@pytest.mark.parametrize("endereco", ["/docs", "/redoc", "/openapi.json"])
+async def test_a_instalacao_nao_mostra_a_ninguem_a_lista_das_rotas_que_ajuda_a_desenvolver(site, client, endereco):
+    instalada, em_desenvolvimento = [await http.get(endereco) for http in (site, client)]
+
+    assert em_desenvolvimento.status_code == 200 and "openapi" in em_desenvolvimento.text
+    assert "openapi" not in instalada.text
+
+
 async def test_so_o_arquivo_de_nome_sorteado_fica_guardado_no_navegador(site):
     guardado_por_um_ano, conferido = await site.get("/assets/index-Ab12.js"), await site.get("/favicon.svg")
 
