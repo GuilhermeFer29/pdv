@@ -1,6 +1,6 @@
 # Plano de construção do PDV Balcão
 
-Atualizado em 28 de dezembro de 2026. Nenhum código do sistema foi escrito ainda. Este plano e o [DESIGN.md](DESIGN.md) são os dois documentos de partida, e o nome "PDV Balcão" é provisório.
+Atualizado em 29 de dezembro de 2026. As fases 0 a 2 estão em construção; o que já foi feito e o que falta estão na seção 6. Este plano e o [DESIGN.md](DESIGN.md) são os dois documentos de partida, e o nome "PDV Balcão" é provisório.
 
 ## 1. O que vamos construir
 
@@ -18,7 +18,7 @@ Três metas guiam as decisões:
 |---|---|
 | Núcleo igual para todas as lojas, com módulos | Atender qualquer comércio sem refazer o sistema |
 | Lanchonete primeiro | É a loja disponível para testar e a que mais sofre com um atendente só |
-| Sistema na nuvem: FastAPI, PostgreSQL e React | Atualizar várias lojas de uma vez, com as regras fiscais mudando em 2027 |
+| Um sistema só, instalado na internet ou num computador da loja: FastAPI, PostgreSQL e React | Na internet, atualiza várias lojas de uma vez, com as regras fiscais mudando em 2027. No computador da loja, fica privado e não depende da internet |
 | Dados separados por loja desde o primeiro dia | Fazer isso depois custa caro |
 | Dinheiro em centavos inteiros e quantidade em milésimos inteiros | O navegador soma o pedido na hora e não tem número decimal exato |
 | Sem TanStack Query e sem Zustand | O dono do projeto prefere não depender delas. O pedido usa o estado do próprio React |
@@ -35,7 +35,7 @@ Três metas guiam as decisões:
 - No balcão, o atendente pode digitar o nome da pessoa e a mesa.
 - O atendente cancela sozinho o pedido que ainda não foi pago. O que já foi pago pede a senha do dono.
 - A entrega tem taxa variada, escrita pelo atendente em cada pedido. O atendente não dá desconto.
-- Fornecedores e compras ficam para depois. O backup diário entra logo depois da fase 2.
+- Fornecedores e compras ficam para depois. O backup diário entra junto com a instalação, no fim da fase 2.
 - O sistema vai ser mostrado no portfólio e apresentado a futuros clientes. Precisa rodar dos dois jeitos: num computador só da loja, sem depender da internet, e hospedado na internet.
 - Ainda não há impressora: o cupom é uma prévia na tela, já no formato de 80 mm.
 - Do projeto [Sis-Pdv-Controle-Estoque](https://github.com/HEITORHOG1/Sis-Pdv-Controle-Estoque) (licença MIT) vêm ideias, sem código copiado: código de barras no produto, volta da venda interrompida, valores rápidos no dinheiro com aviso de valor estranho e preço de custo visível só para o dono.
@@ -90,7 +90,7 @@ API em FastAPI  ──►  PostgreSQL (uma base, dados separados por loja)
 ```
 
 - **Fila e cozinha** se atualizam por consulta a cada 3 segundos. Só troco por conexão permanente se a loja sentir atraso.
-- **Impressão** usa a impressora térmica instalada no computador, pelo próprio navegador, com o Chrome configurado para imprimir sem perguntar.
+- **Impressão:** o cupom aparece na tela, no formato de 80 mm. Quem tiver impressora térmica imprime pelo próprio navegador; imprimir sem perguntar fica para quando houver uma para testar.
 - **Cozinha** é uma tela. A via impressa é opcional.
 - **Sem internet** (fase 4): o navegador guarda os pedidos e envia quando a conexão volta. Para isso, desde a fase 2 cada pedido nasce com um identificador criado no próprio aparelho, que impede duplicar no reenvio.
 - **Emissor fiscal** fica atrás de uma única interface, para poder trocar o Focus NFe pela biblioteca livre [nfelib](https://github.com/akretion/nfelib) quando o volume justificar.
@@ -244,13 +244,13 @@ As regras de venda, estoque, caixa, fila e cancelamento estão prontas na API. F
 
 **Pronto quando:** as notas de teste são autorizadas no ambiente de homologação da SEFA-PR e o contador da loja aprova uma amostra.
 
-### Fase 4: venda sem internet, backup e teste na lanchonete
+### Fase 4: venda sem internet e teste na lanchonete
 
 **Complexidade: alta.**
 
 - O navegador guarda cardápio, clientes e pedidos, e segue vendendo sem conexão. Um aviso fixo mostra "Sem internet: 3 pedidos para enviar".
 - Nota em contingência pelo programa local do emissor fiscal, enviada em até 24 horas.
-- Backup diário do banco, com um teste de restauração do zero.
+- O backup diário não espera esta fase: entra com a instalação, no fim da fase 2.
 - Um mês de uso real na lanchonete, com as medidas da seção 1 anotadas antes e depois.
 
 **Pronto quando:** uma tarde inteira sem internet é vendida e sincronizada sem pedido duplicado nem perdido.
@@ -290,7 +290,7 @@ O adiamento para março ainda [depende do plenário do STF](https://lefosse.com/
 | Item | Valor | Observação |
 |---|---|---|
 | Emissão de notas | Cerca de R$ 200 por loja | [Focus NFe](https://focusnfe.com.br/precos/): R$ 62,90 com 500 notas, mais R$ 0,055 por nota extra. Conta feita para 3.000 notas no mês |
-| Hospedagem | A definir na fase 1 | Precisa rodar a API e o PostgreSQL, com backup diário |
+| Hospedagem | A consultar no fim da fase 2, só para quem usar na internet | Precisa rodar a API e o PostgreSQL, com backup diário |
 | Maquininha e Pix | A consultar | Taxas do Mercado Pago |
 | WhatsApp oficial | Cerca de R$ 154, só na fase 5 | 1.000 mensagens grátis por mês e R$ 0,035 por mensagem depois, para 60 pedidos por dia com 3 mensagens cada |
 
@@ -304,7 +304,7 @@ O custo da nota pesa no preço da mensalidade. É o principal motivo para avalia
 | Regras fiscais mudando de novo | Alta | Regras com data em tabela e testes contra as calculadoras oficiais |
 | "Para qualquer comércio" virar uma lista sem fim | Alta | Módulo novo só entra quando uma loja real precisar |
 | Internet cair no pico antes da fase 4 | Média | 4G do celular como reserva e aviso claro na tela |
-| Impressão silenciosa não funcionar em algum modelo de impressora | Média | Testar com a impressora da loja na fase 2. Reserva: um programa pequeno de impressão |
+| Impressão silenciosa não funcionar em algum modelo de impressora | Média | Testar quando houver uma impressora. Até lá, o cupom é visto na tela. Reserva: um programa pequeno de impressão |
 | Tela de venda lenta em computador fraco | Média | Medir no computador da loja, e não só no de desenvolvimento |
 | Um atendente tocar na forma de pagamento errada | Baixa | Correção permitida até o fechamento do caixa |
 
@@ -312,7 +312,7 @@ O custo da nota pesa no preço da mensalidade. É o principal motivo para avalia
 
 Nada disto impede as fases 0 e 1.
 
-- **Para a fase 2:** modelo do computador e da impressora, e um aparelho para a tela da cozinha.
+- **Para usar numa loja de verdade:** modelo do computador e da impressora, se houver, e um aparelho para a tela da cozinha.
 - **Para a fase 3:** CNPJ e regime da empresa, certificado digital A1, código de segurança (CSC) da SEFA-PR e o contato do contador.
 - **Para a fase 5:** conta no Mercado Pago e decisão sobre o número do WhatsApp.
 
