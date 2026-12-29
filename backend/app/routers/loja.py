@@ -1,11 +1,14 @@
 from fastapi import APIRouter, Depends, status
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.config import get_settings
 from app.database import get_session
 from app.deps import Contexto, exigir_dono, get_contexto
 from app.models import Store, User
+from app.models.base import agora
 from app.schemas.auth import CriarSenha
-from app.schemas.loja import LojaDados, LojaSaida, UsuarioCriar, UsuarioSaida
+from app.schemas.loja import BackupSaida, LojaDados, LojaSaida, UsuarioCriar, UsuarioSaida
+from app.services import backup
 from app.services import loja as regras
 
 router = APIRouter(tags=["loja"])
@@ -19,6 +22,12 @@ async def ver_loja(contexto: Contexto = Depends(get_contexto), session: AsyncSes
 @router.put("/loja", response_model=LojaSaida)
 async def alterar_loja(dados: LojaDados, contexto: Contexto = Depends(exigir_dono), session: AsyncSession = Depends(get_session)) -> Store:
     return await regras.alterar_loja(session, contexto.loja_id, dados)
+
+
+# Sem `async`: ler a pasta, que pode estar num disco lento, não segura os outros pedidos.
+@router.get("/loja/backup", response_model=BackupSaida | None)
+def ver_backup(_: Contexto = Depends(exigir_dono)) -> BackupSaida | None:
+    return backup.ver_backup(get_settings().pasta_de_backup, agora())
 
 
 @router.get("/usuarios", response_model=list[UsuarioSaida])

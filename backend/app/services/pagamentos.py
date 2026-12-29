@@ -57,6 +57,8 @@ async def receber(session: AsyncSession, contexto: Contexto, pedido_id: int, dad
         _gravar(session, contexto, pedido, caixa, dados.partes)
         pedido.pagamento = Pagamento.PAGO
     elif _contar((await partes_que_valem(session, contexto.loja_id, pedido.id))[pedido.id]) != _contar(dados.partes):
+        if pedido.preparo is Preparo.CANCELADO:
+            raise conflito("Este pedido foi cancelado, e nada mudou: o que ele tinha recebido já voltou ao cliente, na forma em que estava")
         raise conflito("Este pedido já foi pago de outra forma, e nada mudou. Se a forma está errada, corrija o pagamento")
     saida = await ver_pedido(session, contexto.loja_id, pedido_id)
     await session.commit()
@@ -64,19 +66,19 @@ async def receber(session: AsyncSession, contexto: Contexto, pedido_id: int, dad
 
 
 async def corrigir(session: AsyncSession, contexto: Contexto, pedido_id: int, dados: PagamentoDados) -> PedidoSaida:
-    """Troca as partes do pagamento enquanto o caixa em que elas entraram está aberto. As anteriores ficam marcadas, e não são apagadas."""
+    """Troca as partes do pagamento enquanto o caixa em que elas entraram está aberto. As anteriores ficam marcadas, e não são apagadas. A correção enviada de novo só devolve o que já está registrado, mesmo com o caixa já fechado."""
     pedido = await segurar(session, Order, pedido_id, contexto.loja_id, "Pedido não encontrado")
     if pedido.preparo is Preparo.CANCELADO:
         raise conflito("Este pedido foi cancelado, e o pagamento dele não muda mais. O que foi recebido já voltou ao cliente na forma em que estava")
     if pedido.pagamento is not Pagamento.PAGO:
         raise conflito("Este pedido ainda não foi pago, e não há o que corrigir. Receba o pagamento")
     anteriores = (await partes_que_valem(session, contexto.loja_id, pedido.id))[pedido.id]
-    caixa = await segurar_aberto(session, contexto.loja_id)
-    if caixa is None or any(parte.caixa_id != caixa.id for parte in anteriores):
-        raise conflito("O caixa em que este pedido entrou já fechou, e o pagamento continua como estava. Avise o dono da diferença")
-    _conferir(pedido, dados.partes)
-    # A correção enviada de novo não troca nada: o registro guarda só trocas de verdade.
+    # O registro guarda só trocas de verdade.
     if _contar(anteriores) != _contar(dados.partes):
+        caixa = await segurar_aberto(session, contexto.loja_id)
+        if caixa is None or any(parte.caixa_id != caixa.id for parte in anteriores):
+            raise conflito("O caixa em que este pedido entrou já fechou, e o pagamento continua como estava. Avise o dono da diferença")
+        _conferir(pedido, dados.partes)
         instante = agora()
         for parte in anteriores:
             parte.trocado_por, parte.trocado_em = contexto.usuario.id, instante

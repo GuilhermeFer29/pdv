@@ -18,6 +18,7 @@ const test = base.extend<{ pessoas: Awaited<ReturnType<typeof simularLista>> }>(
   hasTouch: true,
   pessoas: async ({ context, page, api }, usar) => {
     api.respostas['/api/loja'] = { json: { nome: 'Lanchonete da Praça', minutos_atraso: 15 } };
+    api.respostas['/api/loja/backup'] = { json: null };
     api.respostas['/api/eu/senha'] = { json: NOVA_SESSAO };
     const pessoas = await simularLista(context, 'usuarios', PESSOAS);
     await abrirPronta(page, '/loja', DONO);
@@ -132,6 +133,18 @@ test('quem saiu ou deu lugar a outra pessoa enquanto trocava a senha não é pos
   await salvar(page);
   await expect(aviso(page)).toHaveText(TERMINOU);
   expect(await guardada(page)).toBeNull();
+});
+
+test('se a resposta da troca da própria senha se perde, a tela não diz que nada foi salvo, e a sessão que já não vale leva à tela de entrar', async ({ page, api, pessoas: _ }) => {
+  await preencherMinha(page);
+  api.respostas['/api/eu/senha'] = null;
+  await salvar(page);
+  await expect(aviso(page)).toHaveText('Não deu certo. Não dá para saber se a sua senha foi trocada, porque a resposta não chegou. Salve de novo. Se o sistema pedir para entrar, use a senha nova.');
+  await expect(campo(page, 'Senha nova')).toHaveValue(NOVA);
+  api.respostas['/api/eu/senha'] = VENCIDA; // it had been changed, and the session of before is not valid any more
+  await salvar(page);
+  await expect(aviso(page)).toHaveText(TERMINOU);
+  await semSenhaGuardada(page);
 });
 
 test('sem conexão a senha digitada continua na janela, que pergunta antes de fechar e a esquece ao fechar', async ({ page, pessoas }) => {

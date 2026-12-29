@@ -3,6 +3,7 @@ from dataclasses import dataclass
 
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from sqlalchemy import ColumnElement, collate
 from sqlmodel import SQLModel, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 from sqlmodel.sql.expression import SelectOfScalar
@@ -61,6 +62,12 @@ exigir_balcao = exigir_perfil(Perfil.DONO, Perfil.ATENDENTE)
 def da_loja[Modelo: SQLModel](modelo: type[Modelo], loja_id: int) -> SelectOfScalar[Modelo]:
     """Onde começa toda consulta de tabela de negócio: só enxerga as linhas da loja de quem chama."""
     return select(modelo).where(modelo.loja_id == loja_id)
+
+
+def no_dicionario(nome: ColumnElement[str]) -> ColumnElement[str]:
+    """A ordem das listas: "Água" antes de "Batata", sem diferenciar maiúscula nem acento."""
+    # Esta ordem já vem em todo PostgreSQL feito com o ICU, como o da imagem e os dos instaladores: não depende do idioma em que o banco foi criado.
+    return collate(nome, "und-x-icu")
 
 
 async def buscar_da_loja[Modelo: SQLModel](session: AsyncSession, modelo: type[Modelo], registro_id: int, loja_id: int, nao_achou: str) -> Modelo:

@@ -29,11 +29,13 @@ from app.main import app
 from tests.ajudas import Acesso, criar_acesso
 
 URL = get_settings().database_url
+# De onde se cria o banco de teste: o que todo PostgreSQL tem, e não o `pdv`, que é de quem usa o sistema.
+URL_POSTGRES = URL.rsplit("/", 1)[0] + "/postgres"
 
 
 @pytest_asyncio.fixture(scope="session", autouse=True)
 async def criar_banco():
-    admin = create_async_engine(URL.rsplit("/", 1)[0] + "/pdv", isolation_level="AUTOCOMMIT")
+    admin = create_async_engine(URL_POSTGRES, isolation_level="AUTOCOMMIT")
     async with admin.connect() as conn:
         # Uma rodada por vez em cada banco de teste: duas ao mesmo tempo apagariam as tabelas uma da outra.
         # A trava vive nesta conexão: a segunda rodada espera aqui, e se a primeira cair a trava solta sozinha.

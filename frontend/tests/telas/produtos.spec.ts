@@ -17,7 +17,7 @@ const PRODUTOS: Item[] = [
   { id: 11, nome: 'Misto quente', categoria_id: 5, preco_centavos: 1000, ativo: false, vendavel: false }, { id: 40, nome: 'Pão', categoria_id: 9, preco_centavos: 0, vendavel: false },
   { id: 7, ...LATA }, { id: 3, ...X_BACON },
 ].map((produto) => ({ ...CALCULADOS, ...SIMPLES, ...produto }));
-const SALDOS = [{ produto_id: 41, saldo: 800, situacao: 'ok' }, { produto_id: 40, saldo: 0, situacao: 'sem_contagem' }, { produto_id: 7, saldo: 48_000, situacao: 'ok' }, { produto_id: 12, saldo: 0, situacao: 'esgotado' }];
+const SALDOS = [{ produto_id: 41, saldo: 800, situacao: 'ok' }, { produto_id: 40, saldo: 0, situacao: 'sem_contagem' }, { produto_id: 7, saldo: 48_000, situacao: 'ok' }, { produto_id: 12, saldo: 0, situacao: 'esgotado' }].map((saldo) => ({ nome: 'Produto', categoria_id: null, unidade: 'un', estoque_minimo: 0, ...saldo })); // whole, because whoever is in passes by the stock before coming here
 const NOVO = { ...SIMPLES, nome: 'Suco de uva', categoria_id: 2, preco_centavos: 123450 };
 const SEM_CONEXAO = 'Não foi possível falar com o sistema. Confira a internet e tente de novo.';
 const PERGUNTA = 'O que você digitou ainda não foi salvo. Quer fechar assim mesmo?';
@@ -46,7 +46,7 @@ const test = base.extend<{ loja: Loja }>({
 const abrir = (page: Page) => abrirComSessao(page, '/produtos', DONO);
 const botao = (onde: Page | Locator, nome: string | RegExp) => onde.getByRole('button', { name: nome, exact: true });
 const janela = (page: Page) => page.getByRole('dialog');
-const campo = (page: Page, nome: string) => janela(page).getByRole('textbox', { name: nome, exact: true });
+const campo = (page: Page, nome: string) => janela(page).getByRole('textbox', { name: nome, exact: true }).first(); // the extras have a name and a price too, further down
 const opcao = (onde: Page | Locator, grupo: string, nome: string) => onde.getByRole('radiogroup', { name: grupo }).getByRole('radio', { name: nome, exact: true });
 const tabela = (page: Page, nome: string) => page.getByRole('table', { name: nome });
 const linhas = (page: Page, nome: string) => tabela(page, nome).locator('tbody tr');
@@ -85,15 +85,15 @@ for (const width of [1366, 1024]) {
       await expect(aviso(page)).toHaveText(erro);
       await conferir(janela(page), ['Salvar produto']);
     }
-    // From the name to the save button, twelve stops, what has the focus is never under what went wrong, which stays in view.
+    // From the name to the save button, twenty-eight stops, what has the focus is never under what went wrong, which stays in view.
     await campo(page, 'Nome').focus();
-    for (let i = 1; i <= 12; i += 1) {
+    for (let i = 1; i <= 28; i += 1) {
       await teclar(page, 'Tab');
       expect(await page.locator(':focus').evaluate((el) => { const { x, bottom, width } = el.getBoundingClientRect(); return el.contains(document.elementFromPoint(x + width / 2, bottom - 2)); }), `parada ${i} à vista`).toBe(true);
     }
     await expect(botao(janela(page), 'Salvar produto')).toBeFocused();
     await expect(aviso(page)).toBeInViewport({ ratio: 1 });
-    expect(await janela(page).evaluate((el) => { el.scrollTop = el.scrollHeight; return el.querySelector('.sticky')!.getBoundingClientRect().top - el.querySelector('.bg-background')!.getBoundingClientRect().bottom; }), 'o fim do conteúdo aparece acima do botão').toBeGreaterThanOrEqual(0);
+    expect(await janela(page).evaluate((el) => { el.scrollTop = el.scrollHeight; return el.querySelector('.sticky')!.getBoundingClientRect().top - el.querySelector('[name="por-adicional"]')!.getBoundingClientRect().bottom; }), 'o fim do conteúdo aparece acima do botão').toBeGreaterThanOrEqual(0);
     await teclar(page, 'Escape');
     await conferir(janela(page).filter({ hasText: PERGUNTA }), []);
     await botao(janela(page), 'Fechar sem salvar').click();
@@ -200,7 +200,7 @@ test('o que está errado aparece embaixo de cada campo antes de enviar, e o foco
 test('editar um produto composto manda de volta a receita, os adicionais e o que a tela não mostra, sem mudar nada', async ({ page, loja }) => {
   await tabela(page, 'Lanches').getByText('R$ 22,00').click({ force: true });
   await expect(janela(page).getByRole('heading')).toHaveText('X-bacon');
-  for (const frase of ['Receita: 1 un de Pão, 0,050 kg de Bacon.', 'Adicionais: Bacon extra (R$ 5,00), Ovo (R$ 3,00).']) await expect(janela(page)).toContainText(frase);
+  expect(await janela(page).getByRole('group').getByRole('textbox').evaluateAll((campos) => campos.map((cada) => (cada as HTMLInputElement).value)), 'a receita e os adicionais').toEqual(['1', '0,050', '', 'Bacon extra', '5,00', '0,050', 'Ovo', '3,00', '']);
   // What is made of others has no stock of its own to warn about, wherever it is.
   for (const nome of ['Bebidas', 'Lanches']) {
     await opcao(janela(page), 'Categoria', nome).click();
@@ -342,7 +342,7 @@ test('a janela não fecha nem envia duas vezes até a lista nova chegar, e ningu
   await botao(page, 'X-bacon').click();
   await campo(page, 'Nome').fill('X-bacon duplo');
   // Saved without the list: the notice says so, and the failure is in the place of the old list.
-  loja.desvios['GET produtos'] = null;
+  loja.desvios['GET categorias'] = null;
   await salvar(page, 'X-bacon duplo alterado.');
   await expect(aviso(page)).toHaveText(`Não deu certo. ${SEM_CONEXAO}`);
   await expect(page.getByRole('table')).toHaveCount(0);

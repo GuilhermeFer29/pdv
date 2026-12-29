@@ -9,16 +9,17 @@ import { FormDialog } from '../../components/FormDialog';
 import { Page } from '../../components/Page';
 import { Table } from '../../components/Table';
 import { useSessao } from '../../sessao';
+import { Backup } from './Backup';
 import { CamposDaLoja, CamposDaPessoa, conferirLoja, conferirPessoa, PERFIS, PESSOA_NOVA, type FichaDaLoja, type FichaDePessoa } from './CamposDaLoja';
 import { CamposDaSenha, conferirSenha, type FichaDaSenha } from './CamposDaSenha';
 import { JanelaDaPessoa, type FichaDeAcesso } from './JanelaDaPessoa';
 
-/** The name of the store, when an order is late and who enters the system. Only the owner comes here. */
+/** The name of the store, when an order is late, the last copy of the data and who enters the system. Only the owner comes here. */
 export function Loja() {
   const { sessao, entrar } = useSessao();
   const eu = lerNumeroDeQuemEntrou(sessao?.token ?? '');
   const tela = useCadastro(verLojaInteira);
-  const { loja, pessoas } = tela.dados ?? { loja: { nome: '', minutos_atraso: 0 }, pessoas: [] };
+  const { loja, pessoas, backup } = tela.dados ?? { loja: { nome: '', minutos_atraso: 0 }, pessoas: [], backup: null };
 
   const daLoja = useFicha<FichaDaLoja, DadosDaLoja>(tela, {
     conferir: conferirLoja, lista: [], listar: async () => [],
@@ -27,10 +28,10 @@ export function Loja() {
       // The menu reads the name in the session. Whoever left while it was being saved stays out.
       if (guardada) entrar({ ...guardada, loja: nome });
     },
-    contar: () => 'Dados da loja alterados.',
+    contar: () => 'Dados da loja alterados.', rascunho: 'loja',
   });
   const nova = useFicha<FichaDePessoa, NovaPessoa>(tela, {
-    conferir: conferirPessoa, unico: 'email', lista: pessoas,
+    conferir: conferirPessoa, unico: 'email', lista: pessoas, rascunho: 'pessoa', segredo: 'senha',
     // The API does not change a person. So the lost one only counts as saved if nothing changed since; otherwise the API says that the e-mail is taken.
     listar: async (enviada, agora) => (JSON.stringify(enviada) === JSON.stringify(agora) ? (await listarPessoas()).filter(({ email }) => email === enviada.email) : []),
     salvar: async (dados, id) => id ?? criarPessoa(dados),
@@ -50,6 +51,7 @@ export function Loja() {
       // Whoever left while it was being saved, or gave place to someone else in another tab, is not brought back.
       if (lerSessao()?.token === sessao?.token) entrar(nova);
     },
+    duvidar: ({ minha }) => (minha ? 'Não dá para saber se a sua senha foi trocada, porque a resposta não chegou. Salve de novo. Se o sistema pedir para entrar, use a senha nova.' : undefined),
     contar: (nome, _, { minha }) => (minha ? 'A sua senha foi trocada. Nos outros aparelhos, entre de novo com ela.' : `Senha nova de ${nome} criada. Passe a senha para essa pessoa.`),
   });
   /** One window never opens over another: the one of the person closes first, and gives the focus back to the row, where it returns when the one of the password closes. */
@@ -67,6 +69,7 @@ export function Loja() {
             <Button onClick={() => daLoja.abrir({ id: 1, nome: loja.nome, minutos: String(loja.minutos_atraso) })}>Editar loja</Button>
           </div>
         </Card>
+        <Backup backup={backup} />
         <Card title="Quem entra no sistema">
           <Table label="Pessoas" empty="" rows={pessoas} rowKey={({ id }) => id} onOpen={(pessoa) => acesso.abrir({ id: pessoa.id, pessoa, certeza: false })}
             columns={[

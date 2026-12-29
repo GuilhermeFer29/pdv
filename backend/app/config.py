@@ -1,4 +1,5 @@
 from functools import lru_cache
+from pathlib import Path
 
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -14,8 +15,11 @@ class DatabaseSettings(BaseSettings):
 
 class Settings(DatabaseSettings):
     cors_origins: str = "http://localhost:5173"
-    # Assina as sessões. Sem ele, ou com menos de 32 caracteres, a API não sobe.
-    jwt_secret: str = Field(min_length=32)
+    # Assina as sessões. Sem ele, ou com menos de 32 caracteres, sem contar os espaços das pontas, a API não sobe.
+    jwt_secret: str = Field(min_length=32, pattern=r"\S.{30,}\S")
+    # Só na instalação: onde estão o site montado e as cópias do banco. Sem elas, a API não entrega o site nem fala de backup.
+    pasta_do_site: Path | None = None
+    pasta_de_backup: Path | None = None
 
 
 @lru_cache

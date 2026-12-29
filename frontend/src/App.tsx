@@ -1,9 +1,10 @@
-import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { createBrowserRouter, Navigate, Route, RouterProvider, Routes, useLocation } from 'react-router-dom';
 import { Entrar, levarAEntrar } from './pages/Entrar';
 import { Galeria } from './pages/galeria/Galeria';
 import { EnderecoQueNaoExiste, Inicio, Moldura, Tela } from './pages/Inicio';
 import { ProvedorDeSessao, useSessao } from './sessao';
 import { TELAS } from './telas';
+import { ProvedorDeVenda } from './vendaAberta';
 
 /** The screens inside it are only for who is in. Anyone else goes to /entrar, which brings them back, except who left by the button. */
 function ComSessao() {
@@ -12,10 +13,10 @@ function ComSessao() {
   return sessao ? <Moldura /> : <Navigate to={saiu ? '/entrar' : levarAEntrar(lugar)} replace />;
 }
 
-export function App() {
+function Site() {
   return (
-    <BrowserRouter>
-      <ProvedorDeSessao>
+    <ProvedorDeSessao>
+      <ProvedorDeVenda>
         <Routes>
           {import.meta.env.DEV && <Route path="/galeria" element={<Galeria />} />}
           <Route path="/entrar" element={<Entrar />} />
@@ -25,7 +26,11 @@ export function App() {
             <Route path="*" element={<EnderecoQueNaoExiste />} />
           </Route>
         </Routes>
-      </ProvedorDeSessao>
-    </BrowserRouter>
+      </ProvedorDeVenda>
+    </ProvedorDeSessao>
   );
 }
+
+/** This kind of router is the one that lets a window hold the back button while it asks (LeaveGuard). */
+const caminhos = createBrowserRouter([{ path: '*', element: <Site />, errorElement: <p role="alert">Esta tela parou de funcionar. Recarregue a página para continuar.</p> }]);
+export const App = () => <RouterProvider router={caminhos} />;

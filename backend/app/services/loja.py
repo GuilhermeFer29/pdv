@@ -6,8 +6,8 @@ from sqlalchemy.exc import IntegrityError
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from app.deps import Contexto, buscar_da_loja, da_loja
-from app.models import Store, User
+from app.deps import Contexto, buscar_da_loja, da_loja, no_dicionario
+from app.models import Perfil, Store, User
 from app.schemas.loja import LojaDados, UsuarioCriar
 from app.security import hash_password
 from app.services.auth import gravar_senha
@@ -36,7 +36,7 @@ async def alterar_loja(session: AsyncSession, loja_id: int, dados: LojaDados) ->
 
 
 async def listar_usuarios(session: AsyncSession, loja_id: int) -> list[User]:
-    return list((await session.exec(da_loja(User, loja_id).order_by(User.nome, User.id))).all())
+    return list((await session.exec(da_loja(User, loja_id).order_by(no_dicionario(User.nome), User.id))).all())
 
 
 async def criar_usuario(session: AsyncSession, loja_id: int, dados: UsuarioCriar) -> User:
@@ -56,6 +56,14 @@ async def criar_usuario(session: AsyncSession, loja_id: int, dados: UsuarioCriar
         await session.rollback()
         raise _email_repetido() from None
     return usuario
+
+
+async def criar_loja(session: AsyncSession, dados: LojaDados, dono: UsuarioCriar) -> User:
+    """A loja e o dono dela, os dois ou nenhum. Nenhuma tela chama: é de quem instala o sistema."""
+    loja = Store(**dados.model_dump())
+    session.add(loja)
+    await session.flush()
+    return await criar_usuario(session, loja.id, dono)
 
 
 async def criar_senha(session: AsyncSession, contexto: Contexto, usuario_id: int, senha: str) -> User:
@@ -80,6 +88,10 @@ async def _mudar_acesso(session: AsyncSession, contexto: Contexto, usuario_id: i
 async def desativar_usuario(session: AsyncSession, contexto: Contexto, usuario_id: int) -> User:
     if usuario_id == contexto.usuario.id:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Você não pode desativar o seu próprio acesso")
+    # Segura os donos ativos antes da pessoa, na ordem do número: de dois que se desativam ao mesmo tempo, o segundo espera aqui e já não encontra a si mesmo.
+    donos = da_loja(User, contexto.loja_id).where(User.perfil == Perfil.DONO, User.ativo).order_by(User.id).with_for_update(key_share=True)
+    if [dono.id for dono in (await session.exec(donos)).all()] == [usuario_id]:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Este é o único dono ativo da loja, e continua com o acesso. Cadastre outro dono antes de desativar este")
     return await _mudar_acesso(session, contexto, usuario_id, ativo=False)
 
 

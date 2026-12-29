@@ -2,12 +2,14 @@ import type { Perfil } from './acesso';
 import { api } from './cliente';
 
 export interface Loja { nome: string; minutos_atraso: number }
+/** `null` when there is no copy yet. */
+export interface Backup { ultima: string | null; atrasado: boolean }
 export interface Pessoa { id: number; nome: string; email: string; perfil: Perfil; ativo: boolean }
 export type NovaPessoa = Pick<Pessoa, 'nome' | 'email' | 'perfil'> & { senha: string };
 
 export const listarPessoas = () => api<Pessoa[]>('/usuarios');
-/** The data of the store and who works in it. */
-export const verLojaInteira = () => Promise.all([api<Loja>('/loja'), listarPessoas()]).then(([loja, pessoas]) => ({ loja, pessoas }));
+/** The data of the store, who works in it and the last copy of the data, which is `null` where nobody makes copies. */
+export const verLojaInteira = () => Promise.all([api<Loja>('/loja'), listarPessoas(), api<Backup | null>('/loja/backup')]).then(([loja, pessoas, backup]) => ({ loja, pessoas, backup }));
 export const salvarLoja = (dados: Loja) => api<Loja>('/loja', { metodo: 'PUT', corpo: dados });
 export const criarPessoa = (dados: NovaPessoa) => api<Pessoa>('/usuarios', { corpo: dados });
 export const desativarPessoa = (id: number) => api<Pessoa>(`/usuarios/${id}/desativar`, { metodo: 'POST' });

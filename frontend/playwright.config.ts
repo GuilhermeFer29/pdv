@@ -12,8 +12,8 @@ export default defineConfig({
   use: {
     baseURL: ENDERECO,
     viewport: { width: 1366, height: 768 },
-    // The browser already on the machine: nothing is downloaded.
-    launchOptions: { executablePath: '/usr/bin/chromium-browser' },
+    // The browser already on the machine: nothing is downloaded. It paints each piece of the screen whole: painting only what changed leaves the round corners a shade different, and the same picture comes out another file.
+    launchOptions: { executablePath: '/usr/bin/chromium-browser', args: ['--disable-partial-raster'] },
   },
   // Always a server of this copy, so a test never reads the screens of another one.
   webServer: { command: `npm run dev -- --port ${PORTA} --strictPort --host 127.0.0.1`, url: ENDERECO, reuseExistingServer: false },

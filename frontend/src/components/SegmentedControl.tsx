@@ -10,7 +10,7 @@ type Props<Value extends string> = { label: string; options: readonly { value: V
 export function SegmentedControl<Value extends string>({ label, options, value, onChange }: Props<Value>) {
   const name = useId();
   return (
-    <div role="radiogroup" aria-label={label} className="flex gap-sm">
+    <div role="radiogroup" aria-label={label} className="flex flex-wrap gap-sm">
       {options.map((option) => (
         <label key={option.value} className={`relative inline-flex h-touch min-w-touch items-center justify-center rounded-md px-lg t-button ${option.value === value ? 'bg-text text-surface' : 'bg-surface text-text active:bg-highlight'}`}>
           <input type="radio" name={name} checked={option.value === value} onChange={() => onChange(option.value)} className="absolute inset-0 size-full cursor-pointer appearance-none rounded-md border border-border checked:border-text" />

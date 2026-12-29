@@ -47,7 +47,7 @@ async def saldos(client, quem) -> dict[str, int]:
 async def vendas(client, quem, pedido) -> dict[int, int]:
     """O que o pedido escreveu no livro, pelo número do produto. Falha se um produto aparecer em duas linhas."""
     linhas = [linha for linha in await ver(client, quem, "estoque/movimentos") if linha["pedido_id"] == pedido.json()["id"]]
-    assert {(linha["tipo"], linha["motivo"], linha["usuario_id"]) for linha in linhas} <= {("venda", "", quem.usuario_id)}
+    assert {(linha["tipo"], linha["motivo"], linha["registrado_por"]) for linha in linhas} <= {("venda", "", quem.nome)}
     assert len({linha["produto_id"] for linha in linhas}) == len(linhas)
     return {linha["produto_id"]: linha["quantidade"] for linha in linhas}
 
@@ -81,6 +81,24 @@ async def test_adicional_que_o_produto_nao_tem_e_recusado_e_o_cadastro_nao_aceit
 
     assert [(resposta.status_code, resposta.json()) for resposta in recusas] == [(422, {"detail": "Dois adicionais do mesmo produto não têm o mesmo nome"})] * 2
     assert xbacon in await ver(client, dono, "produtos")
+
+
+async def test_de_dois_adicionais_antigos_de_mesmo_nome_vale_sempre_o_primeiro(client, dono, cardapio):
+    refri, pao, bacon = cardapio["refri"], cardapio["pao"], cardapio["bacon"]
+    await contar(client, dono, cardapio, pao=5000, bacon=5000)
+    # O cadastro de hoje recusa: estes são de antes da regra. Trocar o ingrediente do primeiro põe a linha dele depois da outra na tabela, com o mesmo número.
+    async with app_database.async_session_maker() as session:
+        primeiro, segundo = [Addon(loja_id=dono.loja_id, produto_id=refri["id"], nome="Combo", preco_centavos=preco, ingrediente_id=item["id"], quantidade=1000) for preco, item in ((300, bacon), (900, bacon))]
+        for adicional in (primeiro, segundo):
+            session.add(adicional)
+            await session.flush()
+        primeiro.ingrediente_id = pao["id"]
+        await session.commit()
+
+    recusado, vendido = [await gravar(client, dono, **pedir(total, (refri, 1, {"adicionais": ["Combo"]}))) for total in (1600, 1000)]
+
+    assert (recusado.status_code, recusado.json()["total_centavos"], vendido.status_code) == (409, 1000, 201)
+    assert await vendas(client, dono, vendido) == {pao["id"]: -1000}
 
 
 @pytest.mark.parametrize("tipo", ["balcao", "retirada", "entrega"])

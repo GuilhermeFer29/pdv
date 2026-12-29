@@ -12,14 +12,16 @@ export interface DadosDoProduto {
   ncm: string | null; cest: string | null; origem: string | null; csosn: string | null; cclasstrib: string | null;
 }
 export interface Produto extends DadosDoProduto { id: number; controla_estoque: boolean; disponivel: number | null; situacao: 'ok' | 'acabando' | 'esgotado' }
-export interface Saldo { produto_id: number; saldo: number; situacao: Produto['situacao'] | 'sem_contagem' }
+/** How much there is of a product that has a stock of its own, in thousandths. */
+export interface Saldo { produto_id: number; nome: string; categoria_id: number | null; unidade: Unidade; saldo: number; estoque_minimo: number; situacao: Produto['situacao'] | 'sem_contagem' }
 
 export const listarCategorias = () => api<Categoria[]>('/categorias');
 export const listarProdutos = () => api<Produto[]>('/produtos');
+export const listarSaldos = () => api<Saldo[]>('/estoque/saldos');
 
 /** The categories in the order of the store, the products by name and, by the number of the product, how much there is of each one that has a stock of its own. */
 export async function listarCatalogo() {
-  const [categorias, produtos, saldos] = await Promise.all([listarCategorias(), listarProdutos(), api<Saldo[]>('/estoque/saldos')]);
+  const [categorias, produtos, saldos] = await Promise.all([listarCategorias(), listarProdutos(), listarSaldos()]);
   return { categorias, produtos, saldos: new Map(saldos.map((saldo) => [saldo.produto_id, saldo])) };
 }
 

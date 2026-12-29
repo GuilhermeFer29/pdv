@@ -1,6 +1,8 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { verQuemEntrou, type Sessao } from './api/acesso';
+import { esquecerPendentes } from './api/caixa';
 import { CHAVE_DA_SESSAO, guardarSessao, lerSessao, SESSAO_TERMINOU } from './api/cliente';
+import { esquecerRascunhos } from './rascunho';
 
 interface Valor {
   sessao: Sessao | null;
@@ -39,6 +41,7 @@ export function ProvedorDeSessao({ children }: { children: ReactNode }) {
     return () => ouvintes.abort();
   }, []);
 
+  useEffect(() => { if (estado.saiu) { esquecerPendentes(); esquecerRascunhos(); } }, [estado.saiu]);
   return <Contexto value={{ ...estado, entrar: trocar, sair: () => trocar(null) }}>{children}</Contexto>;
 }
 
