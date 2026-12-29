@@ -1,6 +1,5 @@
-import { useState } from 'react';
 import { listarCatalogo, listarCategorias, listarProdutos, salvarCategoria, salvarProduto, type Produto, type Saldo } from '../../api/produtos';
-import { useCadastro, useFicha } from '../../cadastro';
+import { useCadastro, useFicha, usePorCategoria } from '../../cadastro';
 import { Badge } from '../../components/Badge';
 import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
@@ -11,9 +10,9 @@ import { Table } from '../../components/Table';
 import { formatarDinheiro, formatarQuantidade } from '../../formato';
 import { CamposDaCategoria, conferirCategoria, type FichaDeCategoria } from './CamposDaCategoria';
 import { abrirFicha, CamposDoProduto, conferirProduto, FICHA_NOVA, type FichaDeProduto } from './CamposDoProduto';
+import { acharCampo } from './Composicao';
 
 const SEM_DADOS: Awaited<ReturnType<typeof listarCatalogo>> = { categorias: [], produtos: [], saldos: new Map() };
-const SEM_CATEGORIA = { id: null, nome: 'Sem categoria', controla_estoque: true }; // as the API does
 
 /** Out of the sale wins: an ingredient that was turned off is not used either. */
 const porQueNaoVende = ({ ativo, vendavel }: Produto) => (!ativo ? 'Fora da venda' : !vendavel ? 'Ingrediente' : null);
@@ -24,14 +23,12 @@ const escreverSaldo = (saldo: Saldo | undefined, unidade: string) => (!saldo ? '
 export function Produtos() {
   const tela = useCadastro(listarCatalogo);
   const { categorias, produtos, saldos } = tela.dados ?? SEM_DADOS;
-  const [filtro, setFiltro] = useState<number | null>(null);
-  const escolhida = categorias.find(({ id }) => id === filtro); // without it in the list, all of them are there
-  const categoriaDe = ({ categoria_id }: Produto) => categorias.find(({ id }) => id === categoria_id)?.id ?? null;
-  const secoes = escolhida ? [escolhida] : [...categorias, ...(produtos.some((produto) => categoriaDe(produto) === null) ? [SEM_CATEGORIA] : [])];
+  const { escolhida, filtrar, secoes } = usePorCategoria(categorias, produtos);
   const vazia = categorias.length === 0;
 
   const produto = useFicha<FichaDeProduto, ReturnType<typeof conferirProduto>['dados']>(tela, {
     conferir: (ficha) => conferirProduto(ficha, categorias, produtos.find(({ id }) => id === ficha.id)),
+    acharCampo: (frase, ficha) => acharCampo(frase, ficha, produtos.find(({ id }) => id === ficha.id)),
     salvar: salvarProduto, lista: produtos, listar: listarProdutos,
     contar: (nome, novo) => `${nome} ${novo ? 'cadastrado' : 'alterado'}.`,
   });
@@ -45,8 +42,8 @@ export function Produtos() {
     <>
       <Page title="Produtos" {...tela.pagina}
         actions={<Button variant={vazia ? 'primary' : 'secondary'} onClick={novaCategoria}>Nova categoria</Button>}
-        footer={!vazia && <Button variant="primary" onClick={() => produto.abrir({ ...FICHA_NOVA, categoria: escolhida?.id ?? null })}>Novo produto</Button>}>
-        {vazia ? <p>Comece criando uma categoria, como Lanches ou Bebidas. Depois, cadastre os produtos dentro dela.</p> : <CategoryTabs label="Mostrar categoria" first="Todas" categories={categorias} value={escolhida?.id ?? null} onChange={setFiltro} />}
+        footer={!vazia && <Button variant="primary" onClick={() => produto.abrir({ ...FICHA_NOVA, categoria: escolhida })}>Novo produto</Button>}>
+        {vazia ? <p>Comece criando uma categoria, como Lanches ou Bebidas. Depois, cadastre os produtos dentro dela.</p> : <CategoryTabs label="Mostrar categoria" first="Todas" categories={categorias} value={escolhida} onChange={filtrar} />}
         {secoes.map((secao) => (
           <Card key={secao.id}>
             <div className="mb-md flex flex-wrap items-center gap-md">
@@ -54,7 +51,7 @@ export function Produtos() {
               <Badge tone="neutral">{secao.controla_estoque ? 'Controla estoque' : 'Não controla estoque'}</Badge>
               {'ordem' in secao && <div className="ml-auto"><Button aria-label={`Editar categoria ${secao.nome}`} onClick={() => categoria.abrir(secao)}>Editar categoria</Button></div>}
             </div>
-            <Table label={secao.nome} empty="Nenhum produto nesta categoria. Toque em Novo produto para cadastrar o primeiro." rows={produtos.filter((cada) => categoriaDe(cada) === secao.id)} rowKey={({ id }) => id} onOpen={(cada) => produto.abrir(abrirFicha(cada))}
+            <Table label={secao.nome} empty="Nenhum produto nesta categoria. Toque em Novo produto para cadastrar o primeiro." rows={secao.itens} rowKey={({ id }) => id} onOpen={(cada) => produto.abrir(abrirFicha(cada))}
               columns={[
                 { header: 'Produto', cell: (cada) => <span className="inline-flex flex-wrap items-center gap-sm">{cada.nome}{porQueNaoVende(cada) && <Badge tone="neutral">{porQueNaoVende(cada)}</Badge>}</span> },
                 { header: 'Preço', cell: ({ preco_centavos }) => formatarDinheiro(preco_centavos), numeric: true },

@@ -50,6 +50,26 @@ export function lerQuantidade(texto: string): number | null {
   return lerDecimal(semMilhar(digitado), 3);
 }
 
+const [MAIOR_VALOR, MAIOR_QUANTIDADE] = [99_999_999, 999_999_999]; // the limits of the API
+
+/** What is wrong in a price that was read, if anything. */
+export const conferirValor = (lido: number | null, frase: string) => (lido === null ? frase : lido > MAIOR_VALOR ? `O maior preço é ${formatarDinheiro(MAIOR_VALOR)}.` : undefined);
+
+/** What is wrong in a quantity as it was typed, if anything. */
+export function conferirQuantidade(texto: string, frase: string, { inteira = false, comZero = false } = {}): string | undefined {
+  const lida = lerQuantidade(texto);
+  if (lida === null) return frase;
+  if (lida > MAIOR_QUANTIDADE) return `A maior quantidade é ${digitarQuantidade(MAIOR_QUANTIDADE)}.`;
+  if (inteira && lida % 1000 !== 0) return 'Este produto é contado inteiro. Digite um número sem vírgula, como 12.';
+  return lida === 0 && !comZero ? 'Digite uma quantidade maior que zero.' : undefined;
+}
+
+/** A name or a search the way they are compared: "Pão " and "pao" are the same. */
+export const semAcento = (texto: string): string => texto.trim().normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+
+/** "2026-12-28T17:35:00Z" on the clock of the store: "28/12/2026 14:35". It is the time zone in which the API counts the days. */
+export const formatarMomento = (instante: string): string => new Date(instante).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' }).replace(',', '');
+
 // What may come between the digits: spaces, brackets, dot, slash, plus, dashes and the invisible marks of a number copied from WhatsApp. It is the rule of the API.
 const PONTUACAO_DO_TELEFONE = /[\s().+/\-\u2010-\u2015\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
 // 55 is also an area code: it is the country only when a whole phone comes after it.

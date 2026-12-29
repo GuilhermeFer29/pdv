@@ -5,7 +5,7 @@ import { abrirComSessao, aviso, type Resposta, type SESSAO } from './simulacao';
 export const SEM_CONEXAO = 'Não foi possível falar com o sistema. Confira a internet e tente de novo.';
 export const PERGUNTA = 'O que você digitou ainda não foi salvo. Quer fechar assim mesmo?';
 export type Item = Record<string, unknown> & { id: number };
-type Desvio = Resposta | Promise<Resposta | undefined> | 'gravou e caiu' | undefined;
+export type Desvio = Resposta | Promise<Resposta | undefined> | 'gravou e caiu' | undefined;
 
 /** A list of the API with a memory of its own. `ver` answers a search. `desvios` changes the next answers, by method and search, such as "GET ?busca=ana" or only "GET": a refusal, a lost connection (null) or a record that is saved and whose answer is lost. */
 export async function simularLista(context: BrowserContext, lista: string, itens: Item[], ver = (todos: Item[], _busca: string) => todos) {
