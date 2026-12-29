@@ -45,13 +45,15 @@ export async function api<T>(caminho: string, { corpo, metodo = corpo === undefi
     cache: 'no-store',
     headers: { ...(corpo !== undefined && { 'Content-Type': 'application/json' }), ...(token && { Authorization: `Bearer ${token}` }) },
     body: JSON.stringify(corpo),
+    signal: AbortSignal.timeout(15_000), // a connection that hangs is as good as lost, and who has a line of people cannot wait for the browser to give up
   }).catch(() => null);
   // A late refusal of an old session says nothing about the one that is stored now. A call that found none stored, because another tab left, ends here too.
   if (resposta?.status === 401 && !semSessao && lerSessao()?.token === token) {
     localStorage.removeItem(CHAVE_DA_SESSAO);
     window.dispatchEvent(new Event(SESSAO_TERMINOU));
   }
-  const dados: unknown = (await resposta?.json().catch(() => null)) ?? null;
-  if (!resposta?.ok || dados === null) throw new ErroDaApi(escreverErro(dados), resposta?.status ?? 0);
+  // `null` is an answer too: there is no open register.
+  const dados: unknown = await resposta?.json().catch(() => undefined);
+  if (!resposta?.ok || dados === undefined) throw new ErroDaApi(escreverErro(dados ?? null), resposta?.status ?? 0);
   return dados as T;
 }

@@ -35,3 +35,4 @@ id,order,risk,rounds,review,merged,undone
 34,34-clientes-e-loja,high,1,5,yes,no
 39,39-relatorios,high,2,5,yes,no
 35,35-estoque-e-receita,high,2,5,yes,no
+36,36-tela-do-caixa,high,2,5,yes,no

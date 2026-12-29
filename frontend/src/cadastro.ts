@@ -6,7 +6,7 @@ import type { Categoria } from './api/produtos';
 export const focarTitulo = () => document.querySelector<HTMLElement>('main h1')?.focus();
 
 /** A call that failed. Anything else is a mistake of the code, and is not hidden. */
-function lerFalha(falha: unknown): ErroDaApi {
+export function lerFalha(falha: unknown): ErroDaApi {
   if (falha instanceof ErroDaApi) return falha;
   throw falha;
 }

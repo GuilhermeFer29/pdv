@@ -1,6 +1,7 @@
 import type { ReactElement } from 'react';
 import type { Perfil } from './api/acesso';
 import type { SidebarItem } from './components/Sidebar';
+import { Caixa } from './pages/caixa/Caixa';
 import { Clientes } from './pages/clientes/Clientes';
 import { Estoque } from './pages/estoque/Estoque';
 import { Loja } from './pages/loja/Loja';
@@ -11,6 +12,7 @@ import { Relatorios } from './pages/relatorios/Relatorios';
 export const TELAS: readonly (SidebarItem & { perfis: readonly Perfil[]; tela: ReactElement })[] = [
   { to: '/estoque', label: 'Estoque', icon: 'estoque', perfis: ['dono', 'atendente'], tela: <Estoque /> },
   { to: '/clientes', label: 'Clientes', icon: 'clientes', perfis: ['dono', 'atendente'], tela: <Clientes /> },
+  { to: '/caixa', label: 'Caixa', icon: 'caixa', perfis: ['dono', 'atendente'], tela: <Caixa /> },
   { to: '/produtos', label: 'Produtos', icon: 'produtos', perfis: ['dono'], tela: <Produtos /> },
   { to: '/loja', label: 'Loja', icon: 'loja', perfis: ['dono'], tela: <Loja /> },
   { to: '/relatorios', label: 'Relatórios', icon: 'relatorios', perfis: ['dono'], tela: <Relatorios /> },
