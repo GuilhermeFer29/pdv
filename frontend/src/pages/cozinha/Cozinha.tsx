@@ -50,7 +50,7 @@ export function Cozinha() {
   return (
     <section className="kitchen flex h-full flex-col bg-kitchen-background text-kitchen-text">
       <header className="flex flex-wrap items-center gap-lg p-lg t-kitchen-note">
-        <h1 tabIndex={-1} className="t-kitchen-item outline-none">Cozinha</h1>
+        <h1 tabIndex={-1} className="grid min-h-touch items-center t-kitchen-item outline-none">Cozinha</h1>
         <p className="min-w-0 flex-1 truncate text-kitchen-muted">{semMenu && sessao.loja}</p>
         <p>{contar(cartoes.filter(({ passo }) => passo === 'preparar').length)}, <Hora /></p>
         <p role="status">{SOM[som]}</p>

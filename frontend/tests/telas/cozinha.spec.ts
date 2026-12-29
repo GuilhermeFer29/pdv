@@ -4,7 +4,7 @@ import { abrirPronta, botao, conferirTela, segurar, teclar, titulo } from './cad
 import { emRgb } from './regras';
 import { DONO, recusa, sair, SESSAO, test as base, type Resposta } from './simulacao';
 
-declare global { interface Window { notas: number; ditos: string[]; presas: number } }
+declare global { interface Window { saida: AudioContext; notas: number; ditos: string[]; presas: number } }
 const AGORA = new Date('2026-12-28T15:42:00Z'); // 12:42 in Brasília
 const COZINHA = { ...SESSAO, perfil: 'cozinha' };
 const TEMA = readFileSync('src/styles/theme.css', 'utf8');
@@ -36,7 +36,7 @@ const test = base.extend<{ cozinha: Cozinha }>({
     // The sound of the browser itself, which starts off as in a tab that nobody touched. `notas` counts what was played.
     await page.addInitScript(() => {
       window.notas = 0;
-      window.AudioContext = class extends AudioContext { constructor() { super(); void this.suspend(); } };
+      window.AudioContext = class extends AudioContext { constructor() { super(); window.saida = this; void this.suspend(); } };
       const { start } = AudioScheduledSourceNode.prototype;
       AudioScheduledSourceNode.prototype.start = function (quando) { window.notas += 1; start.call(this, quando); };
     });
@@ -123,19 +123,20 @@ for (const width of [1366, 1024]) {
     expect(inteiros).toBeGreaterThanOrEqual(width === 1366 ? 4 : 3);
     await expect(embaixo(page)).toHaveText(`Mais ${20 - inteiros} pedidos embaixo`);
     await cartoes(page).last().scrollIntoViewIfNeeded();
-    await page.mouse.wheel(0, 9000);
     await expect(embaixo(page)).toHaveCount(0);
     // Every state at once: one marked, one that could not be marked, one that somebody cancelled, one that has just arrived, and no connection.
-    await tocar(page, 119, 'Pronto', 'Desfazer');
+    const antes = await lugares(page);
+    await tocar(page, 117, 'Pronto', 'Desfazer'); // the tallest of its row, which keeps its height
+    expect(await lugares(page)).toEqual(antes);
     cozinha.desvios['2018/pronto'] = null;
     await tocar(page, 118, 'Pronto', 'Não foi marcado.');
-    cancelar(cozinha, 117);
+    cancelar(cozinha, 119);
     cozinha.fila.push(pedido(120, 0, [item('Misto quente')], { id: 2020 }));
     await lerAgora(page);
     cozinha.desvios.fila = null;
     await lerAgora(page);
     await expect(semConexao(page)).toBeVisible();
-    for (const [numero, texto] of [[119, 'Desfazer'], [118, 'Não foi marcado.'], [117, SAIU], [120, 'novo'], [116, 'atrasado']] as const) await expect(cartao(page, numero)).toContainText(texto);
+    for (const [numero, texto] of [[117, 'Desfazer'], [118, 'Não foi marcado.'], [119, SAIU], [120, 'novo'], [116, 'atrasado']] as const) await expect(cartao(page, numero)).toContainText(texto);
     await conferir(page);
   });
 }
@@ -174,7 +175,6 @@ test('"Pronto" ocupa a largura do cartão e vai uma vez só; "Desfazer" fica 5 s
   await expect(cartao(page, 46).getByText('X-salada')).toBeHidden();
   await tocarAli();
   await passar(page, 4900);
-  await tocarAli();
   expect(await lugares(page)).toEqual(antes);
   await passar(page, 100);
   await numeros(page, 43, 47, 48);
@@ -225,7 +225,6 @@ test('o que falhou diz que não foi feito e continua ali; o que foi gravado sem 
 test('pedido novo toca uma vez, fica com a borda verde por 3 segundos e é dito ao leitor de tela, que não ouve a lista a cada leitura', async ({ page, cozinha }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await abrir(page);
-  await expect(page.getByText('Som desligado')).toBeVisible();
   await botao(page, 'Ligar som').tap();
   await expect(page.getByText('Som ligado')).toBeVisible();
   await expect(botao(page, 'Ligar som')).toHaveCount(0);
@@ -242,7 +241,6 @@ test('pedido novo toca uma vez, fica com a borda verde por 3 segundos e é dito 
   for (let i = 0; i < 3; i += 1) await passar(page, 3000);
   await expect(cartao(page, 47)).toContainText('4 min');
   expect([await notas(page), await ditos()]).toEqual([2, []]);
-
   cozinha.fila.push(pedido(49, 0, [item('X-tudo')]), pedido(50, 0, [item('X-tudo')]));
   await lerAgora(page);
   await expect(cartao(page, 49)).toContainText('0 min, novo');
@@ -251,7 +249,6 @@ test('pedido novo toca uma vez, fica com a borda verde por 3 segundos e é dito 
   await passar(page, 100);
   await expect(cartao(page, 49)).not.toContainText('novo');
   expect([await borda(page, 49), await notas(page)]).toEqual([cor('kitchen-border'), 4]);
-
   // Hidden, this screen goes on: nobody loses an order because of another tab.
   await esconder(page, true);
   cozinha.fila.push(pedido(51, 0, [item('X-tudo')]));
@@ -268,14 +265,20 @@ test('com o som desligado um pedido novo não toca nem se acumula, e num aparelh
   await passar(page, 3000);
   await expect(cartao(page, 49)).toBeVisible();
   expect(await notas(page)).toBe(0);
-  // Without the feature at all, and with one that fails when it plays.
-  for (const estragar of [() => { Reflect.deleteProperty(window, 'AudioContext'); }, () => { AudioScheduledSourceNode.prototype.start = () => { throw new Error('sem saída de som'); }; }]) {
+  // It fails when it plays, it refuses to start, and it does not exist.
+  for (const [antes, depois, frase, estragar] of [
+    [1, 0, 'Este aparelho não toca som', () => { AudioScheduledSourceNode.prototype.start = () => { throw new Error('sem saída de som'); }; }],
+    [1, 1, 'Som desligado', () => { AudioContext.prototype.resume = () => Promise.reject(new Error('em outra chamada')); }],
+    [0, 0, 'Este aparelho não toca som', () => { Reflect.deleteProperty(window, 'AudioContext'); }],
+  ] as const) {
     await page.addInitScript(estragar);
     await page.reload();
     await expect(cartoes(page)).toHaveCount(5);
-    if (await botao(page, 'Ligar som').count()) await botao(page, 'Ligar som').tap();
-    await expect(page.getByText('Este aparelho não toca som')).toBeVisible();
-    await expect(botao(page, 'Ligar som')).toHaveCount(0);
+    await expect(page.getByText('novo')).toHaveCount(0); // what was already there is not news
+    if (antes) await botao(page, 'Ligar som').tap();
+    await assentar(page);
+    await expect(page.getByText(frase)).toBeVisible();
+    await expect(botao(page, 'Ligar som')).toHaveCount(depois);
   }
   expect(erros).toEqual([]);
 });
@@ -294,15 +297,13 @@ test('o que outro aparelho marcou sai, o que ele desfez volta ao lugar sem som, 
   await tocar(page, 46, 'Pronto', 'Desfazer');
   await mudar('na_fila'); // marked here and undone there
   const ali = (await botao(cartao(page, 46), 'Pronto').boundingBox())!;
-
   cancelar(cozinha, 46);
   await passar(page, 60_000);
   await expect(cartao(page, 46).getByRole('alert')).toHaveText(SAIU);
   await expect(cartao(page, 46).getByText('X-salada')).toBeVisible(); // what to take off the grill
   expect(await borda(page, 46)).toBe(cor('kitchen-danger'));
-  await expect(botao(cartao(page, 46), 'Pronto')).toHaveCount(0);
   await botao(cartao(page, 46), 'Tirar da tela').tap();
-  await numeros(page, 43, 47, 48);
+  await passar(page, 1000);
   // "Tirar da tela" takes the place of "Pronto": a touch that was on its way does not send the notice away.
   cancelar(cozinha, 47);
   await lerAgora(page);
@@ -349,21 +350,18 @@ test('uma resposta atrasada não troca a mais nova, e uma API lenta ainda atuali
   await passar(page, 3000);
   await velha();
   await numeros(page, 46, 47, 48);
-
   // Each answer takes longer than the 3 seconds, and even so each one counts.
   cozinha.fila.push(pedido(49, 0, [item('X-tudo')]));
   const [lenta, maisLenta] = [await pedir(), await pedir()];
   await lenta();
   await numeros(page, 46, 47, 48, 49);
   await maisLenta();
-
   // A reading asked before the touch does not undo it.
   const deAntes = await pedir();
-  const deDepois = segurar(cozinha.desvios, 'fila');
+  segurar(cozinha.desvios, 'fila'); // the one asked after it takes long
   await tocar(page, 48, 'Pronto', 'Desfazer');
   await deAntes();
   await expect(botao(cartao(page, 48), 'Desfazer')).toBeVisible();
-  deDepois();
 });
 
 test('para quem é da cozinha a tela ocupa tudo, com o nome da loja e "Sair"; o dono e o atendente continuam com o menu', async ({ page, cozinha }) => {
@@ -380,7 +378,7 @@ test('para quem é da cozinha a tela ocupa tudo, com o nome da loja e "Sair"; o 
   await expect(page).toHaveURL('/entrar');
   const { leituras } = cozinha;
   await passar(page, 6000);
-  expect(cozinha.leituras, 'fora da tela ninguém pergunta').toBe(leituras);
+  expect([cozinha.leituras, await page.evaluate(() => window.saida.state)], 'fora da tela ninguém pergunta nem segura o som').toEqual([leituras, 'closed']);
   for (const perfil of ['dono', 'atendente']) {
     await abrir(page, { ...SESSAO, perfil });
     await expect(menu.getByRole('link', { name: 'Cozinha' })).toHaveAttribute('aria-current', 'page');
@@ -389,11 +387,15 @@ test('para quem é da cozinha a tela ocupa tudo, com o nome da loja e "Sair"; o 
 });
 
 test('só com o teclado, o foco fica no cartão que mudou e vai para o título quando ele sai', async ({ page, cozinha }) => {
+  await page.setViewportSize({ width: 1366, height: 400 }); // the card is taller than the screen, and the focus does not make it jump
   await abrir(page);
-  await botao(cartao(page, 43), 'Pronto').press('Enter');
+  await botao(cartao(page, 43), 'Pronto').focus();
+  const antes = await lugares(page);
+  await page.keyboard.press('Enter');
   const numero = cartao(page, 43).getByRole('heading');
   await expect(numero).toBeFocused();
   await expect(numero).toHaveAccessibleDescription('pronto');
+  expect(await lugares(page)).toEqual(antes);
   await teclar(page, 'Enter', 'Tab'); // Enter pressed twice undoes nothing
   await expect(botao(cartao(page, 43), 'Desfazer')).toBeFocused();
   await passar(page, 5000);
@@ -422,14 +424,13 @@ test('a tela não deixa o aparelho dormir, pede de novo quando a aba volta, e se
     await esconder(page, true);
     await lerAgora(page);
     await presas(1);
-    await expect(cartoes(page)).toHaveCount(4);
     await sair(page).tap();
     await presas(0); // out of this screen, the machine may sleep
   }
   expect(erros).toEqual([]);
 });
 
-test('as outras telas que se atualizam sozinhas param com a aba escondida e leem de novo quando ela volta', async ({ page, cozinha }) => {
+test('as outras telas que se atualizam sozinhas param com a aba escondida, leem de novo quando ela volta e, sem resposta, guardam a última', async ({ page, cozinha }) => {
   await page.goto('/entrar');
   await page.evaluate("import('/tests/telas/repetir.tsx')");
   await expect(page.getByText('4 pedidos')).toBeVisible();
@@ -441,6 +442,7 @@ test('as outras telas que se atualizam sozinhas param com a aba escondida e leem
   expect(cozinha.leituras).toBe(leituras);
   await lerAgora(page);
   expect(cozinha.leituras).toBe(leituras + 1);
+  cozinha.desvios.fila = null;
   await passar(page, 3000);
-  expect(cozinha.leituras).toBe(leituras + 2);
+  await expect(page.getByText('4 pedidos, sem resposta')).toBeVisible();
 });

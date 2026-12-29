@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 const NOTAS = [880, 1175]; // hertz: two short notes going up, which are heard over a hot plate
-const DURACAO = 0.2; // seconds
-const VOLUME = 0.6;
+const [DURACAO, VOLUME] = [0.2, 0.6]; // seconds for each note, and the volume from 0 to 1
 
 /** The sound of a new order, made by the browser itself. It only plays after a touch, so it starts as `desligado` until `ligar`. `impossivel` is a machine without sound: the screen says it and goes on. */
 export function useSom() {
@@ -11,7 +10,7 @@ export function useSom() {
   useEffect(() => {
     try {
       const novo = (contexto.current = new AudioContext());
-      const contar = () => setSom(novo.state === 'running' ? 'ligado' : 'desligado'); // the machine may also turn it off, as in a phone call
+      const contar = () => setSom((antes) => (antes === 'impossivel' ? antes : novo.state === 'running' ? 'ligado' : 'desligado')); // the machine may also turn it off, as in a phone call
       novo.addEventListener('statechange', contar);
       return () => { novo.removeEventListener('statechange', contar); void novo.close(); };
     } catch { setSom('impossivel'); }
@@ -30,7 +29,7 @@ export function useSom() {
       });
     } catch { setSom('impossivel'); }
   }, []);
-  const ligar = () => contexto.current?.resume().then(tocar, () => setSom('impossivel')); // it plays once, so the person hears how it is
+  const ligar = () => contexto.current?.resume().then(tocar, () => undefined); // it plays once, so the person hears how it is; refused, it stays off and the button stays
   return { som, tocar, ligar };
 }
 

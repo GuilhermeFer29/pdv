@@ -27,7 +27,7 @@ export function KitchenCard({ number, label, status, tone, edge, items, cover, m
           <p id={`${id}s`} className={TONES[tone].words}>{status}</p>
         </div>
       </header>
-      <div className="relative my-md min-h-touch-lg flex-1">
+      <div className="relative my-lg flex-1">
         <ul className={`grid gap-lg ${cover ? 'invisible' : ''}`}>
           {items.map(({ nome, unidades, remocoes, adicionais, observacao }, i) => (
             <li key={i} className="grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-md t-kitchen-item wrap-anywhere">
