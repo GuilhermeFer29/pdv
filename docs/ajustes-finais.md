@@ -25,5 +25,3 @@ Notas opcionais das revisões, para resolver juntas no último pedido da fase 2.
 - A letra do título do cartão e do rótulo do campo não é conferida.
 - Uma janela precisa ficar montada na tela, mudando só o `open`, para devolver o foco.
 - O bloco de produto com o selo "Acabando" precisa de cerca de 170 px: em 1366 px cabem 4 colunas, e não as 5 do `DESIGN.md`.
-- A barra da fila precisa de `relative`, para o texto do leitor de tela não criar rolagem.
-- Tocar num produto esgotado precisa explicar o motivo.

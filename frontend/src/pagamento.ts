@@ -17,7 +17,12 @@ export const calcularEntregue = (partes: readonly Parte[]) => somar(partes.map((
 export const pareceErrado = (total: number, partes: readonly Parte[]) => calcularEntregue(partes) > ESTRANHO * total;
 
 /** The notice of an order that was paid. The change that counts is the one of the API. */
-export function contarPagamento({ numero, pagamentos }: Pedido): string {
+export function contarPagamento({ numero, pagamentos }: Pedido, feito = 'recebido'): string {
   const troco = somar(pagamentos.map(({ troco_centavos }) => troco_centavos ?? 0));
-  return `Pedido ${numero} recebido.${troco ? ` Troco de ${formatarDinheiro(troco)}.` : ''}`;
+  return `Pedido ${numero} ${feito}.${troco ? ` Troco de ${formatarDinheiro(troco)}.` : ''}`;
+}
+/** The same for an order that has just been made: how it was paid, and that it went to the kitchen. */
+export function contarVenda(pedido: Pedido): string {
+  const formas = [...new Set(pedido.pagamentos.map(({ forma }) => (forma === 'pix' ? FORMAS.pix : FORMAS[forma].toLowerCase())))].join(' e ');
+  return contarPagamento(pedido, `pago${formas && ` em ${formas}`} e enviado para a cozinha`);
 }

@@ -53,7 +53,7 @@ export const fecharSemSalvar = async (page: Page) => {
 };
 /** Presses the keys that have a name and types everything else. */
 export const teclar = async (page: Page, ...passos: string[]) => {
-  for (const passo of passos) await (/^(Tab|Enter|Escape|Arrow\w+)$/.test(passo) ? page.keyboard.press(passo) : page.keyboard.type(passo));
+  for (const passo of passos) await (/^(Tab|Enter|Escape|F\d|Arrow\w+)$/.test(passo) ? page.keyboard.press(passo) : page.keyboard.type(passo));
 };
 /** Each wrong value has its sentence below the field, which takes the focus. With the right one, the sentence goes away. */
 export const conferirErros = async (page: Page, casos: readonly (readonly [alvo: Locator, frase: string, errados: readonly string[], certo: string])[]) => {

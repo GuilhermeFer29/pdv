@@ -14,7 +14,7 @@ export const contar = (contado_centavos: number, caixa = ABERTO) => ({
 
 /** The API of the register, with a memory of its own. `desvios` changes the next answers: a refusal, a lost connection (null) or something that enters and whose answer is lost. */
 type Loja = { caixa: typeof ABERTO | null; pedidos: ReturnType<typeof pedido>[]; fechados: ReturnType<typeof contar>[]; enviados: [string, unknown][]; desvios: Record<string, Resposta | Promise<Resposta | undefined> | 'gravou e caiu' | undefined> };
-function responder(loja: Loja, caminho: string, corpo: { fundo_centavos: number; contado_centavos: number; partes: { valor_centavos: number; recebido_centavos?: number }[] }): Resposta {
+function responder(loja: Loja, caminho: string, corpo: { fundo_centavos: number; contado_centavos: number; partes: { forma: string; valor_centavos: number; recebido_centavos?: number }[] }): Resposta {
   if (caminho === 'caixa') return { json: loja.caixa };
   if (caminho === 'caixas') return { json: loja.fechados };
   if (caminho === 'pedidos/a-receber') return { json: loja.pedidos.filter(({ pago }) => !pago) };
@@ -23,7 +23,7 @@ function responder(loja: Loja, caminho: string, corpo: { fundo_centavos: number;
   if (caminho === 'caixa/fechar') return Object.assign(loja, { caixa: null }), { json: contar(corpo.contado_centavos) };
   const qual = loja.pedidos.find(({ id }) => caminho === `pedidos/${id}/pagamento`)!;
   if (!qual.pago && !loja.caixa) return recusa(409, 'O caixa está fechado, e o pagamento não foi gravado.');
-  return { json: { ...Object.assign(qual, { pago: true }), pagamentos: corpo.partes.map(({ valor_centavos, recebido_centavos = valor_centavos }) => ({ troco_centavos: recebido_centavos - valor_centavos })) } };
+  return { json: { ...Object.assign(qual, { pago: true }), pagamentos: corpo.partes.map(({ forma, valor_centavos, recebido_centavos = valor_centavos }) => ({ forma, troco_centavos: recebido_centavos - valor_centavos })) } };
 }
 
 export const test = base.extend<{ loja: Loja }>({
