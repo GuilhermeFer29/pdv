@@ -66,9 +66,11 @@ for (const width of [1366, 1024]) {
     await botao(page, 'X'.repeat(120)).tap();
     await expect(movimentos(page)).toHaveCount(1);
     await conferirTela(page, janela(page), []);
+    await expect(janela(page).locator('.sticky'), 'sem nada para salvar, a janela não tem rodapé').toBeHidden();
     await botao(janela(page), 'Perda').tap();
     await campo(page, 'Quanto se perdeu (kg)').fill('999999,999');
     await campo(page, 'Motivo').fill('Venceu');
+    await expect(campo(page, 'Motivo')).toHaveAttribute('maxlength', '200'); // the limit of the API
     livro.desvios.POST = null;
     await salvar(page);
     await expect(aviso(page)).toHaveText(duvida('perda'));
@@ -92,8 +94,9 @@ test('só entram as categorias que controlam estoque, uma seção para cada, com
   await opcao(page, 'Mostrar categoria', 'Todas').tap();
   await expect(secoes(page)).toHaveText(['Bebidas', 'Ingredientes']);
   await expect(linhas(page).getByRole('button')).toHaveText(['Água mineral', 'Suco de laranja', 'Pão']);
-  livro.saldos = SALDOS.filter(({ situacao }) => situacao === 'ok');
+  livro.saldos = SALDOS.filter(({ nome }) => nome === 'Refrigerante lata');
   await page.reload();
+  await expect(page.getByText('Nenhum produto nesta categoria ainda. O cadastro é na tela Produtos.')).toHaveCount(1);
   await opcao(page, 'Mostrar produtos', 'Só o que precisa de atenção').tap();
   await expect(page.getByText('Nada precisa de atenção aqui. Tudo está acima do mínimo.')).toBeVisible();
   await expect(page.getByRole('table')).toHaveCount(0);
@@ -148,8 +151,11 @@ test('a quantidade errada tem a sua frase embaixo do campo, e nada é enviado', 
   await lancar(page, 'Água mineral', 'Entrada');
   const quanto = campo(page, 'Quanto entrou (un)');
   await conferirErros(page, [[quanto, frase, ['', 'dez', '-1', '1.250'], '2'], [quanto, zero, ['0'], '2'], [quanto, inteira, ['1,5', '0,250'], '2'], [quanto, 'A maior quantidade é 999999,999.', ['1000000'], '2,000']]);
+  await quanto.fill('dez');
+  await expect(janela(page)).not.toContainText('De 5 un');
   await botao(janela(page), 'Voltar').tap();
   await botao(janela(page), 'Contagem').tap();
+  await expect(campo(page, 'Quanto tem agora (un)')).toHaveValue('');
   await conferirErros(page, [[campo(page, 'Quanto tem agora (un)'), inteira, ['1,5'], '0']]);
   await fecharSemSalvar(page);
   await lancar(page, 'Bacon', 'Entrada');
@@ -177,9 +183,12 @@ test('se a resposta da entrada se perde, a janela diz que não sabe, busca de no
   await abrir(page);
   await lancar(page, 'Água mineral', 'Entrada');
   await campo(page, 'Quanto entrou (un)').fill('12');
-  livro.desvios = { POST: 'gravou e caiu' };
+  livro.desvios.POST = 'gravou e caiu';
+  const responder = segurar(livro.desvios, 'movimentos');
   await salvar(page);
   await expect(aviso(page)).toHaveText(duvida('entrada'));
+  await expect(janela(page)).not.toContainText('5 un'); // what was there before is not shown as if it were now
+  responder();
   await expect(movimentos(page)).toHaveText(['Entrada+12 un29/12/2026 15:00 Davi Reis']);
   // It did get in: what will be is counted from what there is now.
   await previsao(page, 'De 17 un para 29 un');
@@ -217,6 +226,7 @@ test('a contagem sem resposta pode ser enviada de novo, porque repetir não muda
 
 test('o que só a API sabe aparece na janela sem perder o que foi digitado, dois toques enviam uma vez, e fechar com algo digitado pergunta antes', async ({ page, livro }) => {
   await abrir(page);
+  livro.saldos = SALDOS.slice(0, 5); // after the list was read, its category stopped controlling the stock
   await lancar(page, 'Suco de laranja', 'Entrada');
   await teclar(page, 'Escape'); // nothing was typed yet
   await expect(janela(page)).toHaveCount(0);
@@ -229,6 +239,7 @@ test('o que só a API sabe aparece na janela sem perder o que foi digitado, dois
   await expect(janela(page)).toContainText(PERGUNTA);
   await botao(janela(page), 'Continuar editando').tap();
   await expect(campo(page, 'Quanto entrou (un)')).toHaveValue('6');
+  livro.saldos = SALDOS;
   const responder = segurar(livro.desvios, 'POST');
   await salvar(page);
   await botao(janela(page), 'Salvando…').tap({ force: true });

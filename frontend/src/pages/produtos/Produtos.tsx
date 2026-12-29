@@ -52,7 +52,7 @@ export function Produtos() {
               <Badge tone="neutral">{secao.controla_estoque ? 'Controla estoque' : 'Não controla estoque'}</Badge>
               {'ordem' in secao && <div className="ml-auto"><Button aria-label={`Editar categoria ${secao.nome}`} onClick={() => categoria.abrir(secao)}>Editar categoria</Button></div>}
             </div>
-            <Table label={secao.nome} empty="Nenhum produto nesta categoria. Toque em Novo produto para cadastrar o primeiro." rows={secao.itens} rowKey={({ id }) => id} onOpen={(cada) => produto.abrir(abrirFicha(cada, produtos))}
+            <Table label={secao.nome} empty="Nenhum produto nesta categoria. Toque em Novo produto para cadastrar o primeiro." rows={secao.itens} rowKey={({ id }) => id} onOpen={(cada) => produto.abrir(abrirFicha(cada))}
               columns={[
                 { header: 'Produto', cell: (cada) => <span className="inline-flex flex-wrap items-center gap-sm">{cada.nome}{porQueNaoVende(cada) && <Badge tone="neutral">{porQueNaoVende(cada)}</Badge>}</span> },
                 { header: 'Preço', cell: ({ preco_centavos }) => formatarDinheiro(preco_centavos), numeric: true },

@@ -12,13 +12,11 @@ import { formatarQuantidade } from '../../formato';
 import { useSessao } from '../../sessao';
 import { abrirFicha, conferirLancamento, LANCAMENTOS, ProdutoDoEstoque, type DadosDoLancamento, type FichaDeLancamento } from './ProdutoDoEstoque';
 
-const SEM_DADOS: Awaited<ReturnType<typeof listarEstoque>> = { categorias: [], saldos: [] };
-
 /** How much there is of what the store counts, by category, and the window that writes what came in, what was lost and what was counted. */
 export function Estoque() {
   const { sessao } = useSessao();
   const tela = useCadastro(listarEstoque);
-  const { categorias, saldos } = tela.dados ?? SEM_DADOS;
+  const { categorias, saldos } = tela.dados ?? { categorias: [], saldos: [] };
   const { escolhida, filtrar, secoes } = usePorCategoria(categorias, saldos);
   const [mostrar, setMostrar] = useState<'tudo' | 'atencao'>('tudo');
   const visiveis = mostrar === 'tudo' ? secoes : secoes.map((secao) => ({ ...secao, itens: secao.itens.filter(({ situacao }) => situacao !== 'ok') })).filter(({ itens }) => itens.length > 0);
@@ -40,19 +38,19 @@ export function Estoque() {
             <CategoryTabs label="Mostrar categoria" first="Todas" categories={categorias} value={escolhida} onChange={filtrar} />
             <SegmentedControl label="Mostrar produtos" options={[{ value: 'tudo', label: 'Todos os produtos' }, { value: 'atencao', label: 'Só o que precisa de atenção' }]} value={mostrar} onChange={setMostrar} />
             {visiveis.length === 0 && <p role="status">Nada precisa de atenção aqui. Tudo está acima do mínimo.</p>}
+            {visiveis.map(({ id, nome, itens }) => (
+              <Card key={id}>
+                <h2 className="mb-md t-section wrap-anywhere">{nome}</h2>
+                <Table label={nome} empty="Nenhum produto nesta categoria ainda. O cadastro é na tela Produtos." rows={itens} rowKey={({ produto_id }) => produto_id} onOpen={(produto) => ficha.abrir(abrirFicha(produto))}
+                  columns={[
+                    { header: 'Produto', cell: (produto) => produto.nome },
+                    { header: 'Em estoque', cell: ({ saldo, estoque_minimo, unidade, situacao }) => <StockMeter balanceThousandths={saldo} minimumThousandths={estoque_minimo} unit={unidade} status={situacao} /> },
+                    { header: 'Mínimo', cell: ({ estoque_minimo, unidade }) => formatarQuantidade(estoque_minimo, unidade), numeric: true },
+                  ]} />
+              </Card>
+            ))}
           </>
         )}
-        {saldos.length > 0 && visiveis.map(({ id, nome, itens }) => (
-          <Card key={id}>
-            <h2 className="mb-md t-section wrap-anywhere">{nome}</h2>
-            <Table label={nome} empty="Nenhum produto nesta categoria ainda. O cadastro é na tela Produtos." rows={itens} rowKey={({ produto_id }) => produto_id} onOpen={(produto) => ficha.abrir(abrirFicha(produto))}
-              columns={[
-                { header: 'Produto', cell: (produto) => produto.nome },
-                { header: 'Em estoque', cell: ({ saldo, estoque_minimo, unidade, situacao }) => <StockMeter balanceThousandths={saldo} minimumThousandths={estoque_minimo} unit={unidade} status={situacao} /> },
-                { header: 'Mínimo', cell: ({ estoque_minimo, unidade }) => formatarQuantidade(estoque_minimo, unidade), numeric: true },
-              ]} />
-          </Card>
-        ))}
       </Page>
       {/* To have chosen what to do is not something typed. */}
       <FormDialog title={valores?.produto.nome ?? ''} saveLabel={valores?.tipo ? `Salvar ${LANCAMENTOS[valores.tipo].palavra.toLowerCase()}` : undefined} {...janela} changed={Boolean(valores?.quantidade.trim() || valores?.motivo.trim())}>

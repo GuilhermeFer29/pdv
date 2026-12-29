@@ -15,14 +15,12 @@ type AdicionalEscrito = { nome: string; preco: string; ingrediente_id: number | 
 /** How the product is made and what can be added to it, as it is typed. The recipe stays here when the product is sold by the unit again, and is only not sent. */
 export type FichaDeComposicao = Pick<DadosDoProduto, 'tipo'> & { receita: { ingrediente_id: number; quantidade: string }[]; adicionais: AdicionalEscrito[] };
 
-export function escreverComposicao({ tipo, receita, adicionais }: DadosDaComposicao, produtos: readonly Produto[]): FichaDeComposicao {
-  // "0,050" and not "0,05": it is read as the fifty grams that they are.
-  const escrever = (numero: number, quantidade: number) => formatarQuantidade(quantidade, produtos.find(({ id }) => id === numero)?.unidade).split(' ')[0]!;
-  return {
-    tipo, receita: receita.map(({ ingrediente_id, quantidade }) => ({ ingrediente_id, quantidade: escrever(ingrediente_id, quantidade) })),
-    adicionais: adicionais.map(({ nome, preco_centavos, ingrediente_id, quantidade }) => ({ nome, preco: formatarDinheiro(preco_centavos, false), ingrediente_id, quantidade: ingrediente_id === null ? '' : escrever(ingrediente_id, quantidade ?? 0) })),
-  };
-}
+// "1" or "0,050", and not "0,05": in kilos it is read as the fifty grams that they are.
+const escrever = (quantidade: number) => formatarQuantidade(quantidade).split(' ')[0]!;
+export const escreverComposicao = ({ tipo, receita, adicionais }: DadosDaComposicao): FichaDeComposicao => ({
+  tipo, receita: receita.map(({ ingrediente_id, quantidade }) => ({ ingrediente_id, quantidade: escrever(quantidade) })),
+  adicionais: adicionais.map(({ nome, preco_centavos, ingrediente_id, quantidade }) => ({ nome, preco: formatarDinheiro(preco_centavos, false), ingrediente_id, quantidade: quantidade === null ? '' : escrever(quantidade) })),
+});
 
 const conferirGasto = (quantidade: string) => conferirQuantidade(quantidade, 'Digite só o número, como 2 ou 0,050.');
 const conferirAdicionais = (adicionais: AdicionalEscrito[]) => adicionais.map(({ nome, preco, ingrediente_id, quantidade }, qual): Erros<AdicionalEscrito> => ({
@@ -48,7 +46,7 @@ export function conferirComposicao({ tipo, receita, adicionais }: FichaDeComposi
 /** The field that a refusal of the API is about, by its sentence. When it can be about two, or about none, the sentence goes above the save button. */
 export function acharCampo(frase: string, { tipo, adicionais }: FichaDeComposicao, original?: Produto): 'tipo' | 'unidade' | 'receita' | 'adicionais' | undefined {
   if (/virar? composto/.test(frase)) return tipo === original?.tipo ? 'unidade' : 'tipo';
-  if (!/não é ingrediente de outro|Ingrediente não encontrado/.test(frase)) return undefined;
+  if (!/não é ingrediente de outro/.test(frase)) return undefined;
   if (tipo === 'unidade') return 'adicionais';
   return adicionais.some(({ ingrediente_id }) => ingrediente_id !== null) ? undefined : 'receita';
 }

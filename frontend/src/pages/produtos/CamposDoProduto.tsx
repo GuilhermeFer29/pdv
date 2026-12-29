@@ -18,8 +18,8 @@ export interface FichaDeProduto extends Pick<DadosDoProduto, 'nome' | 'unidade' 
 export const FICHA_NOVA: FichaDeProduto = { id: null, nome: '', categoria: null, preco: '', custo: '', codigo: '', unidade: 'un', remocoes: [], observacao: '', vendavel: true, ativo: true, minimo: '', tipo: 'unidade', receita: [], adicionais: [] };
 const CADASTRO_NOVO: Omit<DadosDoProduto, 'nome'> = { categoria_id: null, codigo_de_barras: null, preco_centavos: 0, custo_centavos: null, unidade: 'un', tipo: 'unidade', estoque_minimo: 0, vendavel: true, ativo: true, remocoes: [], receita: [], adicionais: [], ncm: null, cest: null, origem: null, csosn: null, cclasstrib: null };
 
-export const abrirFicha = ({ id, nome, categoria_id, preco_centavos, custo_centavos, codigo_de_barras, unidade, remocoes, vendavel, ativo, estoque_minimo, ...resto }: Produto, produtos: readonly Produto[]): FichaDeProduto => ({
-  ...escreverComposicao(resto, produtos), id, nome, unidade, remocoes, vendavel, ativo, categoria: categoria_id ?? SEM_CATEGORIA, preco: formatarDinheiro(preco_centavos, false), custo: custo_centavos === null ? '' : formatarDinheiro(custo_centavos, false),
+export const abrirFicha = ({ id, nome, categoria_id, preco_centavos, custo_centavos, codigo_de_barras, unidade, remocoes, vendavel, ativo, estoque_minimo, ...resto }: Produto): FichaDeProduto => ({
+  ...escreverComposicao(resto), id, nome, unidade, remocoes, vendavel, ativo, categoria: categoria_id ?? SEM_CATEGORIA, preco: formatarDinheiro(preco_centavos, false), custo: custo_centavos === null ? '' : formatarDinheiro(custo_centavos, false),
   codigo: codigo_de_barras ?? '', observacao: '', minimo: estoque_minimo ? digitarQuantidade(estoque_minimo) : '',
 });
 

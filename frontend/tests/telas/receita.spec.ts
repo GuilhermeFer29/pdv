@@ -46,6 +46,7 @@ for (const width of [1366, 1024]) {
     await dentro(receita(page), `Bacon${'X'.repeat(110)} (kg)`).fill('');
     await botao(janela(page), 'Pôr adicional').tap();
     await dentro(adicional(page, 3), GASTA).fill('x');
+    await expect(dentro(adicional(page, 3), 'Nome')).toHaveAttribute('maxlength', '60'); // the limit of the API
     await salvar(page);
     await expect(aviso(page)).toHaveCount(3);
     await conferirTela(page, janela(page), ['Salvar produto']);
