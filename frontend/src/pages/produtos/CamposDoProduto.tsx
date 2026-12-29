@@ -1,4 +1,4 @@
-import type { KeyboardEvent, MouseEvent } from 'react';
+import type { MouseEvent } from 'react';
 import type { Categoria, DadosDoProduto, Produto, Unidade } from '../../api/produtos';
 import type { Erros } from '../../cadastro';
 import { Button } from '../../components/Button';
@@ -7,10 +7,8 @@ import { TextField } from '../../components/TextField';
 import { digitarQuantidade, formatarDinheiro, formatarQuantidade, lerDinheiro, lerQuantidade } from '../../formato';
 import { SimOuNao } from './CamposDaCategoria';
 
-// The limits of the API.
-const [MAIOR_VALOR, MAIOR_QUANTIDADE, MAIS_OBSERVACOES] = [99_999_999, 999_999_999, 20];
-// "Sem categoria" is a choice, which is not the same as not having chosen yet (`null`).
-export const SEM_CATEGORIA = 0;
+const [MAIOR_VALOR, MAIOR_QUANTIDADE, MAIS_OBSERVACOES] = [99_999_999, 999_999_999, 20]; // the limits of the API
+export const SEM_CATEGORIA = 0; // a choice, which is not the same as not having chosen yet (`null`)
 const UNIDADES: { value: Unidade; label: string }[] = [{ value: 'un', label: 'un' }, { value: 'kg', label: 'kg' }, { value: 'g', label: 'g' }, { value: 'l', label: 'litro' }, { value: 'ml', label: 'ml' }];
 
 /** The product as it is typed: money and quantities are the words of the person until they are saved. `observacao` is the one being written. */
@@ -75,11 +73,6 @@ type Props = { valores: FichaDeProduto; erros: Erros<FichaDeProduto>; mudar: (pa
 export function CamposDoProduto({ valores, erros, mudar, categorias, produtos }: Props) {
   const original = produtos.find(({ id }) => id === valores.id);
   const texto = (campo: 'nome' | 'preco' | 'custo' | 'codigo' | 'observacao' | 'minimo') => ({ value: valores[campo], error: erros[campo], autoComplete: 'off', onChange: (evento: { target: { value: string } }) => mudar({ [campo]: evento.target.value }) });
-  const semSalvar = (evento: KeyboardEvent, fazer?: () => void) => {
-    if (evento.key !== 'Enter') return;
-    evento.preventDefault();
-    fazer?.();
-  };
   const porObservacao = () => mudar({ remocoes: juntarObservacao(valores), observacao: '' });
   // The button goes away with its note, so the focus goes to the field.
   const tirarObservacao = (evento: MouseEvent<HTMLButtonElement>, nota: string) => {
@@ -94,8 +87,7 @@ export function CamposDoProduto({ valores, erros, mudar, categorias, produtos }:
         <TextField label="Preço (R$)" inputMode="decimal" {...texto('preco')} />
         <TextField label="Preço de custo (R$)" inputMode="decimal" {...texto('custo')} />
       </div>
-      {/* The reader types the numbers and presses Enter, which here does not save. */}
-      <TextField label="Código de barras" inputMode="numeric" onKeyDown={(evento) => semSalvar(evento)} {...texto('codigo')} />
+      <TextField label="Código de barras" inputMode="numeric" {...texto('codigo')} />
       <ChoiceField label="Unidade" options={UNIDADES} value={valores.unidade} onChange={(unidade) => mudar({ unidade })} />
       {avisaNoMinimo(valores, categorias, original) && <TextField label={`Avisar quando chegar a (${valores.unidade})`} inputMode="decimal" {...texto('minimo')} />}
       <div className="grid gap-sm">
@@ -105,7 +97,7 @@ export function CamposDoProduto({ valores, erros, mudar, categorias, produtos }:
             {valores.remocoes.map((nota) => <li key={nota} className="flex items-center justify-between gap-md"><span className="min-w-0 wrap-anywhere">{nota}</span><Button aria-label={`Tirar ${nota}`} onClick={(evento) => tirarObservacao(evento, nota)}>Tirar</Button></li>)}
           </ul>
         )}
-        <TextField label="Nova observação" name="observacao" maxLength={40} onKeyDown={(evento) => semSalvar(evento, porObservacao)} {...texto('observacao')} />
+        <TextField label="Nova observação" name="observacao" maxLength={40} onKeyDown={(evento) => evento.key === 'Enter' && porObservacao()} {...texto('observacao')} />
         <div><Button onClick={porObservacao}>Pôr observação</Button></div>
       </div>
       <SimOuNao label="Aparece na venda?" value={valores.vendavel} nao="Não, é ingrediente" onChange={(vendavel) => mudar({ vendavel })} />

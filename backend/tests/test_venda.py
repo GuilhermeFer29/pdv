@@ -10,7 +10,7 @@ from app.models import Addon, Category, Order, Perfil, RecipeItem
 from app.schemas.pedidos import PedidoDados
 from app.services import estoque
 from app.services.pedidos import _resumir
-from tests.ajudas import CLIENTE, ENDERECO, ao_mesmo_tempo, criar_acesso, em_fila, enviar, gravar, lancar, montar_lanchonete, pagar, pedir, plantar_movimento, ver
+from tests.ajudas import CLIENTE, ENDERECO, ao_mesmo_tempo, cancelar, criar_acesso, em_fila, enviar, fechar, gravar, lancar, montar_lanchonete, pagar, pedir, plantar_movimento, ver
 
 COM_BACON, COM_LIMAO = {"adicionais": ["Bacon extra"]}, {"adicionais": ["Limão"]}
 
@@ -132,6 +132,9 @@ async def test_a_taxa_escrita_na_entrega_entra_no_total_que_se_confere_e_se_paga
     await enviar(client, dono, "caixa/abrir", fundo_centavos=0)
     assert [(await pagar(client, dono, pedido["id"], ("pix", valor))).status_code for valor in (2200, 2950)] == [422, 201]
     assert [cobrado["total_centavos"] for cobrado in await ver(client, dono, "fila")] == [2950]
+    # Cancelado, o cliente recebe de volta também a taxa.
+    await cancelar(client, dono, pedido["id"])
+    assert (await fechar(client, dono)).json()["devolvido_pix_centavos"] == 2950
     # De zero, que é a entrega grátis, até R$ 999,99. Sem o campo, a taxa é zero.
     limites = [await gravar(client, dono, **pedir(700 + taxa, (cardapio["refri"], 1), **entrega, taxa_de_entrega_centavos=taxa)) for taxa in (0, 99_999)]
     calada = await gravar(client, dono, **pedir(700, (cardapio["refri"], 1), **entrega))
