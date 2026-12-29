@@ -54,7 +54,7 @@ async def test_dono_e_atendente_registram_e_veem_o_pedido_inteiro(client, dono, 
     xbacon, refri = [{"produto_id": cardapio[chave]["id"], "nome": nome, "preco_centavos": preco, "adicionais": []} for chave, nome, preco in (("xbacon", "X-bacon", 2200), ("refri", "Refrigerante lata", 700))]
     # Igualdade exata: a resposta não traz nenhum campo a mais, como a loja.
     assert (criado.status_code, criado.json()) == (201, {
-        "id": 1, "numero": 1, "dia": "2026-03-10", "tipo": "retirada", "nome": "Ana", "mesa": None, "cliente_id": None, "telefone": None, "endereco": None, "preparo": "na_fila", "pagamento": "a_receber", "total_centavos": 8700,
+        "id": 1, "numero": 1, "dia": "2026-03-10", "tipo": "retirada", "nome": "Ana", "mesa": None, "cliente_id": None, "telefone": None, "endereco": None, "preparo": "na_fila", "pagamento": "a_receber", "taxa_de_entrega_centavos": 0, "total_centavos": 8700,
         "criado_em": "2026-03-10T15:00:00Z", "registrado_por": f"{perfil.value} Lanchonete A",
         "itens": [{**xbacon, "unidades": 2, "total_centavos": 4400, "remocoes": ["sem cebola"], "observacao": "bem passado"}, {**refri, "unidades": 3, "total_centavos": 2100, **vazio}, {**xbacon, "unidades": 1, "total_centavos": 2200, **vazio}],
         "pagamentos": [], "cancelamento": None,

@@ -51,6 +51,8 @@ class Order(SQLModel, table=True):
     telefone: str | None = Field(default=None, max_length=11)
     # Só na entrega: onde o cliente pediu desta vez, que pode não estar no cadastro.
     endereco: dict[str, str] | None = Field(default=None, sa_column=Column(JSON(none_as_null=True)))
+    # Escrita pelo atendente em cada entrega. O total já conta com ela.
+    taxa_de_entrega_centavos: int = Field(default=0, ge=0)
     # Só no balcão. Nula quando o pedido não é de mesa nenhuma.
     mesa: str | None = Field(default=None, max_length=20)
     preparo: Preparo = Field(default=Preparo.NA_FILA)

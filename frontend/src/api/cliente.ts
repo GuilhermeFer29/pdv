@@ -44,6 +44,8 @@ export async function api<T>(caminho: string, { corpo, metodo = corpo === undefi
   const token = semSessao ? undefined : lerSessao()?.token;
   const resposta = await fetch(`/api${caminho}`, {
     method: metodo,
+    // Without this the browser keeps on its disk what the API answers, such as the address of a client.
+    cache: 'no-store',
     headers: { ...(corpo !== undefined && { 'Content-Type': 'application/json' }), ...(token && { Authorization: `Bearer ${token}` }) },
     body: JSON.stringify(corpo),
     signal: AbortSignal.timeout(ESPERA),

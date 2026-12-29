@@ -10,7 +10,7 @@ from app.models import Addon, Category, Order, Perfil, RecipeItem
 from app.schemas.pedidos import PedidoDados
 from app.services import estoque
 from app.services.pedidos import _resumir
-from tests.ajudas import CLIENTE, ENDERECO, ao_mesmo_tempo, criar_acesso, em_fila, gravar, lancar, montar_lanchonete, pedir, plantar_movimento, ver
+from tests.ajudas import CLIENTE, ENDERECO, ao_mesmo_tempo, cancelar, criar_acesso, em_fila, enviar, fechar, gravar, lancar, montar_lanchonete, pagar, pedir, plantar_movimento, ver
 
 COM_BACON, COM_LIMAO = {"adicionais": ["Bacon extra"]}, {"adicionais": ["Limão"]}
 
@@ -117,6 +117,36 @@ async def test_entrega_precisa_de_cliente_e_endereco_e_so_ela_tem_endereco(clien
     assert await ver(client, dono, "clientes") == [cliente] and await ver(client, dono, f"clientes/{cliente['id']}/pedidos") == [criado.json()]
 
 
+async def test_a_taxa_escrita_na_entrega_entra_no_total_que_se_confere_e_se_paga(client, dono, cardapio, cliente):
+    entrega = {"tipo": "entrega", "cliente_id": cliente["id"], "endereco": ENDERECO}
+    com_taxa = pedir(2950, (cardapio["xbacon"], 1), **entrega, taxa_de_entrega_centavos=750)
+
+    # O total sem a taxa é recusado, com o valor certo na resposta.
+    sem_ela = await gravar(client, dono, **com_taxa | {"total_centavos": 2200})
+    criado, repetido, outra_taxa = [await gravar(client, dono, **com_taxa | campos) for campos in ({}, {}, {"taxa_de_entrega_centavos": 700, "total_centavos": 2900})]
+
+    assert (sem_ela.status_code, sem_ela.json()["total_centavos"]) == (409, 2950)
+    pedido = criado.json()
+    assert (criado.status_code, pedido["taxa_de_entrega_centavos"], pedido["total_centavos"], pedido["itens"][0]["total_centavos"]) == (201, 750, 2950, 2200)
+    assert (repetido.status_code, repetido.json(), outra_taxa.status_code) == (200, pedido, 409)
+    await enviar(client, dono, "caixa/abrir", fundo_centavos=0)
+    assert [(await pagar(client, dono, pedido["id"], ("pix", valor))).status_code for valor in (2200, 2950)] == [422, 201]
+    assert [cobrado["total_centavos"] for cobrado in await ver(client, dono, "fila")] == [2950]
+    # Cancelado, o cliente recebe de volta também a taxa.
+    await cancelar(client, dono, pedido["id"])
+    assert (await fechar(client, dono)).json()["devolvido_pix_centavos"] == 2950
+    # De zero, que é a entrega grátis, até R$ 999,99. Sem o campo, a taxa é zero.
+    limites = [await gravar(client, dono, **pedir(700 + taxa, (cardapio["refri"], 1), **entrega, taxa_de_entrega_centavos=taxa)) for taxa in (0, 99_999)]
+    calada = await gravar(client, dono, **pedir(700, (cardapio["refri"], 1), **entrega))
+    assert [(resposta.status_code, resposta.json()["taxa_de_entrega_centavos"]) for resposta in (*limites, calada)] == [(201, 0), (201, 99_999), (201, 0)]
+    for errada in (-1, 100_000, 7.5, "750", True, None):
+        recusa = await gravar(client, dono, **pedir(700, (cardapio["refri"], 1), **entrega, taxa_de_entrega_centavos=errada))
+        assert recusa.status_code == 422 and isinstance(recusa.json()["detail"], list), errada
+    for tipo in ("balcao", "retirada"):
+        recusa = await gravar(client, dono, **pedir(1450, (cardapio["refri"], 1), tipo=tipo, taxa_de_entrega_centavos=750))
+        assert (recusa.status_code, recusa.json()) == (422, {"detail": "Taxa de entrega é só para pedido de entrega"})
+
+
 async def test_campo_com_nome_errado_repetido_ou_fora_do_formato_e_recusado_e_so_espacos_valem_como_nao_informado(client, dono, cardapio, cliente):
     refri = cardapio["refri"]
     entrega = {"tipo": "entrega", "cliente_id": cliente["id"], "endereco": ENDERECO}
@@ -146,8 +176,8 @@ def test_o_resumo_de_um_pedido_sem_os_campos_novos_e_o_mesmo_de_antes_deles():
 
     # O valor foi escrito com o código do pedido 23: se mudar, o reenvio de um pedido antigo vira "outro pedido".
     assert _resumir(PedidoDados.model_validate(antigo)) == "0bb1224c48652749aaebfcbd1ddf46e8a5c77ffa9abf8478c4386b6ba60ccd96"
-    novos = [{"cliente_id": 1}, {"endereco": ENDERECO}, {"itens": [itens[0], itens[1] | {"adicionais": ["Gelo"]}]}]
-    assert len({_resumir(PedidoDados.model_validate(antigo | novo)) for novo in ({}, *novos)}) == 4
+    novos = [{"cliente_id": 1}, {"endereco": ENDERECO}, {"taxa_de_entrega_centavos": 1}, {"itens": [itens[0], itens[1] | {"adicionais": ["Gelo"]}]}]
+    assert len({_resumir(PedidoDados.model_validate(antigo | novo)) for novo in ({}, *novos)}) == 5
 
 
 async def test_pedido_baixa_a_soma_do_que_gastou_numa_linha_por_produto_e_o_repetido_nao_baixa_de_novo(client, dono, cardapio):
