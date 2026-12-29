@@ -25,6 +25,7 @@ for (const [width, colunas, largura] of [[1366, 4, 380], [1024, 3, 320]] as cons
     await page.setViewportSize({ width, height: 768 });
     await montar(page);
     await expect(janela(page)).toHaveCount(0);
+    await blocos(page).first().evaluate((el) => { el.parentElement!.scrollTop = 0; }); // a touch of the test, made while the screen takes none, scrolls the list to try again
     await page.screenshot({ path: `../docs/telas/venda${width === 1366 ? '' : '-tablet'}.png`, animations: 'disabled' });
     await abrirItem(page, 0).then(() => conferirTela(page, janela(page), ['Voltar ao pedido']));
     balcao.produtos = Array.from({ length: 40 }, (_, i) => produto(100 + i, `Refrigerante de guaraná ${i} de 2 litros`, 2, 9990, { disponivel: 9, situacao: 'acabando' }));
@@ -84,7 +85,7 @@ test('uma venda só com o teclado: F2 busca sem acento em todas as categorias, F
   expect(balcao.enviados).toMatchObject([{ nome: 'Rosa', mesa: 'Varanda 2', total_centavos: 3200, itens: [{ produto_id: 12, unidades: 2 }] }]);
 });
 
-test('o leitor de código põe o produto no pedido de qualquer ponto da tela, sem apertar botão nem escrever em campo, e digitar devagar continua sendo digitar', async ({ page, balcao }) => {
+test('o leitor de código põe o produto no pedido de qualquer ponto da tela, sem apertar botão nem escrever em campo, e digitar devagar continua sendo digitar', async ({ page, balcao, loja }) => {
   await page.clock.install({ time: AGORA });
   await page.reload();
   await expect(blocos(page).first()).toBeVisible();
@@ -106,10 +107,21 @@ test('o leitor de código põe o produto no pedido de qualquer ponto da tela, se
   for (const tecla of LATA) { await teclar(page, tecla); await page.clock.runFor(51); }
   await teclar(page, 'Enter', '123', 'Enter'); // the last three are too few for a code
   await expect(busca(page)).toHaveValue(`${LATA}123`);
+  // With the window that asks before leaving the system, neither the reader nor F9 does anything.
+  loja.desvios.pedidos = null;
+  await tocar(page, 'Receber depois');
+  await sair(page).tap();
+  await expect(janela(page)).toContainText('a resposta não chegou');
+  await lerCodigo('7891000100103');
+  await teclar(page, 'F9');
+  await expect(janela(page).getByRole('heading')).toHaveText('Sair do sistema');
+  await tocar(page, 'Continuar aqui');
+  await expect(page.getByText('Nenhum produto tem o código')).toHaveCount(0);
+  loja.desvios = {};
   await page.clock.resume();
   await tocar(page, ['Receber R$ 21,00', 'Dinheiro com troco']);
   await digitar(page, ['2100', 'Enter'], { certo: pago(48, 'dinheiro') }); // with the payment open, the numbers are money
-  expect(balcao.enviados).toMatchObject([{ nome: 'Rosa', total_centavos: 2100 }]);
+  expect(balcao.enviados).toMatchObject(Array(2).fill({ nome: 'Rosa', total_centavos: 2100 }));
 });
 
 test('"Mais vendidos" vem primeiro, na ordem da API, e depois só as categorias com produto à venda', async ({ page, api }) => {
@@ -272,33 +284,61 @@ test('quem sai da tela durante o envio e volta encontra "Enviando…", sem poder
   expect(new Set(balcao.enviados.map(({ identificador }) => identificador)).size).toBe(2);
 });
 
-test('a resposta do pedido de quem saiu do sistema não mexe no de quem entrou, que não vê nada dela; quem enviou fica sabendo quando volta', async ({ page, balcao, loja, api }) => {
-  await montar(page);
-  await nome(page).fill('Rosa');
+for (const [caso, resposta, aviso] of [
+  ['entrou', undefined, 'Deu certo. Sobre o pedido que você enviou antes de sair (Rosa · Mesa 4, R$ 51,00): Pedido 48 enviado para a cozinha. Falta receber R$ 51,00.'],
+  ['foi recusado', recusa(409, 'Falta pão.'), 'Não deu certo. Sobre o pedido que você enviou antes de sair (Rosa · Mesa 4, R$ 51,00): O pedido não entrou, e nada foi cobrado. Falta pão.'],
+  ['ficou sem resposta', null, 'Atenção. Sobre o pedido que você enviou antes de sair (Rosa · Mesa 4, R$ 51,00): Não sabemos se ele entrou: confira na Fila antes de fazer de novo.'],
+] as const) {
+  test(`sair do sistema durante o envio pergunta antes; se o pedido ${caso}, quem enviou lê isso quando volta, e quem entrou no lugar não vê nada nem perde o seu`, async ({ page, loja, api }) => {
+    await montar(page);
+    await nome(page).fill('Rosa');
+    await mesa(page).fill('4');
+    const soltar = segurar(loja.desvios, 'pedidos');
+    await tocar(page, 'Receber depois');
+    await sair(page).tap();
+    await expect(janela(page)).toContainText('O pedido ainda está sendo enviado. Se você sair agora, o resultado aparece quando você entrar de novo neste aparelho.');
+    api.respostas['/api/entrar'] = { json: BIA };
+    await tocar(page, 'Sair mesmo assim');
+    await entrar(page);
+    await pedir(page, 'X-tudo');
+    await conferirBotoes(page, ['Receber R$ 28,00', true]);
+    soltar(resposta);
+    await chamar(page, '/clientes'); // what was answered has arrived
+    await expect(itens(page)).toHaveText(['1 unX-tudoR$ 28,00']);
+    await expect(page.getByText('Sobre o pedido')).toHaveCount(0);
+    await sair(page).tap();
+    api.respostas['/api/entrar'] = { json: { ...SESSAO, perfil: 'atendente' } };
+    await entrar(page);
+    await expect(page.getByText(aviso)).toBeVisible();
+    await expect(itens(page)).toHaveCount(0);
+  });
+}
+
+test('a pergunta de sair fecha quando o pedido acaba de ser enviado, e não volta sozinha no próximo', async ({ page, loja }) => {
+  for (const numero of [48, 49]) {
+    await montar(page);
+    await nome(page).fill('Rosa');
+    const soltar = segurar(loja.desvios, 'pedidos');
+    await tocar(page, 'Receber depois');
+    await expect(page.getByText('Enviando…')).toBeVisible();
+    await expect(janela(page)).toHaveCount(0);
+    if (numero === 48) await sair(page).tap();
+    if (numero === 48) await expect(janela(page)).toContainText('O pedido ainda está sendo enviado.');
+    soltar();
+    await expect(janela(page)).toHaveCount(0);
+    await ler(page, { certo: `Pedido ${numero} enviado para a cozinha. Falta receber R$ 51,00.` });
+    loja.desvios = {};
+  }
+});
+
+test('se a sessão termina entre o pedido e o pagamento, ninguém paga em nome de quem enviou, e o aviso é de atenção', async ({ page, balcao, loja }) => {
+  await pedir(page, 'X-tudo');
   const soltar = segurar(loja.desvios, 'pedidos');
-  await tocar(page, 'Receber depois');
-  api.respostas['/api/entrar'] = { json: BIA };
-  await sair(page).tap();
-  await entrar(page);
-  await pedir(page, 'X-tudo');
-  await conferirBotoes(page, ['Receber R$ 28,00', true]);
-  soltar();
-  await expect.poll(() => loja.pedidos.length).toBe(1);
-  await chamar(page, '/clientes');
-  await expect(itens(page)).toHaveText(['1 unX-tudoR$ 28,00']);
-  await expect(page.getByText('Deu certo.')).toHaveCount(0);
-  await sair(page).tap();
-  api.respostas['/api/entrar'] = { json: { ...SESSAO, perfil: 'atendente' } };
-  await entrar(page);
-  await ler(page, { certo: 'Pedido 48 enviado para a cozinha. Falta receber R$ 51,00.' });
-  // Whoever leaves between the order and the payment does not pay in the name of who entered.
-  await pedir(page, 'X-tudo');
-  const outra = segurar(loja.desvios, 'pedidos');
   await tocar(page, ['Receber R$ 28,00', 'Pix']);
-  await expect.poll(() => balcao.enviados.length).toBe(2);
+  await expect.poll(() => balcao.enviados.length).toBe(1);
   await guardar(page, JSON.stringify(BIA));
-  outra();
-  await ler(page, { certo: 'Pedido 49 enviado para a cozinha. Falta receber R$ 28,00.' });
+  soltar();
+  await atencao(page, 'A sua sessão terminou antes do pagamento. Pedido 48 enviado para a cozinha. Falta receber R$ 28,00.');
   expect(loja.enviados).toEqual([]);
 });
 

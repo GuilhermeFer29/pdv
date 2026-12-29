@@ -8,13 +8,13 @@ import { lerFalha } from './cadastro';
 import { formatarDinheiro } from './formato';
 import { contarVenda } from './pagamento';
 import { useSessao } from './sessao';
-import { acharEnviado, alterar, interromper, lerRegistrado, montarPedido, retomar, trocarPrecos, type Interrompida, type Venda } from './venda';
+import { acharEnviado, alterar, calcularTotal, interromper, lerRegistrado, montarPedido, paraQuem, retomar, trocarPrecos, type Interrompida, type Venda } from './venda';
 
 const RECUSAS = [404, 409, 422]; // the API looked at what was sent and did not keep it. After any other answer nobody knows
 const nova = (): Venda => ({ identificador: crypto.randomUUID(), tipo: 'balcao', nome: '', mesa: '', cliente: null, endereco: null, taxa: '', quando: Date.now(), linhas: [], envio: null });
 // The number of the order is in the API with other data. Only a delivery that came back from an interruption without its address can differ from what had entered.
 const JA_ENTROU = 'Esse identificador já é de outro pedido';
-const TINHA_ENTRADO = 'Este pedido já tinha entrado antes da interrupção, com os dados daquela hora. Nada foi criado nem cobrado agora. Confira na fila e receba no Caixa.';
+const TINHA_ENTRADO: Aviso = { tone: 'warning', message: 'Este pedido já tinha entrado antes da interrupção, com os dados daquela hora. Nada foi criado nem cobrado agora. Confira na fila e receba no Caixa.' };
 const NAO_ENTROU = 'O pedido enviado antes da interrupção não entrou. O endereço não fica guardado neste navegador: escolha-o de novo e envie.';
 
 const CHAVE = 'pdv-venda';
@@ -45,7 +45,7 @@ const Contexto = createContext<Valor | null>(null);
 
 /**
  * The order being put together, sending it, and what came of that. All of it lives above the screens: whoever leaves the sale in the middle and comes back finds it as if they had never left, also after a session that ended. Leaving by the button throws the order away. After reloading the page or a power cut it is `interrompida`, kept in the browser, and nothing else starts until the person resumes it (`retomar`) or throws it away (`descartar`).
- * An answer may come when the order on the screen is already another. It changes only the order that it is about (`identificador`), and what entered is told only to who sent it, even if that person comes back later.
+ * An answer may come when the order on the screen is already another. It changes only the order that it is about (`identificador`). Whatever it is, only who sent the order is told, also when that person had already left the system: then the notice waits for them and says which order it is about.
  * `receber` registers and then pays, and `receberDepois` only registers. Both send the same order again when they are called again, and the API recognizes it and answers how it is now. What they throw is for the window of the payment; the screen reads the rest here.
  */
 export function ProvedorDeVenda({ children }: { children: ReactNode }) {
@@ -58,14 +58,24 @@ export function ProvedorDeVenda({ children }: { children: ReactNode }) {
   useEffect(() => { if (saiu) { localStorage.removeItem(CHAVE); setEstado((antes) => ({ ...antes, venda: nova(), lido: '', interrompida: null })); } }, [saiu]);
   useEffect(() => () => setEstado((antes) => ({ ...antes, avisos: { ...antes.avisos, [quem]: null } })), [quem]); // what was said before is old for who comes back
 
-  /** Changes the order that was sent, if it is still the one of now. */
-  const trocar = (como: (antes: Venda) => Venda, aviso?: Aviso) => setEstado((antes) => (antes.venda.identificador !== venda.identificador ? antes : { ...antes, venda: como(antes.venda), ...(aviso && { avisos: { ...antes.avisos, [quem]: aviso } }) }));
+  /** Changes the order that was sent, if it is still the one of now, and tells who sent it. `longe` is what is told when that person left before the answer: the order is no longer on the screen to say it by itself. */
+  const trocar = (como: (antes: Venda) => Venda, aviso?: Aviso, longe = aviso) => setEstado((antes) => {
+    const atual = antes.venda.identificador === venda.identificador;
+    const dito = atual ? aviso : longe && { ...longe, message: `Sobre o pedido que você enviou antes de sair (${paraQuem({ ...venda, nome: venda.cliente?.nome ?? venda.nome })}, ${formatarDinheiro(calcularTotal(venda) ?? 0)}): ${longe.message}` };
+    return { ...antes, venda: atual ? como(antes.venda) : antes.venda, avisos: dito ? { ...antes.avisos, [quem]: dito } : antes.avisos };
+  });
   const recusar = (falha: ErroDaApi, como = (antes: Venda) => antes) => {
     trocar((antes) => (lerRegistrado(antes) ? antes : como(antes)), { tone: 'failure', message: falha.message });
     return falha;
   };
+  const duvidar = (falha: ErroDaApi, message: string) => {
+    trocar((antes) => antes, undefined, { tone: 'warning', message });
+    return falha;
+  };
+  const semPagamento = (numero: number) => `O pedido ${numero} já foi para a cozinha, e o pagamento não foi confirmado. Confira no Caixa.`;
   const registrar = async () => {
-    const registrado = lerRegistrado(venda) && `O pedido ${lerRegistrado(venda)!.numero} já foi para a cozinha.`;
+    const numero = lerRegistrado(venda)?.numero;
+    const registrado = numero && `O pedido ${numero} já foi para a cozinha.`;
     try {
       const pedido = await registrarPedido(montarPedido(venda));
       trocar((antes) => ({ ...antes, envio: pedido }));
@@ -73,7 +83,7 @@ export function ProvedorDeVenda({ children }: { children: ReactNode }) {
     } catch (causa) {
       const { status, message, dados } = lerFalha(causa);
       if (message === JA_ENTROU) return null;
-      if (!RECUSAS.includes(status)) throw new ErroDaApi(`${registrado ?? 'O pedido também não foi confirmado.'} ${message}`, status);
+      if (!RECUSAS.includes(status)) throw duvidar(new ErroDaApi(`${registrado ?? 'O pedido também não foi confirmado.'} ${message}`, status), numero ? semPagamento(numero) : 'Não sabemos se ele entrou: confira na Fila antes de fazer de novo.');
       const certo = (dados as { total_centavos?: number } | undefined)?.total_centavos;
       const falha = new ErroDaApi(`${registrado ?? 'O pedido não entrou, e nada foi cobrado.'} ${certo === undefined ? message : `Um preço mudou, e o total certo é ${formatarDinheiro(certo)}. Confirme com o cliente antes de continuar.`}`, status);
       if (certo === undefined) throw recusar(falha, (antes) => ({ ...antes, envio: 'recusado' }));
@@ -81,33 +91,34 @@ export function ProvedorDeVenda({ children }: { children: ReactNode }) {
       throw recusar(falha, (antes) => alterar({ ...antes, envio: 'recusado' }, produtos ? trocarPrecos(antes, produtos) : { totalCerto: certo }));
     }
   };
-  const enviar = async (terminar: (pedido: Pedido) => string | null | Promise<string>) => {
+  const enviar = async (terminar: (pedido: Pedido) => Aviso | null | Promise<Aviso>) => {
     setEstado((antes) => ({ ...antes, enviando: venda.identificador, avisos: { ...antes.avisos, [quem]: null } }));
     trocar((antes) => (lerRegistrado(antes) ? antes : { ...antes, envio: 'sem resposta' }));
     try {
       const pedido = await registrar();
-      const message = pedido && (await terminar(pedido));
-      if (pedido && message === null) return;
-      trocar(nova);
-      avisar(message === null ? { tone: 'warning', message: TINHA_ENTRADO } : { tone: 'success', message });
+      const aviso = pedido ? await terminar(pedido) : TINHA_ENTRADO;
+      if (aviso) trocar(nova, aviso);
+      else trocar((antes) => antes, undefined, contar(pedido!)); // the payment is left, for who is still here
     } finally {
       setEstado((antes) => ({ ...antes, enviando: antes.enviando === venda.identificador ? null : antes.enviando }));
     }
   };
   // Asked again after a payment whose answer was lost, the API says whether it entered.
-  const contar = (pedido: Pedido) => (pedido.pagamentos.length ? contarVenda(pedido) : `Pedido ${pedido.numero} enviado para a cozinha. Falta receber ${formatarDinheiro(pedido.total_centavos)}.`);
+  const contar = (pedido: Pedido): Aviso => ({ tone: 'success', message: pedido.pagamentos.length ? contarVenda(pedido) : `Pedido ${pedido.numero} enviado para a cozinha. Falta receber ${formatarDinheiro(pedido.total_centavos)}.` });
   const receber = (partes: Parte[]) => enviar(async (pedido) => {
-    if (lerSessao()?.token !== sessao?.token) return contar(pedido); // who sent it is gone, and nobody else pays in their name
-    return contarVenda(await pagarPedido(pedido.id, partes).catch((causa) => {
+    // Who sent it is gone, and nobody else pays in their name.
+    if (lerSessao()?.token !== sessao?.token) return { tone: 'warning', message: `A sua sessão terminou antes do pagamento. ${contar(pedido).message}` };
+    const pago = await pagarPedido(pedido.id, partes).catch((causa) => {
       const { status, message } = lerFalha(causa);
       const falha = new ErroDaApi(`O pedido ${pedido.numero} já foi para a cozinha. ${message}`, status);
-      throw RECUSAS.includes(status) ? recusar(falha) : falha;
-    }));
+      throw RECUSAS.includes(status) ? recusar(falha) : duvidar(falha, semPagamento(pedido.numero));
+    });
+    return { tone: 'success', message: contarVenda(pago) };
   });
   const receberDepois = () => enviar(contar);
 
   // A sale that came back without an answer goes again at once, as it was, and then only the payment is left. While there is no answer it cannot change.
-  const conferir = useEffectEvent(() => { void enviar((pedido) => (pedido.pagamentos.length ? contarVenda(pedido) : null)).catch(lerFalha); });
+  const conferir = useEffectEvent(() => { void enviar((pedido) => (pedido.pagamentos.length ? contar(pedido) : null)).catch(lerFalha); });
   useEffect(() => { if (aConferir) conferir(); }, [aConferir]);
   /**
    * What was not sent comes back by the catalog of today. What was sent and had no answer comes back as it went, and `conferir` sends it again before anything can change.
@@ -129,7 +140,7 @@ export function ProvedorDeVenda({ children }: { children: ReactNode }) {
     } catch (causa) {
       avisar({ tone: 'failure', message: `Não sabemos se o pedido entrou. ${lerFalha(causa).message}` });
     } finally {
-      setEstado((antes) => ({ ...antes, enviando: null }));
+      setEstado((antes) => ({ ...antes, enviando: antes.enviando === venda.identificador ? null : antes.enviando }));
     }
   };
 

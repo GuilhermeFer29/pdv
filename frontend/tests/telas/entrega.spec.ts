@@ -333,13 +333,13 @@ test('o pedido que ficou sem resposta antes da queda é enviado de novo, igual, 
   await tocar(page, ['Receber R$ 22,00', 'Pix'], { duvida: 'Não sabemos se o pagamento entrou. O pedido também não foi confirmado.' });
   balcao.produtos = PRODUTOS.map((cada) => (cada.id === 3 ? { ...cada, preco_centavos: 2500, vendavel: false } : cada)); // what changed since then does not change what was sent
   cadastro.desvios['GET ?busca='] = { json: [] };
-  loja.desvios.pedidos = null;
   await page.reload();
   await expect(interrompida(page)).toContainText('Cliente do cadastro, 1 item');
   await expect(interrompida(page)).toContainText('Este pedido foi enviado, e a resposta não chegou. Retomar confere se ele entrou, e nada entra duas vezes.');
+  segurar(loja.desvios, 'pedidos');
   await tocar(page, 'Retomar');
-  await expect(page.getByText('a resposta não chegou. Toque em Receber')).toBeVisible();
-  await page.reload();
+  await expect(page.getByText('Enviando…')).toBeVisible();
+  await page.reload(); // in the middle of sending
   loja.desvios = {};
   await tocar(page, 'Retomar');
   await expect(painel(page)).toContainText('Pedido 48A receber');
@@ -360,6 +360,7 @@ test('a entrega que ficou sem resposta é procurada entre os pedidos do cliente:
   }
   loja.desvios = {};
   await expect(janela(page)).toHaveCount(0);
+  await expect(botao(page, 'Repetir último pedido')).toBeEnabled(); // it did not go in, so it may be asked again
   await expect(painel(page)).toContainText(NAS_FLORES);
   await tocar(page, ['Receber R$ 30,00', 'Pix'], { certo: 'Pedido 48 pago em Pix e enviado para a cozinha.' });
   expect(loja.pedidos).toHaveLength(1);
