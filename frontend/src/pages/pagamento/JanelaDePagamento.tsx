@@ -61,41 +61,32 @@ function Divisao({ total, conferir, recusar, voltar }: DaFase) {
   );
 }
 
-type Props = { title: string; total: number; open: boolean; caixaFechado?: boolean; receber: (partes: Parte[]) => Promise<void>; onClose: (mexeu: boolean) => void };
+type Props = { title: string; total: number; open: boolean; caixaFechado?: boolean; receber: (partes: Parte[]) => Promise<void>; onClose: () => void };
 type Estado = { fase: 'abrir' | 'formas' | 'troco' | 'dividir' | null; aConferir: Parte[] | null; abriu: string | null };
 const INICIO: Estado = { fase: null, aConferir: null, abriu: null };
 
 /**
  * How an order is paid, wherever it comes from. The window knows the `total` and hands over the parts: `receber` does the rest, which may be to register the order and then pay it, and closes the window (`open`) when it ends.
  * What it throws decides what comes next. With a status from 400 to 499 nothing was received: its sentence is shown and the person chooses again. With any other, nobody knows: the window only offers to call `receber` again with the same parts, so each step of it has to be one that the API recognizes when repeated.
- * Without an open register, which whoever uses it may already know (`caixaFechado`) or the API may say, the same window opens it and comes back. `onClose` says whether something was sent: then what is behind the window may be old.
+ * Without an open register, which whoever uses it may already know (`caixaFechado`) or the API may say, the same window opens it and comes back. After `onClose` what is behind the window may be old, so it is fetched again.
  */
 export function JanelaDePagamento({ title, total, open, caixaFechado = false, receber, onClose }: Props) {
   const envio = useEnvio();
   const [{ fase, aConferir, abriu }, setEstado] = useState(INICIO);
   const mudar = (parte: Partial<Estado>) => setEstado((antes) => ({ ...antes, ...parte }));
-  const recomecar = () => { setEstado(INICIO); return envio.limpar(); };
+  const recomecar = () => { setEstado(INICIO); envio.limpar(); };
   const primeira = total ? 'formas' : 'dividir';
   const atual = fase ?? (caixaFechado ? 'abrir' : primeira);
-
-  const concluir = (partes: Parte[]) => envio.enviar(async () => {
-    try {
-      await receber(partes);
-      recomecar();
-    } catch (falha) {
-      // The same number says that the register is closed and that the order was already paid. Who knows is the register.
-      const fechado = falha instanceof ErroDaApi && falha.status === 409 && (await verCaixa().catch(() => undefined)) === null;
-      mudar({ aConferir: null, ...(fechado && { fase: 'abrir', abriu: null }) });
-      throw falha;
-    }
-  }, 'Não sabemos se o pagamento entrou.');
-  const daFase: DaFase = {
-    total, recusar: envio.recusar, voltar: () => { envio.recusar(null); mudar({ fase: primeira }); },
-    conferir: (partes) => (pareceErrado(total, partes) ? mudar({ aConferir: partes }) : void concluir(partes)),
-  };
-
+  const concluir = (partes: Parte[]) => envio.enviar(() => receber(partes).then(recomecar, async (falha) => {
+    // The same number says that the register is closed and that the order was already paid. Who knows is the register.
+    const fechado = falha instanceof ErroDaApi && falha.status === 409 && (await verCaixa().catch(() => undefined)) === null;
+    mudar({ aConferir: null, ...(fechado && { fase: 'abrir', abriu: null }) });
+    throw falha;
+  }), 'Não sabemos se o pagamento entrou.');
+  const conferir = (partes: Parte[]) => (pareceErrado(total, partes) ? mudar({ aConferir: partes }) : void concluir(partes));
+  const daFase = { total, conferir, recusar: envio.recusar, voltar: () => { envio.recusar(null); mudar({ fase: primeira }); } };
   return (
-    <MoneyDialog title={title} open={open} step={`${atual} ${aConferir !== null}`} sent={envio} onClose={() => onClose(recomecar())}>
+    <MoneyDialog title={title} open={open} step={`${atual} ${aConferir !== null}`} sent={envio} onClose={() => { recomecar(); onClose(); }}>
       <AmountDisplay label="Total" cents={total} />
       <Notice tone="success" message={abriu} />
       {aConferir && (

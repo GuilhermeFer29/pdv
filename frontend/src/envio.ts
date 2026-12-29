@@ -12,10 +12,10 @@ export type Envio = ReturnType<typeof useEnvio>;
  */
 export function useEnvio() {
   const [estado, setEstado] = useState(PARADO);
-  const [ocupado, mexeu] = [useRef(false), useRef(false)];
+  const ocupado = useRef(false);
   const enviar = async (acao: Acao, seSePerder: string) => {
     if (ocupado.current) return;
-    ocupado.current = mexeu.current = true;
+    ocupado.current = true;
     setEstado((antes) => ({ ...antes, enviando: true, recusa: null }));
     const depois = await acao().then(() => PARADO, (causa): Estado => {
       const { status, message } = lerFalha(causa);
@@ -25,12 +25,5 @@ export function useEnvio() {
     ocupado.current = false;
     setEstado(depois);
   };
-  /** Starts over, and says whether something was sent since the last time: then what is behind the window may be old. */
-  const limpar = () => {
-    const houve = mexeu.current;
-    mexeu.current = false;
-    setEstado(PARADO);
-    return houve;
-  };
-  return { ...estado, enviar, recusar: (recusa: string | null) => setEstado((antes) => ({ ...antes, recusa })), limpar };
+  return { ...estado, enviar, recusar: (recusa: string | null) => setEstado((antes) => ({ ...antes, recusa })), limpar: () => setEstado(PARADO) };
 }

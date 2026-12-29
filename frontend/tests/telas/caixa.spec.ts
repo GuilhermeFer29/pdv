@@ -1,6 +1,6 @@
 import { expect, type Page } from '@playwright/test';
-import { abrir, ABERTO, aReceber, AGORA, conferirPassos, mostra, naoDeu, naoSabe, test, tocar, VAZIA } from './caixa';
-import { botao, campo, conferirTela, deuCerto, janela, linhas, segurar, SEM_CONEXAO, teclar, titulo } from './cadastro';
+import { abrir, ABERTO, aReceber, AGORA, conferirPassos, ler, test, tocar, VAZIA } from './caixa';
+import { botao, campo, conferirTela, janela, linhas, segurar, SEM_CONEXAO, teclar } from './cadastro';
 import { DONO, recusa } from './simulacao';
 
 const [SANGRIA, SUPRIMENTO] = ['Tirar dinheiro do caixa (sangria)', 'Pôr dinheiro no caixa (suprimento)'];
@@ -13,13 +13,13 @@ for (const width of [1366, 1024]) {
     await abrir(page, DONO);
     await conferirTela(page, page.locator('body'), ['Fechar caixa']);
     if (width === 1366) await page.screenshot({ path: '../docs/telas/caixa.png', animations: 'disabled' });
-    await conferirPassos(page, [[SANGRIA, '5', 'Tirar R$ 0,05 do caixa'], 'Tirar R$ 0,05 do caixa'], [['Fechar', 'Fechar caixa'], 'Continuar com R$ 0,00'], [['Continuar com R$ 0,00'], 'Fechar caixa com R$ 0,00'], [['Fechar caixa com R$ 0,00']]);
+    await conferirPassos(page, [[SANGRIA, '5', 'Tirar R$ 0,05 do caixa'], 'Tirar R$ 0,05 do caixa'], [['Fechar', 'Fechar caixa'], 'Continuar com R$ 0,00'], ['Continuar com R$ 0,00', 'Fechar caixa com R$ 0,00'], ['Fechar caixa com R$ 0,00']);
     await expect(conta(page)).toHaveCount(13);
     loja.pedidos = [];
     await tocar(page, 'Fechar');
-    await expect(page.getByText(FECHADO)).toBeVisible();
+    for (const frase of [FECHADO, VAZIA]) await expect(page.getByText(frase)).toBeVisible();
     await conferirTela(page, page.locator('body'), ['Abrir caixa']);
-    await conferirPassos(page, [['Abrir caixa'], 'Abrir caixa com R$ 0,00']);
+    await conferirPassos(page, ['Abrir caixa', 'Abrir caixa com R$ 0,00']);
   });
 }
 
@@ -30,75 +30,54 @@ test('fechado, o botão pergunta quanto há na gaveta e abre; aberto, a tela diz
   await expect(botao(page, SANGRIA)).toHaveCount(0);
   await botao(page, 'Abrir caixa').press('Enter');
   await teclar(page, '10000', 'Enter');
-  await deuCerto(page, 'Caixa aberto por Davi Reis, com R$ 100,00 na gaveta.');
+  await ler(page, { certo: 'Caixa aberto por Davi Reis, com R$ 100,00 na gaveta.' });
   await expect(botao(page, 'Fechar caixa')).toBeFocused();
   await expect(page.locator('dl > div')).toHaveText(['Aberto por Davi Reis28/12/2026 às 08:02', 'Dinheiro na gaveta ao abrirR$ 100,00']);
 
   Object.assign(loja, { caixa: null, desvios: { 'caixa/abrir': 'gravou e caiu' } });
   await page.reload();
-  await tocar(page, 'Abrir caixa', '5', '0', '00', 'Abrir caixa com R$ 50,00');
-  await naoSabe(page, 'Não sabemos se o caixa abriu.');
+  await tocar(page, ['Abrir caixa', '5', '0', '00', 'Abrir caixa com R$ 50,00'], { duvida: 'Não sabemos se o caixa abriu.' });
   loja.desvios = {};
-  await tocar(page, 'Tentar de novo');
-  await deuCerto(page, 'Caixa aberto por Davi Reis, com R$ 50,00 na gaveta.');
+  await tocar(page, 'Tentar de novo', { certo: 'Caixa aberto por Davi Reis, com R$ 50,00 na gaveta.' });
   expect(loja.enviados).toEqual([10_000, 5000, 5000].map((fundo_centavos) => ['caixa/abrir', { fundo_centavos }]));
-});
-
-test('os pedidos a receber dizem o número, para quem, há quanto tempo e o valor, e o tempo anda sozinho', async ({ page, loja }) => {
-  await page.clock.install({ time: AGORA });
-  await abrir(page);
-  await expect(aReceber(page)).toHaveText(['Pedido 9Retirada3 diasR$ 23,50Receber', 'Pedido 47Maria Lima2 h 5 minR$ 1.234,50Receber', 'Pedido 48João · Mesa 48 minR$ 51,00Receber']);
-  await page.clock.runFor(60_000);
-  await expect(aReceber(page).last()).toContainText('9 min');
-  loja.pedidos = [];
-  await page.reload();
-  await expect(page.getByText(VAZIA)).toBeVisible();
 });
 
 test('a sangria e o suprimento pedem o valor e o motivo, pelo toque e pelo teclado, e uma recusa guarda o que foi digitado', async ({ page, loja }) => {
   await abrir(page);
-  await tocar(page, SANGRIA, 'Tirar R$ 0,00 do caixa');
-  await naoDeu(page, 'Digite o valor no teclado ao lado.');
-  await tocar(page, '9', '0', '00', 'Tirar R$ 90,00 do caixa');
+  await tocar(page, [SANGRIA, 'Tirar R$ 0,00 do caixa'], { errado: 'Digite o valor no teclado ao lado.' });
+  await tocar(page, ['9', '0', '00', 'Tirar R$ 90,00 do caixa']);
   await expect(campo(page, 'Motivo')).toHaveAccessibleDescription('Escreva o motivo, como “compra de gelo”.');
   await expect(campo(page, 'Motivo')).toBeFocused();
   await teclar(page, '2 sacos de gelo');
   loja.desvios['caixa/movimentos'] = recusa(422, 'A sangria não foi gravada: não há esse dinheiro na gaveta.');
-  await tocar(page, 'Tirar R$ 90,00 do caixa');
-  await naoDeu(page, 'A sangria não foi gravada: não há esse dinheiro na gaveta.');
+  await tocar(page, 'Tirar R$ 90,00 do caixa', { errado: 'A sangria não foi gravada: não há esse dinheiro na gaveta.' });
   loja.desvios = {};
-  await tocar(page, 'Apagar o último algarismo', 'Tirar R$ 9,00 do caixa');
-  await deuCerto(page, 'Sangria registrada: R$ 9,00.');
+  await tocar(page, ['Apagar o último algarismo', 'Tirar R$ 9,00 do caixa'], { certo: 'Sangria registrada: R$ 9,00.' });
   await expect(botao(page, SANGRIA)).toBeFocused();
   await botao(page, SUPRIMENTO).press('Enter');
   await teclar(page, '2000', 'Tab', 'troco 2', 'Enter');
-  await deuCerto(page, 'Suprimento registrado: R$ 20,00.');
+  await ler(page, { certo: 'Suprimento registrado: R$ 20,00.' });
   const enviados = loja.enviados.map(([, corpo]) => corpo as { identificador: string });
   expect(enviados.map(({ identificador, ...resto }) => Object.values(resto))).toEqual([['sangria', 9000, '2 sacos de gelo'], ['sangria', 900, '2 sacos de gelo'], ['suprimento', 2000, 'troco 2']]);
   expect(new Set(enviados.map(({ identificador }) => identificador)).size, 'outro conteúdo é outro movimento').toBe(3);
 });
 
 test('uma sangria sem resposta vai de novo igual, mesmo depois de fechar a janela, e a próxima é outra', async ({ page, loja }) => {
+  const duvida = 'Não sabemos se a sangria de R$ 50,00 entrou.';
   await abrir(page);
-  await tocar(page, SANGRIA, '5', '0', '00');
+  await tocar(page, [SANGRIA, '5', '0', '00']);
   await campo(page, 'Motivo').fill('gás');
   loja.desvios['caixa/movimentos'] = 'gravou e caiu';
-  for (const nome of ['Tirar R$ 50,00 do caixa', SANGRIA]) {
-    await tocar(page, nome);
-    await naoSabe(page, 'Não sabemos se a sangria de R$ 50,00 entrou.');
-    if (nome !== SANGRIA) await tocar(page, 'Fechar');
-  }
+  await tocar(page, 'Tirar R$ 50,00 do caixa', { duvida });
+  await tocar(page, ['Fechar', SANGRIA], { duvida });
   // Refused, it did not enter: the content is still there and, unchanged, keeps its number.
   loja.desvios['caixa/movimentos'] = recusa(409, 'O caixa está fechado, e nada foi gravado.');
-  await tocar(page, 'Tentar de novo');
-  await naoDeu(page, 'O caixa está fechado, e nada foi gravado.');
+  await tocar(page, 'Tentar de novo', { errado: 'O caixa está fechado, e nada foi gravado.' });
   loja.desvios = {};
-  await tocar(page, 'Tirar R$ 50,00 do caixa');
-  await deuCerto(page, 'Sangria registrada: R$ 50,00.');
+  await tocar(page, 'Tirar R$ 50,00 do caixa', { certo: 'Sangria registrada: R$ 50,00.' });
   expect(loja.enviados).toEqual(Array(3).fill(loja.enviados[0]));
-  await tocar(page, SANGRIA);
+  await tocar(page, SANGRIA, { valores: { Valor: 'R$ 0,00' } });
   await expect(campo(page, 'Motivo')).toHaveValue('');
-  await mostra(page, { Valor: 'R$ 0,00' });
 });
 
 test('fechar: a pessoa digita o que contou, vê o que vai acontecer e confirma, e só então lê a diferença e a conta', async ({ page, loja }) => {
@@ -119,16 +98,16 @@ test('fechar: a pessoa digita o que contou, vê o que vai acontecer e confirma, 
     ]);
     await teclar(page, 'Escape');
     await expect(page.getByText(FECHADO)).toBeVisible();
-    await expect(titulo(page)).toBeFocused();
+    await expect(botao(page, 'Abrir caixa')).toBeFocused();
   }
   expect(loja.enviados).toEqual([28_200, 27_500, 28_000].map((contado_centavos) => ['caixa/fechar', { caixa_id: 7, contado_centavos }]));
 });
 
 test('um fechamento sem resposta vai de novo igual, "Contar de novo" guarda o valor, e o caixa que outro fechou aparece fechado', async ({ page, loja }) => {
+  const OUTRO_VALOR = 'Este caixa já foi fechado com outro valor contado, e nada mudou.';
   await abrir(page);
   loja.desvios['caixa/fechar'] = 'gravou e caiu';
-  await tocar(page, 'Fechar caixa', '2', '8', '1', '00', 'Continuar com R$ 281,00', 'Contar de novo', 'Continuar com R$ 281,00', 'Fechar caixa com R$ 281,00');
-  await naoSabe(page, 'Não sabemos se o caixa fechou.');
+  await tocar(page, ['Fechar caixa', '2', '8', '1', '00', 'Continuar com R$ 281,00', 'Contar de novo', 'Continuar com R$ 281,00', 'Fechar caixa com R$ 281,00'], { duvida: 'Não sabemos se o caixa fechou.' });
   const soltar = segurar(loja.desvios, 'caixa/fechar');
   await tocar(page, 'Tentar de novo');
   await teclar(page, 'Escape');
@@ -138,21 +117,23 @@ test('um fechamento sem resposta vai de novo igual, "Contar de novo" guarda o va
 
   loja.caixa = ABERTO;
   await page.reload();
-  await tocar(page, 'Fechar caixa', 'Continuar com R$ 0,00');
-  Object.assign(loja, { caixa: null, desvios: { 'caixa/fechar': recusa(409, 'Este caixa já foi fechado com outro valor contado, e nada mudou.') } });
-  await tocar(page, 'Fechar caixa com R$ 0,00');
-  await naoDeu(page, 'Este caixa já foi fechado com outro valor contado, e nada mudou.');
+  await tocar(page, ['Fechar caixa', 'Continuar com R$ 0,00']);
+  Object.assign(loja, { caixa: null, desvios: { 'caixa/fechar': recusa(409, OUTRO_VALOR) } });
+  await tocar(page, 'Fechar caixa com R$ 0,00', { errado: OUTRO_VALOR });
   await tocar(page, 'Fechar');
   await expect(page.getByText(FECHADO)).toBeVisible();
 });
 
-test('o dono vê os últimos fechamentos e abre a conta inteira de um; o atendente não vê nem pede; sem os dados, ninguém abre nem fecha', async ({ page, loja }) => {
+test('os pedidos a receber dizem o número, para quem, há quanto tempo, que anda sozinho, e o valor; só o dono vê e pede os últimos fechamentos, e abre a conta de um', async ({ page, loja }) => {
   const pedidas: string[] = [];
-  page.on('request', (pedida) => pedidas.push(new URL(pedida.url()).pathname));
+  page.on('request', (pedida) => pedidas.push(pedida.url()));
+  await page.clock.install({ time: AGORA });
   await abrir(page);
-  await expect(aReceber(page)).toHaveCount(3);
+  await expect(aReceber(page)).toHaveText(['Pedido 9Retirada3 diasR$ 23,50Receber', 'Pedido 47Maria Lima2 h 5 minR$ 1.234,50Receber', 'Pedido 48João · Mesa 48 minR$ 51,00Receber']);
+  await page.clock.runFor(60_000);
+  await expect(aReceber(page).last()).toContainText('9 min');
   await expect(page.getByText('Últimos fechamentos')).toHaveCount(0);
-  expect(pedidas).not.toContain('/api/caixas');
+  expect(pedidas.filter((url) => url.endsWith('/api/caixas'))).toEqual([]);
 
   await abrir(page, DONO);
   await expect(linhas(page)).toHaveText(['Faltou R$ 5,00', 'Sobrou R$ 2,00', 'Bateu'].map((resultado) => `28/12/2026 às 19:30Ana SouzaDavi Reis${resultado}`));
@@ -162,8 +143,9 @@ test('o dono vê os últimos fechamentos e abre a conta inteira de um; o atenden
   await expect(conta(page)).toHaveCount(13);
   await teclar(page, 'Escape');
   await expect(linhas(page).nth(1).getByRole('button')).toBeFocused();
+  // Without the answer nobody knows whether it is open: there is nothing to open or to close.
   loja.desvios.caixa = null;
   await page.reload();
-  await naoDeu(page, SEM_CONEXAO);
+  await ler(page, { errado: SEM_CONEXAO });
   await expect(botao(page, /^(Abrir|Fechar) caixa$/)).toHaveCount(0);
 });

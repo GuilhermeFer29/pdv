@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { pagarPedido, verComoAtendente, verComoDono, type Fechamento, type Movimento, type Pedido } from '../../api/caixa';
-import { useCadastro } from '../../cadastro';
+import { focarTitulo, useCadastro } from '../../cadastro';
 import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
 import { Dialog } from '../../components/Dialog';
@@ -25,10 +25,7 @@ const VOLTA_DO_RELOGIO = 30_000;
 /** The orders that nobody paid, the oldest first, as the API sends them: the number, for whom, how long ago and the value. */
 function AReceber({ pedidos, onReceive }: { pedidos: readonly Pedido[]; onReceive: (pedido: Pedido) => void }) {
   const [agora, setAgora] = useState(Date.now);
-  useEffect(() => {
-    const relogio = setInterval(() => setAgora(Date.now()), VOLTA_DO_RELOGIO);
-    return () => clearInterval(relogio);
-  }, []);
+  useEffect(() => { const relogio = setInterval(() => setAgora(Date.now()), VOLTA_DO_RELOGIO); return () => clearInterval(relogio); }, []);
   if (!pedidos.length) return <p className="text-text-muted">Nenhum pedido a receber. O que ficar para pagar depois aparece aqui.</p>;
   return (
     <ul aria-label="Pedidos a receber">
@@ -49,46 +46,42 @@ type Janela = { qual?: 'abrir' | 'fechar' | Movimento['tipo']; pedido?: Pedido; 
 
 /** The register of the store: open, with what comes in and goes out of the drawer, or closed. One window at a time, and none when `janela` is empty. */
 export function Caixa() {
-  const tela = useCadastro(useSessao().sessao?.perfil === 'dono' ? verComoDono : verComoAtendente);
+  const dono = useSessao().sessao?.perfil === 'dono';
+  const tela = useCadastro(dono ? verComoDono : verComoAtendente);
   const { caixa, aReceber, fechamentos } = tela.dados ?? SEM_DADOS;
   const [{ qual, pedido, conta }, setJanela] = useState<Janela>({});
   const abertura = useEnvio();
   const abrir = (nova: Janela) => { tela.avisar(null); setJanela(nova); };
-  const fechar = (mexeu = false) => { setJanela({}); if (mexeu) tela.recarregar(); };
+  const fechar = () => { setJanela({}); void tela.atualizar(); }; // whoever closes it without knowing what came of it finds what the API has
   const terminar = (aviso: string) => { setJanela({}); tela.avisar(aviso); };
+  useEffect(() => { if (document.activeElement === document.body) focarTitulo(); }, [tela.dados]); // the order that had the focus may be gone
   return (
     <>
       <Page title="Caixa" {...tela.pagina} footer={<Button variant="primary" onClick={() => abrir({ qual: caixa ? 'fechar' : 'abrir' })}>{caixa ? 'Fechar caixa' : 'Abrir caixa'}</Button>}>
         {caixa ? (
           <Card title="Caixa aberto">
-            <Linhas linhas={[[`Aberto por ${caixa.aberto_por}`, formatarMomento(caixa.aberto_em)], ['Dinheiro na gaveta ao abrir', formatarDinheiro(caixa.fundo_centavos)]]} />
+            <Linhas linhas={[[`Aberto por ${caixa.aberto_por}`, formatarMomento(caixa.aberto_em)], ['Dinheiro na gaveta ao abrir', caixa.fundo_centavos]]} />
             <div className="mt-lg flex flex-wrap gap-sm">{TIPOS_DE_MOVIMENTO.map((tipo) => <Button key={tipo} onClick={() => abrir({ qual: tipo })}>{MOVIMENTOS[tipo].titulo}</Button>)}</div>
           </Card>
         ) : <p>O caixa está fechado. Conte o dinheiro que já está na gaveta e toque em Abrir caixa.</p>}
         <Card title="Pedidos a receber"><AReceber pedidos={aReceber} onReceive={(cada) => abrir({ pedido: cada })} /></Card>
-        {fechamentos.length > 0 && (
+        {dono && (
           <Card title="Últimos fechamentos">
-            <Table label="Últimos fechamentos" empty="" rows={fechamentos} rowKey={({ id }) => id} onOpen={(cada) => abrir({ conta: cada })}
+            <Table label="Últimos fechamentos" empty="Nenhum caixa foi fechado ainda. O primeiro fechamento aparece aqui." rows={fechamentos} rowKey={({ id }) => id} onOpen={(cada) => abrir({ conta: cada })}
               columns={[
-                { header: 'Fechado em', cell: ({ fechado_em }) => <span className="t-number">{formatarMomento(fechado_em)}</span> },
-                { header: 'Abriu', cell: ({ aberto_por }) => aberto_por },
-                { header: 'Fechou', cell: ({ fechado_por }) => fechado_por },
-                { header: 'Diferença', cell: ({ diferenca_centavos }) => contarDiferenca(diferenca_centavos), numeric: true },
+                { header: 'Fechado em', cell: ({ fechado_em }) => <span className="t-number">{formatarMomento(fechado_em)}</span> }, { header: 'Abriu', cell: ({ aberto_por }) => aberto_por },
+                { header: 'Fechou', cell: ({ fechado_por }) => fechado_por }, { header: 'Diferença', cell: ({ diferenca_centavos }) => contarDiferenca(diferenca_centavos), numeric: true },
               ]} />
           </Card>
         )}
       </Page>
-      <MoneyDialog title="Abrir caixa" open={qual === 'abrir'} sent={abertura} onClose={() => fechar(abertura.limpar())}>
-        <AbrirCaixa envio={abertura} onOpen={async (aviso) => { await tela.atualizar(); abertura.limpar(); terminar(aviso); }} />
+      <MoneyDialog title="Abrir caixa" open={qual === 'abrir'} sent={abertura} onClose={() => { abertura.limpar(); fechar(); }}>
+        <AbrirCaixa envio={abertura} onOpen={async (aviso) => { await tela.atualizar(); terminar(aviso); }} />
       </MoneyDialog>
       {TIPOS_DE_MOVIMENTO.map((tipo) => <JanelaDeMovimento key={tipo} tipo={tipo} open={qual === tipo} onDone={terminar} onClose={fechar} />)}
       <JanelaDeFechamento caixa={caixa?.id ?? 0} aReceber={aReceber.length} open={qual === 'fechar'} onClose={fechar} />
       <JanelaDePagamento title={`Receber pedido ${pedido?.numero}`} total={pedido?.total_centavos ?? 0} open={pedido !== undefined} caixaFechado={!caixa} onClose={fechar}
-        receber={async (partes) => {
-          const pago = await pagarPedido(pedido!.id, partes);
-          await tela.atualizar();
-          terminar(contarPagamento(pago));
-        }} />
+        receber={async (partes) => { const pago = await pagarPedido(pedido!.id, partes); await tela.atualizar(); terminar(contarPagamento(pago)); }} />
       <Dialog wide title={`Fechamento de ${conta && formatarMomento(conta.fechado_em)}`} open={conta !== undefined} onClose={() => conta && fechar()}>{conta && <Conta conta={conta} />}</Dialog>
     </>
   );

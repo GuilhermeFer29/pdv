@@ -12,11 +12,9 @@ type PorForma = Record<`${Forma | `devolvido_${Forma}`}_centavos`, number>;
 export interface Fechamento extends Caixa, PorForma {
   fechado_em: string; fechado_por: string; contado_centavos: number; esperado_centavos: number; diferenca_centavos: number; sangrias_centavos: number; suprimentos_centavos: number; pedidos_a_receber: number;
 }
-/** `identificador` is made here: sent again, the API answers with what it already has. */
 export interface Movimento { identificador: string; tipo: 'sangria' | 'suprimento'; valor_centavos: number; motivo: string }
 
-/** The open register, or `null`. */
-export const verCaixa = () => api<Caixa | null>('/caixa');
+export const verCaixa = () => api<Caixa | null>('/caixa'); // `null` when none is open
 /** What the screen shows. Only the owner may ask for the last closings. */
 const verTudo = (dono: boolean) => async () => {
   const [caixa, aReceber, fechamentos] = await Promise.all([verCaixa(), api<Pedido[]>('/pedidos/a-receber'), dono ? api<Fechamento[]>('/caixas') : []]);
@@ -30,6 +28,7 @@ export const abrirCaixa = (fundo_centavos: number) => api<Caixa>('/caixa/abrir',
   if (aberto) return aberto;
   throw falha;
 });
+/** The API answers a repeated `identificador` with what it already has. */
 export const moverDinheiro = (movimento: Movimento) => api('/caixa/movimentos', { corpo: movimento });
 /** The number of the register goes along: sent again, it does not close the next one. */
 export const fecharCaixa = (caixa_id: number, contado_centavos: number) => api<Fechamento>('/caixa/fechar', { corpo: { caixa_id, contado_centavos } });

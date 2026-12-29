@@ -26,8 +26,7 @@ export function lerSessao(): Sessao | null {
 /** Leaving by the button writes "null", and a session that the API refused is erased: this is how the other tabs tell one from the other. */
 export const guardarSessao = (sessao: Sessao | null): void => localStorage.setItem(CHAVE_DA_SESSAO, JSON.stringify(sessao));
 
-/** How long to wait for an answer, in milliseconds. A connection that hangs is as good as lost, and who has a line of people cannot wait for the browser to give up. */
-const ESPERA = 15_000;
+const ESPERA = 15_000; // milliseconds: a connection that hangs is as good as lost, and who has a line of people cannot wait for the browser to give up
 
 /** The sentence for the person. The API writes its own; a list of refused fields is in the English of the library, and what is not JSON did not come from the API. */
 function escreverErro(dados: unknown): string {

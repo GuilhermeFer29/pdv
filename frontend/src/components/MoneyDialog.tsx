@@ -8,20 +8,21 @@ type Props = { title: string; open: boolean; step?: string; sent: Envio; onClose
 
 /**
  * A window that sends money. While it sends, nothing in it answers and it does not close. When the answer is lost it only offers to send the same thing again. What the API refused stays above the content, which is as it was.
- * After each touch in a button, each new `step` and each send, the focus goes to the content itself, or to its field with an error. There Enter finishes what is being typed, and a barcode reader, which presses Enter wherever the focus is, never presses a button by accident. An Enter held down counts once.
+ * After each touch in a button, each new `step` and each send, the focus goes to the keypad, where the digits type and Enter finishes, or to the content itself. So a barcode reader, which presses Enter wherever the focus is, never presses a button by accident. An Enter held down counts once.
  * Whoever closes it gives the focus back to what opened it or, if that is gone, to the title of the screen. The content only exists while the window is open.
  */
 export function MoneyDialog({ title, open, step, sent: { enviando, recusa, duvida, repetir }, onClose, children }: Props) {
   const ref = useRef<HTMLDivElement>(null);
+  const focus = (what: string) => (ref.current?.querySelector<HTMLElement>(`${what}:not([inert] *)`) ?? ref.current)?.focus();
   useEffect(() => {
-    const [content, focused] = [ref.current!, document.activeElement];
-    if (open) (content.querySelector<HTMLElement>('[aria-invalid="true"]') ?? content).focus();
-    else if (focused === document.body || content.contains(focused)) focarTitulo();
+    const [content, focused] = [ref.current, document.activeElement];
+    if (open) focus(content?.querySelector('[aria-invalid="true"]') ? '[aria-invalid="true"]' : '[role="group"]');
+    else if (focused === document.body || content?.contains(focused)) focarTitulo();
   }, [open, step, enviando, duvida]);
   return (
     <Dialog wide title={title} open={open} onClose={() => { if (open && !enviando) onClose(); }}>
       <div ref={ref} tabIndex={-1} className="grid min-w-0 gap-lg outline-none"
-        onClick={({ target }) => { if ((target as Element).closest('button')) ref.current?.focus(); }} onKeyDownCapture={(event) => { if (event.key === 'Enter' && event.repeat) event.preventDefault(); }}>
+        onClick={({ target }) => { if ((target as Element).closest('button')) focus('[role="group"]'); }} onKeyDownCapture={(event) => { if (event.key === 'Enter' && event.repeat) { event.preventDefault(); event.stopPropagation(); } }}>
         <Notice tone="failure" message={recusa} />
         <Notice tone="warning" message={duvida} action={repetir && !enviando ? { label: 'Tentar de novo', onClick: repetir } : undefined} />
         <div hidden={duvida !== null} inert={enviando || duvida !== null} className="grid gap-lg">{open && children}</div>
