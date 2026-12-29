@@ -1,7 +1,7 @@
 import { Badge } from './Badge';
 
 // The tone of the badge and the word of each state of an order in the queue. In DESIGN.md, ready is full green and late is yellow.
-const STATUSES = { preparing: ['ok', 'Preparando'], late: ['late', 'Atrasado'], ready: ['ready', 'Pronto'] } as const;
+export const STATUSES = { preparing: ['ok', 'Preparando'], late: ['late', 'Atrasado'], ready: ['ready', 'Pronto'] } as const;
 
 type Props = { number: number; label: string; minutes: number; status: keyof typeof STATUSES; onOpen: () => void };
 

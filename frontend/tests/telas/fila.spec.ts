@@ -1,0 +1,417 @@
+import { expect, type Page } from '@playwright/test';
+import { ABERTO, ler, tocar } from './caixa';
+import { botao, campo, conferirTela, deuCerto, janela, linhas, segurar, SEM_CONEXAO, teclar, titulo } from './cadastro';
+import { abrir, CANCELADO, DIVIDIDO, ENTREGA, FRASES, PAGO, pedido, SENHA_DO_DONO, test } from './fila';
+import { FORA_DO_AR, recusa } from './simulacao';
+
+const POR_ORDEM = ['Pedido 45Sem nomeBalcão11 minPronto', 'Pedido 42Maria LimaEntrega19 minAtrasadoA receber', 'Pedido 48João · Mesa 4Balcão8 minPreparandoA receber', 'Pedido 47CaioRetirada3 minPreparando'];
+const linha = (page: Page, numero: number) => botao(page, new RegExp(`^Pedido ${numero} `));
+const abrirPedido = async (page: Page, numero: number) => {
+  await linha(page, numero).tap();
+  await expect(janela(page).getByRole('heading', { level: 2 })).toHaveText(`Pedido ${numero}`);
+  await expect(janela(page).getByText('Total')).toBeVisible();
+};
+const acoes = (page: Page) => janela(page).getByRole('button').filter({ hasNotText: 'Fechar' });
+const selos = (page: Page) => janela(page).locator('.rounded-full');
+const passar = (page: Page, segundos: number) => page.clock.runFor(segundos * 1000);
+const preencher = async (page: Page, motivo: string, feito: string, senha?: string) => {
+  await campo(page, 'Motivo do cancelamento').fill(motivo);
+  await janela(page).getByRole('radio', { name: feito }).check();
+  if (senha) await campo(page, 'Senha do dono').fill(senha);
+};
+
+for (const width of [1366, 1024]) {
+  test(`em ${width} px, a fila com 20 pedidos, cada passo do pedido e o dia cumprem as regras do design, com no máximo um botão verde`, async ({ page, loja }) => {
+    const conferir = (verdes: string[]) => conferirTela(page, page.locator('body'), verdes);
+    const naTela = async (...nomes: string[]) => { for (const nome of nomes) await expect(botao(janela(page), nome)).toBeInViewport({ ratio: 1 }); };
+    await page.setViewportSize({ width, height: 768 });
+    await page.clock.resume(); // the check of accessibility waits by the clock of the page
+    const muitos = Array.from({ length: 12 }, () => ENTREGA.itens).flat();
+    loja.pedidos.push(...Array.from({ length: 16 }, (_, i) => pedido(20 + i, 18 - i, { nome: ['Ana', 'Beto', 'Condomínio Residencial Jardim das Flores do Campo'][i % 3], ...(i % 2 && PAGO) })), pedido(12, 90, { ...CANCELADO, ...PAGO }));
+    await abrir(page);
+    await expect(linhas(page)).toHaveCount(20);
+    await conferir(['Pronto']);
+    if (width === 1366) await page.screenshot({ path: '../docs/telas/fila.png', animations: 'disabled' });
+    // With many items the window scrolls, and the total and the buttons stay in sight.
+    loja.pedidos[2]!.itens = muitos;
+    await abrirPedido(page, 42);
+    await naTela('Cancelar pedido 42', 'Pronto', 'Entregue', 'Receber R$ 51,00');
+    for (const nome of ['Pronto', 'Entregue', 'Receber R$ 51,00']) await expect(botao(janela(page), nome)).toHaveCSS('height', '64px');
+    await conferir(['Pronto', 'Receber R$ 51,00']);
+    await tocar(page, 'Entregue');
+    await conferir(['Pronto', 'Receber R$ 51,00']);
+    await tocar(page, 'Fechar');
+    await abrirPedido(page, 47);
+    if (width === 1366) await page.screenshot({ path: '../docs/telas/fila-pedido.png', animations: 'disabled' });
+    await conferir(['Pronto', 'Pronto']);
+    await tocar(page, ['Cancelar pedido 47', 'Cancelar pedido 47']);
+    await preencher(page, 'Cliente desistiu', 'Não foi feito', 'outra');
+    await tocar(page, 'Cancelar pedido 47', { errado: FRASES.senhaErrada });
+    await naTela('Voltar ao pedido', 'Cancelar pedido 47');
+    await conferir(['Pronto']);
+    await tocar(page, 'Fechar');
+    await page.getByRole('radio', { name: 'Hoje' }).check();
+    await expect(linhas(page)).toHaveCount(21);
+    loja.desvios = { 'GET pedidos': null };
+    await passar(page, 30);
+    await expect(page.getByText('Sem resposta do sistema')).toBeVisible();
+    await conferir(['Pronto']);
+  });
+}
+
+test('os pedidos abertos aparecem na ordem da API, com número, para quem, tipo, minutos, estado e se falta receber', async ({ page, loja }) => {
+  await abrir(page);
+  await expect(linhas(page)).toHaveText(POR_ORDEM);
+  loja.pedidos = [];
+  await passar(page, 3);
+  await expect(page.getByText('Nenhum pedido na fila. O próximo aparece aqui.')).toBeVisible();
+});
+
+test('a cada 3 segundos a fila anda sem mexer no foco nem na janela aberta, para com a aba escondida e volta na hora', async ({ page, loja }) => {
+  await abrir(page);
+  await linha(page, 47).focus();
+  Object.assign(loja.pedidos[3]!, { preparo: 'pronto', minutos: 30 });
+  await page.waitForLoadState('networkidle');
+  const antes = loja.lidos.length;
+  await passar(page, 2.9);
+  await expect(linhas(page).first()).toHaveText(POR_ORDEM[0]!);
+  await passar(page, 0.1);
+  await expect(linhas(page).first()).toHaveText('Pedido 47CaioRetirada30 minPronto');
+  expect(loja.lidos).toHaveLength(antes + 1);
+  await expect(linha(page, 47)).toBeFocused();
+  await teclar(page, 'Enter');
+  await tocar(page, 'Cancelar pedido 47');
+  await campo(page, 'Motivo do cancelamento').fill('Cliente desis');
+  loja.pedidos = loja.pedidos.slice(0, 3);
+  await passar(page, 3);
+  await expect(linha(page, 47)).toHaveCount(0);
+  await expect(campo(page, 'Motivo do cancelamento')).toBeFocused();
+  await expect(campo(page, 'Motivo do cancelamento')).toHaveValue('Cliente desis');
+  // The row that opened it is gone: the focus goes to the title.
+  await teclar(page, 'Escape');
+  await expect(titulo(page)).toBeFocused();
+  const esconder = (hidden: boolean) => page.evaluate((valor) => { Object.defineProperty(document, 'hidden', { value: valor, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); }, hidden);
+  await esconder(true);
+  const escondida = loja.lidos.length;
+  await passar(page, 60);
+  loja.pedidos = [];
+  await esconder(false);
+  await expect(page.getByText('Nenhum pedido na fila.')).toBeVisible();
+  expect(loja.lidos).toHaveLength(escondida + 1);
+});
+
+test('uma resposta atrasada não troca a mais nova, e enquanto uma não chega a tela não pede outra', async ({ page, loja }) => {
+  await abrir(page);
+  await abrirPedido(page, 45);
+  const soltar = segurar(loja.desvios, 'GET fila');
+  loja.lidos = [];
+  await passar(page, 9);
+  await expect.poll(() => loja.lidos).toEqual(['fila']);
+  loja.desvios = {};
+  await tocar(page, 'Entregue', { certo: 'Pedido 45 entregue.' });
+  await expect(linhas(page)).toHaveText(POR_ORDEM.slice(1));
+  expect(loja.lidos).toEqual(['fila', 'fila']);
+  soltar({ json: [{ ...loja.pedidos[1], preparo: 'pronto' }] });
+  await page.waitForLoadState('networkidle');
+  await expect(linhas(page)).toHaveText(POR_ORDEM.slice(1));
+});
+
+test('sem conexão a lista fica e a tela diz há quanto tempo está parada, e quando volta o aviso some; sem a primeira resposta, dá para tentar de novo', async ({ page, loja }) => {
+  const parada = (tempo: string) => expect(page.getByRole('status').filter({ hasText: 'Atenção.' })).toHaveText(`Atenção. Sem resposta do sistema há ${tempo}. A lista pode ter mudado, e volta a andar sozinha.`);
+  loja.desvios = { 'GET fila': FORA_DO_AR };
+  await abrir(page);
+  await ler(page, { errado: SEM_CONEXAO });
+  loja.desvios = {};
+  await tocar(page, 'Tentar de novo');
+  await expect(linhas(page)).toHaveText(POR_ORDEM);
+  loja.desvios = { 'GET fila': null };
+  await passar(page, 3);
+  await parada('menos de 1 min');
+  await passar(page, 120);
+  await parada('2 min');
+  await expect(linhas(page)).toHaveText(POR_ORDEM);
+  loja.desvios = {};
+  await passar(page, 3);
+  await expect(page.getByText('Sem resposta')).toHaveCount(0);
+});
+
+test('o endereço abre aquele pedido, acompanha o que a tela abre e fecha, e um que não existe diz isso', async ({ page, loja }) => {
+  loja.desvios = { 'GET pedidos/480': null };
+  await abrir(page, '/fila?pedido=480');
+  await ler(page, { errado: SEM_CONEXAO });
+  loja.desvios = {};
+  await tocar(page, 'Ler o pedido de novo');
+  await expect(janela(page).getByRole('heading', { level: 2 })).toHaveText('Pedido 48');
+  await teclar(page, 'Escape');
+  await expect(page).toHaveURL('/fila');
+  await expect(titulo(page)).toBeFocused();
+  await abrirPedido(page, 42);
+  await expect(page).toHaveURL('/fila?pedido=420');
+  await tocar(page, 'Fechar');
+  await expect(linha(page, 42)).toBeFocused();
+  await abrir(page, '/fila?pedido=999');
+  await ler(page, { errado: 'Pedido não encontrado' });
+  await abrir(page, '/fila?pedido=abc');
+  await expect(janela(page)).toHaveCount(0);
+});
+
+test('o pedido aberto mostra os itens com o que muda em cada um, a taxa, o total, a entrega, quem registrou e como foi pago, com o troco', async ({ page, loja }) => {
+  const partes = (nome: string) => janela(page).locator('section', { has: page.getByRole('heading', { name: nome }) });
+  Object.assign(loja.pedidos[2]!, DIVIDIDO);
+  await abrir(page);
+  await abrirPedido(page, 42);
+  await expect(janela(page).getByRole('list', { name: 'Itens' }).getByRole('listitem')).toHaveText(['1 unX-baconsem cebola · sem tomate · mais Bacon extra · bem passadoR$ 27,00', '2 unRefrigerante lataR$ 18,00']);
+  await expect(janela(page)).toContainText('Entrega · Maria Lima');
+  await expect(partes('Itens')).toContainText('Taxa de entregaR$ 6,00');
+  await expect(janela(page)).toContainText('TotalR$ 51,00');
+  await expect(partes('Entregar em')).toHaveText('Entregar emRua das Flores, 10, CentroApto 31Portão azul(43) 99999-0000');
+  await expect(partes('Pagamento')).toHaveText('PagamentoPixR$ 31,00DinheiroRecebido R$ 50,00, troco R$ 30,00R$ 20,00');
+  await expect(janela(page)).toContainText('Registrado por Ana Souza em 28/12/2026 às 19:11');
+  await tocar(page, 'Fechar');
+  await abrirPedido(page, 48);
+  await expect(partes('Pagamento')).toHaveText('PagamentoAinda não foi pago.');
+  await expect(partes('Entregar em')).toHaveCount(0);
+  await expect(janela(page)).not.toContainText('Taxa de entrega');
+});
+
+test('a janela só oferece o que cabe naquele pedido agora', async ({ page, loja }) => {
+  const [CANCELAR, CORRIGIR, RECEBER] = ['Cancelar pedido 48', 'Corrigir forma de pagamento', 'Receber R$ 51,00'];
+  const casos = [
+    [{}, [CANCELAR, 'Pronto', 'Entregue', RECEBER]], [{ preparo: 'pronto' }, [CANCELAR, 'Entregue', RECEBER]], [{ preparo: 'entregue' }, [CANCELAR, RECEBER]],
+    [PAGO, [CANCELAR, CORRIGIR, 'Pronto', 'Entregue']], [{ ...PAGO, preparo: 'pronto' }, [CANCELAR, CORRIGIR, 'Entregue']], [{ ...PAGO, preparo: 'entregue' }, [CANCELAR, CORRIGIR]], [CANCELADO, []], [{ ...PAGO, ...CANCELADO }, []],
+  ] as const;
+  for (const [como, botoes] of casos) {
+    loja.pedidos = [pedido(48, 8, como)];
+    await abrir(page, '/fila?pedido=480');
+    await expect(janela(page).getByText('Total')).toBeVisible();
+    await expect(acoes(page), JSON.stringify(como)).toHaveText([...botoes]);
+  }
+  // With the register closed nothing can be corrected.
+  Object.assign(loja, { caixa: null, pedidos: [pedido(48, 8, PAGO)] });
+  await abrir(page, '/fila?pedido=480');
+  await expect(acoes(page)).toHaveText([CANCELAR, 'Pronto', 'Entregue']);
+});
+
+test('pronto e entregue fecham a janela e dizem o que houve, e entregar um pedido a receber pergunta antes', async ({ page, loja }) => {
+  await abrir(page);
+  await abrirPedido(page, 48);
+  await tocar(page, 'Pronto', { certo: 'Pedido 48 pronto.' });
+  await expect(linhas(page).nth(1)).toHaveText('Pedido 48João · Mesa 4Balcão8 minProntoA receber');
+  await abrirPedido(page, 48);
+  await expect(page.getByText('Pedido 48 pronto.')).toHaveCount(0);
+  await tocar(page, 'Entregue');
+  await expect(janela(page)).toContainText('O pedido 48 ainda não foi pago: falta receber R$ 51,00. Entregar assim mesmo? Ele continua em Pedidos a receber, no Caixa.');
+  expect(loja.enviados).toHaveLength(1);
+  await tocar(page, ['Voltar ao pedido', 'Entregue', 'Entregar sem receber'], { certo: 'Pedido 48 entregue.' });
+  await expect(linhas(page)).toHaveCount(3);
+  await expect(titulo(page)).toBeFocused();
+  expect(loja.enviados).toEqual([['POST pedidos/480/pronto', null], ['POST pedidos/480/entregue', null]]);
+});
+
+test('receber usa a janela de pagamento, também com o caixa fechado, e volta ao pedido com o troco; corrigir usa a mesma, com PUT', async ({ page, loja }) => {
+  loja.caixa = null;
+  await abrir(page);
+  await abrirPedido(page, 48);
+  await tocar(page, ['Entregue', 'Receber R$ 51,00', 'Abrir caixa com R$ 0,00', 'Dinheiro com troco', 'R$ 60,00', 'Concluir'], { certo: 'Pedido 48 recebido. Troco de R$ 9,00.' });
+  await expect(janela(page)).toHaveCount(1);
+  await expect(janela(page)).toContainText('DinheiroRecebido R$ 60,00, troco R$ 9,00R$ 51,00');
+  await tocar(page, 'Corrigir forma de pagamento');
+  await expect(janela(page).getByRole('heading', { level: 2 })).toHaveText('Corrigir pagamento do pedido 48');
+  await tocar(page, 'Fechar');
+  await tocar(page, ['Corrigir forma de pagamento', 'Pix'], { certo: 'Pagamento do pedido 48 corrigido.' });
+  await expect(janela(page)).toContainText('PixR$ 51,00');
+  await teclar(page, 'Escape');
+  await expect(linha(page, 48)).toBeFocused();
+  await expect(linhas(page).nth(2)).toHaveText('Pedido 48João · Mesa 4Balcão8 minPreparando');
+  expect(loja.enviados.slice(1)).toEqual([['POST pedidos/480/pagamento', { partes: [{ forma: 'dinheiro', valor_centavos: 5100, recebido_centavos: 6000 }] }], ['PUT pedidos/480/pagamento', { partes: [{ forma: 'pix', valor_centavos: 5100 }] }]]);
+  // Closed in another device, the correction cannot be done any more: no window asks to open another register.
+  await abrirPedido(page, 48);
+  await tocar(page, 'Corrigir forma de pagamento');
+  loja.caixa = null;
+  await tocar(page, 'Débito', { errado: FRASES.outroCaixa });
+  await expect(acoes(page)).toHaveText(['Cancelar pedido 48', 'Pronto', 'Entregue']);
+});
+
+test('a aba do dia mostra todos os pedidos, com o motivo e quem cancelou, e dá para escolher outro dia', async ({ page, loja }) => {
+  loja.pedidos = [pedido(48, 8, CANCELADO), pedido(45, 11, { preparo: 'entregue', ...PAGO }), pedido(42, 19)];
+  await abrir(page);
+  await expect(linhas(page)).toHaveCount(1);
+  await page.getByRole('radio', { name: 'Hoje' }).check();
+  await expect(linhas(page)).toHaveText(['Pedido 48Sem nomeBalcão19:22CanceladoCliente desistiu, por Bia LimaR$ 51,00', 'Pedido 45Sem nomeBalcão19:19EntregueR$ 51,00', 'Pedido 42Sem nomeBalcão19:11PreparandoA receberR$ 51,00']);
+  await abrirPedido(page, 48);
+  await expect(janela(page)).toContainText('CancelamentoCliente desistiuO lanche não foi feito.Por Bia Lima, com a senha de Davi Reis, em 28/12/2026 às 19:30');
+  await tocar(page, 'Fechar');
+  loja.desvios = { 'GET pedidos': { json: [] } };
+  await page.getByLabel('Dia', { exact: true }).fill('2026-12-27');
+  await expect(page.getByText('Nenhum pedido neste dia.')).toBeVisible();
+  await expect(page.getByRole('radio', { name: '27/12/2026' })).toBeChecked();
+  await page.getByLabel('Dia', { exact: true }).fill('2026-12-28');
+  await expect(page.getByRole('radio', { name: 'Hoje' })).toBeChecked();
+  expect([...new Set(loja.lidos.filter((lido) => /^pedidos(\?|$)/.test(lido)))]).toEqual(['pedidos', 'pedidos?dia=2026-12-27']);
+});
+
+test('cancelar um pedido não pago pede o motivo e se o lanche foi feito, e diz o que acontece com o estoque e com o dinheiro', async ({ page, loja }) => {
+  await abrir(page);
+  for (const [numero, feito, fim] of [[48, 'Não foi feito', 'voltou'], [42, 'Já foi feito', 'ficou como perda']] as const) {
+    await abrirPedido(page, numero);
+    await tocar(page, `Cancelar pedido ${numero}`);
+    await expect(janela(page)).toContainText(`O pedido ${numero}, de R$ 51,00, será cancelado. Não dá para voltar atrás.`);
+    await expect(janela(page).locator('li')).toHaveText(['Se não foi feito, o que ele tirou do estoque volta.', 'Se já foi feito, o estoque não volta: o que saiu fica como perda.', 'Nos dois casos, não há dinheiro a devolver.']);
+    await expect(campo(page, 'Senha do dono')).toHaveCount(0);
+    await tocar(page, `Cancelar pedido ${numero}`);
+    await expect(campo(page, 'Motivo do cancelamento')).toHaveAccessibleDescription('Escreva o motivo, como “cliente desistiu”.');
+    await expect(campo(page, 'Motivo do cancelamento')).toBeFocused();
+    await teclar(page, 'Pediu errado', 'Enter');
+    await tocar(page, `Cancelar pedido ${numero}`);
+    await expect(janela(page).getByRole('radiogroup')).toHaveAccessibleDescription('Diga se o lanche já foi feito.');
+    await expect(janela(page).getByRole('radio').first()).toBeFocused();
+    await janela(page).getByRole('radio', { name: feito }).check();
+    await tocar(page, `Cancelar pedido ${numero}`, { certo: `Pedido ${numero} cancelado. O que ele tirou do estoque ${fim}. Não há dinheiro a devolver.` });
+    await expect(selos(page)).toHaveText(['Cancelado']);
+    await tocar(page, 'Fechar');
+  }
+  await expect(linhas(page)).toHaveCount(2);
+  expect(loja.enviados).toEqual([[480, false], [420, true]].map(([id, lanche_feito]) => [`POST pedidos/${id}/cancelar`, { motivo: 'Pediu errado', lanche_feito }]));
+});
+
+test('cancelar um pago diz quanto volta e em que forma, e pede ao atendente a senha do dono, que ninguém vê, o navegador não guarda e some com a janela', async ({ page, loja }) => {
+  const senha = campo(page, 'Senha do dono');
+  await abrir(page);
+  await abrirPedido(page, 47);
+  await tocar(page, 'Cancelar pedido 47');
+  await expect(janela(page).locator('li').last()).toHaveText('Nos dois casos, devolva ao cliente R$ 51,00: R$ 31,00 em Pix e R$ 20,00 em dinheiro. O valor sai do caixa aberto.');
+  await preencher(page, 'Veio errado', 'Já foi feito');
+  await tocar(page, 'Cancelar pedido 47');
+  await expect(senha).toHaveAccessibleDescription('Peça ao dono para digitar a senha dele.');
+  await expect(senha).toBeFocused();
+  expect(loja.enviados).toEqual([]);
+  // The browser offers to keep what is in a field of the type "password", whatever its `autocomplete` says.
+  await expect(senha).toHaveCSS('-webkit-text-security', 'disc');
+  await expect(senha).not.toHaveAttribute('type', 'password');
+  for (const [atributo, valor] of [['autocomplete', 'off'], ['spellcheck', 'false'], ['autocapitalize', 'none'], ['autocorrect', 'off']] as const) await expect(senha).toHaveAttribute(atributo, valor);
+  await senha.fill(SENHA_DO_DONO);
+  const guardado = () => page.evaluate(() => JSON.stringify([location.href, history.state, { ...localStorage }, { ...sessionStorage }, document.cookie, document.body.innerText]));
+  for (const [status, frase] of [[403, FRASES.senhaErrada], [429, FRASES.espera], [409, FRASES.semCaixa], [422, FRASES.semDinheiro]] as const) {
+    loja.desvios['POST pedidos/470/cancelar'] = recusa(status, frase);
+    await tocar(page, 'Cancelar pedido 47', { errado: frase });
+    await expect(campo(page, 'Motivo do cancelamento')).toHaveValue('Veio errado');
+    await expect(janela(page).getByRole('radio', { name: 'Já foi feito' })).toBeChecked();
+    expect(await guardado()).not.toContain(SENHA_DO_DONO);
+  }
+  for (const sair of ['Voltar ao pedido', 'Fechar']) {
+    await tocar(page, sair);
+    if (sair === 'Fechar') await abrirPedido(page, 47);
+    await tocar(page, 'Cancelar pedido 47');
+    await expect(senha).toHaveValue('');
+    await senha.fill(SENHA_DO_DONO);
+  }
+  loja.desvios = {};
+  await preencher(page, ' Veio errado ', 'Já foi feito');
+  await tocar(page, 'Cancelar pedido 47', { certo: 'Pedido 47 cancelado. O que ele tirou do estoque ficou como perda. Devolva ao cliente R$ 51,00: R$ 31,00 em Pix e R$ 20,00 em dinheiro.' });
+  await expect(janela(page)).toContainText('Por Ana Souza, com a senha de Davi Reis');
+  expect(await guardado()).not.toContain(SENHA_DO_DONO);
+  expect(await page.content()).not.toContain(SENHA_DO_DONO);
+  expect(loja.enviados.at(-1)).toEqual(['POST pedidos/470/cancelar', { motivo: 'Veio errado', lanche_feito: true, senha_do_dono: SENHA_DO_DONO }]);
+});
+
+test('outro pedido no endereço começa do zero: nem o motivo nem a senha passam de um para o outro', async ({ page, loja: _ }) => {
+  await abrir(page);
+  await abrirPedido(page, 47);
+  await tocar(page, 'Cancelar pedido 47');
+  await preencher(page, 'Veio errado', 'Já foi feito', SENHA_DO_DONO);
+  await page.evaluate(() => { history.pushState({}, '', '/fila?pedido=450'); dispatchEvent(new PopStateEvent('popstate', { state: {} })); });
+  await expect(janela(page).getByRole('heading', { level: 2 })).toHaveText('Pedido 45');
+  await tocar(page, 'Cancelar pedido 45');
+  for (const nome of ['Motivo do cancelamento', 'Senha do dono']) await expect(campo(page, nome)).toHaveValue('');
+});
+
+test('a loja com mais de um dono pede também o e-mail, e o próprio dono cancela um pago sem senha', async ({ page, loja }) => {
+  loja.donos.push('rui@lanchonete.com.br');
+  await abrir(page);
+  await abrirPedido(page, 47);
+  await tocar(page, 'Cancelar pedido 47');
+  await expect(janela(page).getByLabel(/^E-mail/)).toHaveCount(0);
+  await preencher(page, 'Veio errado', 'Não foi feito', SENHA_DO_DONO);
+  await tocar(page, 'Cancelar pedido 47', { errado: FRASES.doisDonos });
+  await campo(page, 'E-mail do dono, se a loja tem mais de um').fill(' davi@lanchonete.com.br ');
+  await tocar(page, 'Cancelar pedido 47', { certo: 'Pedido 47 cancelado. O que ele tirou do estoque voltou. Devolva ao cliente R$ 51,00: R$ 31,00 em Pix e R$ 20,00 em dinheiro.' });
+  expect(loja.enviados.at(-1)![1]).toMatchObject({ senha_do_dono: SENHA_DO_DONO, email_do_dono: 'davi@lanchonete.com.br' });
+
+  await abrir(page, '/fila?pedido=450', 'dono');
+  await tocar(page, 'Cancelar pedido 45');
+  await expect(janela(page).locator('li').last()).toHaveText('Nos dois casos, devolva ao cliente R$ 51,00 em Pix. O valor sai do caixa aberto.');
+  await expect(campo(page, 'Senha do dono')).toHaveCount(0);
+  await preencher(page, 'Veio errado', 'Não foi feito');
+  await tocar(page, 'Cancelar pedido 45', { certo: 'Pedido 45 cancelado. O que ele tirou do estoque voltou. Devolva ao cliente R$ 51,00 em Pix.' });
+  expect(loja.enviados.at(-1)).toEqual(['POST pedidos/450/cancelar', { motivo: 'Veio errado', lanche_feito: false }]);
+});
+
+test('com duas pessoas no mesmo pedido, a tela diz o que a outra fez, mostra o pedido como está e não repete nada', async ({ page, loja }) => {
+  const [do48] = loja.pedidos as [ReturnType<typeof pedido>];
+  await abrir(page);
+  await abrirPedido(page, 48);
+  Object.assign(do48, CANCELADO);
+  await tocar(page, ['Entregue', 'Entregar sem receber'], { errado: FRASES.cancelado });
+  await expect(selos(page)).toHaveText(['Cancelado']);
+  await expect(acoes(page)).toHaveCount(0);
+  await tocar(page, 'Fechar');
+
+  // Paid meanwhile: the same question now says what goes back and asks for the password, with the reason still there.
+  Object.assign(do48, pedido(48, 8));
+  await passar(page, 3);
+  await abrirPedido(page, 48);
+  await tocar(page, 'Cancelar pedido 48');
+  await preencher(page, 'Veio errado', 'Não foi feito');
+  Object.assign(do48, PAGO);
+  await tocar(page, 'Cancelar pedido 48', { errado: FRASES.semSenha });
+  await expect(janela(page).locator('li').last()).toContainText('devolva ao cliente R$ 51,00 em Pix');
+  await expect(campo(page, 'Motivo do cancelamento')).toHaveValue('Veio errado');
+  await campo(page, 'Senha do dono').fill(SENHA_DO_DONO);
+  Object.assign(do48, CANCELADO);
+  await tocar(page, 'Cancelar pedido 48', { errado: FRASES.jaCancelado });
+  await expect(janela(page)).toContainText('Cliente desistiuO lanche não foi feito.Por Bia Lima');
+  await tocar(page, 'Fechar');
+
+  Object.assign(do48, pedido(48, 8));
+  await passar(page, 3);
+  await abrirPedido(page, 48);
+  await tocar(page, 'Receber R$ 51,00');
+  Object.assign(do48, PAGO);
+  await tocar(page, 'Débito', { errado: FRASES.outraForma });
+  await expect(janela(page)).toContainText('PixR$ 51,00');
+  expect(loja.enviados.map(([qual]) => qual)).toEqual(['POST pedidos/480/entregue', 'POST pedidos/480/cancelar', 'POST pedidos/480/cancelar', 'POST pedidos/480/pagamento']);
+});
+
+test('quando a resposta se perde, a tela lê o pedido de novo e diz como ele ficou, sem mandar outra vez', async ({ page, loja }) => {
+  const acoesDoPedido = [
+    ['pronto', 'POST', ['Pronto'], 'Pedido 48 pronto.', 'Não sabemos se o pedido 48 ficou pronto.', 'em preparo e a receber'],
+    ['pagamento', 'POST', ['Receber R$ 51,00', 'Dinheiro com troco', 'R$ 60,00', 'Concluir'], 'Pedido 48 recebido. Troco de R$ 9,00.', 'Não sabemos se o pagamento entrou.', 'em preparo e a receber'],
+    ['pagamento', 'PUT', ['Corrigir forma de pagamento', 'Débito'], 'Pagamento do pedido 48 corrigido.', 'Não sabemos se o pagamento entrou.', 'em preparo e pago'],
+    ['cancelar', 'POST', ['Cancelar pedido 48'], 'Pedido 48 cancelado. O que ele tirou do estoque voltou. Não há dinheiro a devolver.', 'Não sabemos se o pedido 48 foi cancelado.', 'em preparo e a receber'],
+  ] as const;
+  for (const [caminho, metodo, toques, certo, duvida, situacao] of acoesDoPedido) {
+    const chamada = `${metodo} pedidos/480/${caminho}`;
+    const comecar = async (desvios: typeof loja.desvios) => {
+      Object.assign(loja, { enviados: [], desvios: {}, pedidos: [pedido(48, 8, metodo === 'PUT' ? PAGO : {})] });
+      await abrir(page, '/fila?pedido=480');
+      const ultimo = toques.at(-1)!;
+      await tocar(page, caminho === 'cancelar' ? ultimo : toques.slice(0, -1));
+      if (caminho === 'cancelar') await preencher(page, 'Veio errado', 'Não foi feito');
+      loja.desvios = desvios;
+      await tocar(page, ultimo);
+    };
+    await comecar({ [chamada]: 'gravou e caiu' });
+    await deuCerto(page, certo);
+    // It did not enter: nothing is sent again by itself.
+    await comecar({ [chamada]: FORA_DO_AR });
+    await ler(page, { errado: `A resposta se perdeu. O pedido 48 está ${situacao}. Confira antes de tentar de novo.` });
+    expect(loja.enviados, chamada).toHaveLength(1);
+    // With no connection at all nobody knows, and trying again only reads.
+    await comecar({ [chamada]: 'gravou e caiu', 'GET pedidos/480': null });
+    await ler(page, { duvida });
+    loja.desvios = {};
+    await tocar(page, 'Tentar de novo', { certo });
+    expect(loja.enviados, chamada).toHaveLength(1);
+  }
+  expect(loja.caixa).toEqual(ABERTO);
+});

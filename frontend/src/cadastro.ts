@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ErroDaApi } from './api/cliente';
 
 /** Gives the focus to the title of the screen: when it opens, and when what had the focus goes away. */
-export const focarTitulo = () => document.querySelector<HTMLElement>('main h1')?.focus();
+export const focarTitulo = (como?: FocusOptions) => document.querySelector<HTMLElement>('main h1')?.focus(como);
 
 /** A call that failed. Anything else is a mistake of the code, and is not hidden. */
 export function lerFalha(falha: unknown): ErroDaApi {
