@@ -55,6 +55,7 @@ async def test_dono_e_atendente_registram_e_veem_o_pedido_inteiro(client, dono, 
         "id": 1, "numero": 1, "dia": "2026-03-10", "tipo": "retirada", "nome": "Ana", "mesa": None, "preparo": "na_fila", "pagamento": "a_receber", "total_centavos": 8700,
         "criado_em": "2026-03-10T15:00:00Z", "registrado_por": f"{perfil.value} Lanchonete A",
         "itens": [{**xbacon, "unidades": 2, "total_centavos": 4400, "remocoes": ["sem cebola"], "observacao": "bem passado"}, {**refri, "unidades": 3, "total_centavos": 2100, **vazio}, {**xbacon, "unidades": 1, "total_centavos": 2200, **vazio}],
+        "pagamentos": [],
     })
     assert await ver(client, quem, "pedidos/1") == criado.json()
 
