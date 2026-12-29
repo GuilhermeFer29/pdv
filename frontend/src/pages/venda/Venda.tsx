@@ -16,7 +16,7 @@ import { formatarDinheiro } from '../../formato';
 import { useLeitor } from '../../leitor';
 import { contarVenda } from '../../pagamento';
 import { useAssentar, useRepetir } from '../../repetir';
-import { adicionar, escolherProdutos, estaAVenda, juntarIguais, lerRegistrado, listarAbas, montarPedido, porQueNaoRecebe, refazer, somarTudo, verEstoque, type Linha, type Venda as VendaAberta } from '../../venda';
+import { adicionar, escolherProdutos, estaAVenda, juntarIguais, lerItens, lerRegistrado, listarAbas, montarPedido, porQueNaoRecebe, refazer, somarTudo, verEstoque, type Linha, type Venda as VendaAberta } from '../../venda';
 import { useVenda } from '../../vendaAberta';
 import { bastaParaSugerir, useBuscaDeClientes } from '../clientes/buscaDeClientes';
 import { ENDERECO_NOVO } from '../clientes/CamposDoCliente';
@@ -73,9 +73,9 @@ export function Venda() {
   const escolher = (quem: Cliente | null) => { mexer(() => ({ cliente: quem, endereco: quem?.enderecos.length === 1 ? quem.enderecos[0]! : null })); clientes.digitar(''); };
   const ficha = useFichaDeCliente({ ...clientes.tela, atualizar: async () => {} }, clientes.clientes, escolher);
   const cadastrar = () => (parado ? dizer(parado) : ficha.abrir({ ...comecarFicha(clientes.procurada), enderecos: venda.tipo === 'entrega' ? [{ ...ENDERECO_NOVO }] : [] }));
-  const repetir = ({ itens }: PedidoDoCliente) => {
+  const repetir = (pedido: PedidoDoCliente) => {
     if (parado || !catalogo) return dizer(parado);
-    const { linhas: refeitas, faltas } = refazer(linhas, itens.map((item) => ({ ...item, adicionais: item.adicionais.map(({ nome }) => nome) })), catalogo.produtos, (produto) => estoque?.(produto).resta === 0);
+    const { linhas: refeitas, faltas } = refazer(linhas, lerItens(pedido), catalogo.produtos, (produto) => estoque?.(produto).resta === 0);
     mexer(() => ({ linhas: refeitas }));
     if (faltas.length) dizer(`Confira com o cliente: ${faltas.join('; ')}.`);
   };

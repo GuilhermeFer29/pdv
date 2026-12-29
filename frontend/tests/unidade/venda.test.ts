@@ -1,13 +1,14 @@
 import { expect, it } from 'vitest';
+import type { PedidoDoCliente } from '../../src/api/clientes';
 import type { Produto } from '../../src/api/produtos';
-import { aceitaDepois, adicionar, escreverEscolhas, juntarIguais, montarPedido, paraQuem, porQueNaoRecebe, refazer, somar, somarTudo, valorDaLinha, verEstoque, type Linha, type Venda } from '../../src/venda';
+import { acharEnviado, aceitaDepois, adicionar, escreverEscolhas, interromper, juntarIguais, montarPedido, paraQuem, porQueNaoRecebe, refazer, retomar, somar, somarTudo, valorDaLinha, verEstoque, type Linha, type Venda } from '../../src/venda';
 
-const produto = (id: number, nome: string, categoria_id: number | null, mais: object = {}) => ({ id, nome, categoria_id, preco_centavos: 1000, tipo: 'unidade', estoque_minimo: 0, disponivel: null, situacao: 'ok', vendavel: true, ativo: true, receita: [], adicionais: [], ...mais }) as unknown as Produto;
+const produto = (id: number, nome: string, categoria_id: number | null, mais: object = {}) => ({ id, nome, categoria_id, preco_centavos: 1000, tipo: 'unidade', estoque_minimo: 0, disponivel: null, situacao: 'ok', vendavel: true, ativo: true, receita: [], remocoes: [], adicionais: [], ...mais }) as unknown as Produto;
 const LATA = produto(7, 'Refrigerante lata', 2, { preco_centavos: 700, disponivel: 5, estoque_minimo: 2000 });
 const LANCHE = produto(3, 'Pão de açaí', 1, { preco_centavos: 2200, tipo: 'composto', receita: [{ ingrediente_id: 41, quantidade: 50 }], adicionais: [{ nome: 'Bacon extra', preco_centavos: 500, ingrediente_id: 41, quantidade: 50 }] });
 const COMBO = { ...LANCHE, id: 4, nome: 'Combo', categoria_id: 2, disponivel: 4 }; // the same recipe, in a category that controls the stock
 const linha = (de: Produto, unidades = 1, mais: Partial<Linha> = {}): Linha => ({ id: 1, produto: de, unidades, remocoes: [], adicionais: [], observacao: '', ...mais });
-const venda = (mais: Partial<Venda>): Venda => ({ identificador: 'a', tipo: 'balcao', nome: '', mesa: '', cliente: null, endereco: null, taxa: '', linhas: [linha(LATA)], envio: null, ...mais });
+const venda = (mais: Partial<Venda>): Venda => ({ identificador: 'a', tipo: 'balcao', nome: '', mesa: '', cliente: null, endereco: null, taxa: '', quando: 0, linhas: [linha(LATA)], envio: null, ...mais });
 const CASA = { logradouro: 'Rua das Flores', numero: '120', bairro: 'Centro', complemento: '', referencia: '' };
 const MARIA = { id: 31, nome: 'Maria da Silva', telefone: '43999990000', observacao: '', enderecos: [CASA] };
 const entrega = (mais: Partial<Venda> = {}) => venda({ tipo: 'entrega', cliente: MARIA, endereco: CASA, taxa: '8', ...mais });
@@ -69,6 +70,27 @@ it('refaz um pedido pelo cadastro de hoje, junta ao que já está na venda e diz
     [1, 'Refrigerante lata', 700, 2, [], []], [2, 'Pão da casa', 2500, 3, ['sem cebola'], ['Bacon extra']], [3, 'Pão da casa', 2500, 1, ['sem cebola'], []],
   ]);
   expect(faltas).toEqual(['Pão da casa não tem mais “sem tomate”', 'Pão da casa não tem mais “Bacon frito”', 'Refrigerante lata acabou no estoque', 'Combo não está mais à venda', 'Bacon não está mais à venda', 'Pastel não está mais à venda']);
+});
+
+it('o que fica no navegador não tem nada do cadastro de clientes, e a venda volta dele: a que não foi enviada, pelo cadastro de hoje, e a que ficou sem resposta, igual ao que foi', () => {
+  const guardar = (mais: Partial<Venda>) => JSON.parse(JSON.stringify(interromper(entrega({ nome: 'Rosa', quando: 5, linhas: [linha(LANCHE, 2, ESCOLHAS), linha(LATA)], ...mais }))));
+  for (const texto of ['Maria', '4399', 'Flores', '120', 'Centro', 'Rosa']) expect(JSON.stringify(guardar({}))).not.toContain(texto);
+  const hoje = [{ ...LANCHE, preco_centavos: 2500, adicionais: [] }, { ...LATA, ativo: false }];
+  const { venda: volta, faltas } = retomar(guardar({ envio: 'recusado' }), MARIA, hoje, () => false);
+  expect(volta).toMatchObject({ identificador: 'a', tipo: 'entrega', cliente: MARIA, endereco: null, taxa: '8', quando: 5, envio: 'recusado', linhas: [{ unidades: 2, adicionais: [], observacao: 'bem passado' }] });
+  expect([somarTudo(volta), faltas]).toEqual([5800, ['Pão de açaí não tem mais “sem cebola”', 'Pão de açaí não tem mais “Bacon extra”', 'Refrigerante lata não está mais à venda']]);
+  const enviada = guardar({ envio: 'sem resposta' });
+  expect(montarPedido({ ...retomar(enviada, MARIA, hoje, () => true).venda, endereco: CASA })).toEqual({ ...enviada.enviado, endereco: CASA });
+  expect(guardar({ tipo: 'balcao', cliente: null, mesa: '4' })).toMatchObject({ enviado: { nome: 'Rosa', mesa: '4' } });
+});
+
+it('acha entre os últimos pedidos do cliente a entrega que tinha entrado, e não uma igual de outro dia nem outra da mesma hora', () => {
+  const [antes, hora] = [Date.parse('2026-12-28T22:00:00Z'), '2026-12-28T22:00:30Z'];
+  const guardada = interromper(entrega({ quando: antes, linhas: [linha(LANCHE, 1, { ...ESCOLHAS, observacao: 'bem passado ' })] }));
+  const pedido = (id: number, mais = {}, item = {}) => ({ id, tipo: 'entrega', criado_em: hora, total_centavos: 3500, itens: [{ produto_id: 3, nome: 'Pão', unidades: 1, ...ESCOLHAS, adicionais: [{ nome: 'Bacon extra' }], ...item }], ...mais }) as unknown as PedidoDoCliente;
+  const outros = [pedido(1, { criado_em: '2026-12-28T21:50:00Z' }), pedido(2, { tipo: 'retirada' }), pedido(3, { total_centavos: 3400 }), pedido(4, {}, { remocoes: [] })];
+  expect(acharEnviado(outros, guardada)).toBeUndefined();
+  expect(acharEnviado([...outros, pedido(5, { criado_em: '2026-12-28T21:59:00Z' })], guardada)?.id).toBe(5); // the clock of the API is a little behind
 });
 
 it('diz por que não dá para receber, quando dá para receber depois e para quem é o pedido', () => {
