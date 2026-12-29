@@ -293,10 +293,11 @@ class Dia:
                     ganho.update(vendido=(produto.preco + sum(produto.adicionais[extra][0] for extra in extras)) * unidades, custo=produto.custo * unidades)
         for pedido in cancelados:
             perdas.update({(item, pedido.motivo): quantidade for item, quantidade in pedido.baixa.items() if pedido.feito})
+        formas = {forma: (entrou, voltou, entrou - voltou) for forma, (entrou, voltou) in self.dinheiro().items()}
         return {
             # O valor médio vai para o centavo mais perto.
             "resumo": [vendido, len(valem), (2 * vendido + len(valem)) // (2 * len(valem)), sum(pedido.total for pedido in valem if not pedido.partes), sum(pedido.total for pedido in cancelados), sum(pedido.taxa for pedido in valem)],
-            "formas": self.dinheiro(), "tipos": tipos, "horas": horas, "produtos": produtos, "adicionais": adicionais, "perdas": perdas,
+            "formas": formas, "recebido": tuple(map(sum, zip(*formas.values()))), "tipos": tipos, "horas": horas, "produtos": produtos, "adicionais": adicionais, "perdas": perdas,
             "ganho": [ganho["vendido"], ganho["custo"], ganho["vendido"] - ganho["custo"]], "sem_custo": ["Suco"] if produtos["Suco", "unidades"] else [],
             "cancelamentos": sorted(((pedido.numero, pedido.total, pedido.motivo, (self.atendente if pedido.com_senha else self.dono).nome) for pedido in cancelados), reverse=True),
         }
@@ -307,12 +308,22 @@ class Dia:
         visto = await ver(self.client, self.dono, f"relatorios?de={ABERTURA.date()}&ate={ABERTURA.date()}")
 
         def juntar(lista: str, chave: str, *campos: str) -> Counter:
-            return Counter({(linha[chave], campo): linha["vendido_centavos" if campo == "vendido" else campo] for linha in visto[lista] for campo in campos})
+            """Soma as linhas em vez de trocar uma pela outra: a que viesse duas vezes apareceria em dobro."""
+            conta: Counter[tuple] = Counter()
+            for linha in visto[lista]:
+                conta.update({(linha[chave], campo): linha["vendido_centavos" if campo == "vendido" else campo] for campo in campos})
+            return conta
 
+        def recebido(linha: dict) -> tuple[int, int, int]:
+            return linha["recebido_centavos"], linha["devolvido_centavos"], linha["ficou_centavos"]
+
+        perdas: Counter[tuple[str, str]] = Counter()
+        for linha in visto["perdas"]:
+            perdas[linha["nome"], linha["motivo"]] += linha["quantidade"]
         return {
-            "resumo": list(visto["resumo"].values()), "formas": {linha["forma"]: (linha["recebido_centavos"], linha["devolvido_centavos"]) for linha in visto["formas"]},
+            "resumo": list(visto["resumo"].values()), "formas": {linha["forma"]: recebido(linha) for linha in visto["formas"]}, "recebido": recebido(visto["recebido"]),
             "tipos": juntar("tipos", "tipo", "pedidos", "vendido"), "horas": juntar("horas", "hora", "pedidos", "vendido"), "produtos": juntar("produtos", "nome", "unidades", "vendido"), "adicionais": juntar("adicionais", "nome", "unidades", "vendido"),
-            "perdas": Counter({(linha["nome"], linha["motivo"]): linha["quantidade"] for linha in visto["perdas"]}), "ganho": list((visto["ganho"] or dict.fromkeys(("vendido", "custo", "ganho"), 0)).values()), "sem_custo": visto["sem_custo"],
+            "perdas": perdas, "ganho": list((visto["ganho"] or dict.fromkeys(("vendido", "custo", "ganho"), 0)).values()), "sem_custo": visto["sem_custo"],
             "cancelamentos": [(linha["numero"], linha["total_centavos"], linha["motivo"], linha["cancelado_por"]) for linha in visto["cancelamentos"]],
         }
 
