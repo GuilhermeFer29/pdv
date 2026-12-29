@@ -10,7 +10,7 @@ from sqlmodel import func, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.deps import Contexto, buscar_da_loja, da_loja
-from app.models import Customer, Order, OrderItem, Product, StockMovement, Store, TipoMovimento, TipoPedido, User
+from app.models import Customer, Order, OrderItem, Payment, Product, StockMovement, Store, TipoMovimento, TipoPedido, User
 from app.models.base import agora
 from app.schemas.pedidos import PedidoDados, PedidoSaida
 from app.services.estoque import CadastroDaVenda, calcular_baixa, segurar_venda
@@ -42,14 +42,23 @@ def _valor(item: OrderItem) -> int:
     return (item.preco_centavos + sum(adicional["preco_centavos"] for adicional in item.adicionais)) * item.unidades
 
 
+async def partes_que_valem(session: AsyncSession, loja_id: int, *pedidos: int) -> defaultdict[int, list[Payment]]:
+    """As partes do pagamento de cada pedido, na ordem em que foram enviadas. A que foi trocada numa correção fica de fora."""
+    partes = defaultdict(list)
+    for parte in (await session.exec(da_loja(Payment, loja_id).where(Payment.pedido_id.in_(pedidos), Payment.trocado_em.is_(None)).order_by(Payment.id))).all():
+        partes[parte.pedido_id].append(parte)
+    return partes
+
+
 async def _montar(session: AsyncSession, loja_id: int, pedidos: Sequence[Order]) -> list[PedidoSaida]:
-    """Duas consultas, seja um pedido ou vários: os itens e quem registrou."""
-    itens = defaultdict(list)
+    """Três consultas, seja um pedido ou vários: os itens, os pagamentos e quem registrou."""
+    itens, partes = defaultdict(list), await partes_que_valem(session, loja_id, *[pedido.id for pedido in pedidos])
     dos_pedidos = da_loja(OrderItem, loja_id).where(OrderItem.pedido_id.in_([pedido.id for pedido in pedidos]))
     for item in (await session.exec(dos_pedidos.order_by(OrderItem.id))).all():
         itens[item.pedido_id].append(item.model_dump() | {"total_centavos": _valor(item)})
     quem = {usuario.id: usuario.nome for usuario in (await session.exec(da_loja(User, loja_id).where(User.id.in_({pedido.usuario_id for pedido in pedidos})))).all()}
-    return [PedidoSaida.model_validate(pedido.model_dump() | {"registrado_por": quem[pedido.usuario_id], "itens": itens[pedido.id]}) for pedido in pedidos]
+    com_troco = {numero: [parte.model_dump() | {"troco_centavos": None if parte.recebido_centavos is None else parte.recebido_centavos - parte.valor_centavos} for parte in do_pedido] for numero, do_pedido in partes.items()}
+    return [PedidoSaida.model_validate(pedido.model_dump() | {"registrado_por": quem[pedido.usuario_id], "itens": itens[pedido.id], "pagamentos": com_troco.get(pedido.id, [])}) for pedido in pedidos]
 
 
 async def ver_pedido(session: AsyncSession, loja_id: int, pedido_id: int) -> PedidoSaida:

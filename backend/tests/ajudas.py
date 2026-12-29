@@ -119,6 +119,30 @@ async def lancar(client, quem: Acesso, rota: str, produto: dict, quantidade: obj
     return await client.post(f"/api/estoque/{rota}", content=json.dumps(enviado), headers={**quem.cabecalho, "Content-Type": "application/json"})
 
 
+async def enviar(client, quem: Acesso, rota: str, metodo: str = "POST", **campos):
+    """Chama uma rota do caixa ou do pagamento, que não têm cadastro de exemplo. O corpo vai escrito à mão, como em `gravar`, e `FALTA` deixa o campo de fora."""
+    enviado = {campo: valor for campo, valor in campos.items() if valor is not FALTA}
+    return await client.request(metodo, f"/api/{rota}", content=json.dumps(enviado), headers={**quem.cabecalho, "Content-Type": "application/json"})
+
+
+async def vender(client, quem: Acesso, preco_centavos: int, unidades: int = 1) -> int:
+    """Registra um pedido de um produto só, a receber, e devolve o número de registro dele."""
+    produto = (await gravar(client, quem, "produtos", preco_centavos=preco_centavos)).json()
+    return (await gravar(client, quem, **pedir(preco_centavos * unidades, (produto, unidades)))).json()["id"]
+
+
+async def pagar(client, quem: Acesso, pedido_id: int, *partes: tuple, metodo: str = "POST"):
+    """Recebe o pedido ou, com PUT, corrige o pagamento. Cada parte é a forma, o valor e, se houver, o que o cliente entregou."""
+    linhas = [dict(zip(("forma", "valor_centavos", "recebido_centavos"), parte, strict=False)) for parte in partes]
+    return await enviar(client, quem, f"pedidos/{pedido_id}/pagamento", metodo, partes=linhas)
+
+
+async def fechar(client, quem: Acesso, contado: int = 0, caixa_id: int | None = None):
+    """Fecha o caixa aberto da loja ou, com o número, o que o teste disser."""
+    numero = (await ver(client, quem, "caixa"))["id"] if caixa_id is None else caixa_id
+    return await enviar(client, quem, "caixa/fechar", caixa_id=numero, contado_centavos=contado)
+
+
 async def plantar_movimento(quem: Acesso, produto: dict, tipo: str, quantidade: int) -> None:
     """Escreve direto no livro, em nome de `quem`, uma linha que as rotas do estoque não gravam: de venda, de cancelamento, ou de uma loja com o produto de outra."""
     async with app_database.async_session_maker() as session:
