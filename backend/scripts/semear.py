@@ -171,7 +171,7 @@ async def semear_demonstracao() -> str:
         # A mesma trava do `criar_loja`: quem chega junto espera, e encontra o banco ocupado.
         await session.exec(text("LOCK TABLE lojas IN SHARE ROW EXCLUSIVE MODE"))
         if await ler_marca(session) is not None:
-            return "A demonstração já existe. Nada mudou."
+            return "A demonstração já existe. Nada mudou. Para apagar o que foi mexido e trazer o movimento para hoje: python -m scripts.voltar_ao_inicio"
         if (await session.exec(select(Store.id).limit(1))).first() is not None:
             raise Recusa("Este banco já tem uma loja, e a demonstração só nasce num banco vazio, só dela. Nada foi gravado.")
         await criar_demonstracao(session)

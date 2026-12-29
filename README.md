@@ -31,7 +31,7 @@ A senha não aparece na tela nem fica em arquivo. No fim, o comando diz os três
 A **loja de demonstração** é a mesma lanchonete com um mês de vendas inventadas, uma fila de agora e entrada com um toque, sem senha. Ela só existe com `DEMONSTRACAO=sim`, num banco só dela, e a volta ao início se recusa a rodar em qualquer outro. Com o Docker, veja a parte 8 do [docs/instalar.md](docs/instalar.md). Para rodar daqui, na porta 8048:
 
 ```bash
-docker compose exec postgres createdb -U pdv pdv_demonstracao    # só na primeira vez
+docker exec pdv-db createdb -U pdv pdv_demonstracao    # só na primeira vez
 (cd frontend && npm run build)
 export DEMONSTRACAO=sim DATABASE_URL=postgresql+asyncpg://pdv:pdv-local@127.0.0.1:55433/pdv_demonstracao PASTA_DO_SITE="$PWD/frontend/dist"
 (cd backend && uv run alembic upgrade head && uv run python -m scripts.semear --demonstracao && uv run uvicorn app.main:app --port 8048)
