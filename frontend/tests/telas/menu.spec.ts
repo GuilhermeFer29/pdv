@@ -36,6 +36,7 @@ test('depois de entrar, cada perfil vê no menu só as telas que usa e começa n
 });
 
 test('quem abre a tela que o seu perfil não usa lê que ela é do dono, e a API não é chamada', async ({ page, api }) => {
+  test.slow(); // each case opens the site twice
   for (const [perfil, caminho, frase] of [['atendente', '/produtos', 'Esta tela é do dono'], ['atendente', '/loja', 'Esta tela é do dono'], ['atendente', '/relatorios', 'Esta tela é do dono'], ['cozinha', '/relatorios', 'Esta tela é do dono'], ['cozinha', '/fila', 'Esta tela é do dono e do atendente'], ['cozinha', '/clientes', 'Esta tela é do dono e do atendente'], ['cozinha', '/estoque', 'Esta tela é do dono e do atendente'], ['cozinha', '/caixa', 'Esta tela é do dono e do atendente']] as const) {
     api.respostas['/api/eu'] = { json: { ...EU, perfil } };
     await abrirComSessao(page, caminho, { ...SESSAO, perfil });

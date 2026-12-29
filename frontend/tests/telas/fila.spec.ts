@@ -29,8 +29,7 @@ for (const width of [1366, 1024]) {
     await expect(linhas(page)).toHaveCount(20);
     await conferir('Pronto');
     if (width === 1366) await page.screenshot({ path: '../docs/telas/fila.png', animations: 'disabled' });
-    // With many items the window scrolls, and the total and the buttons stay in sight.
-    loja.pedidos[2]!.itens = Array.from({ length: 12 }, () => ENTREGA.itens).flat();
+    loja.pedidos[2]!.itens = Array.from({ length: 12 }, () => ENTREGA.itens).flat(); // the window scrolls, and the total and the buttons stay in sight
     await abrirPedido(page, 42);
     for (const [nome, altura] of [['Cancelar pedido 42', '48px'], ['Pronto', '64px'], ['Entregue', '64px'], ['Receber R$ 51,00', '64px']] as const) {
       await expect(botao(janela(page), nome)).toBeInViewport({ ratio: 1 });
@@ -49,8 +48,7 @@ for (const width of [1366, 1024]) {
     await expect(botao(janela(page), 'Cancelar pedido 47')).toBeInViewport({ ratio: 1 });
     await conferir('Pronto');
     await tocar(page, 'Fechar');
-    // It was at the end of the list, and whoever is there is not taken to the top: neither when it closes nor when its row goes away.
-    const rolagem = () => page.locator('main .overflow-y-auto').first().evaluate((el) => el.scrollTop);
+    const rolagem = () => page.locator('main .overflow-y-auto').first().evaluate((el) => el.scrollTop); // whoever is at the end of the list is not taken to the top, neither when the window closes nor when the row goes away
     await expect(linha(page, 47)).toBeFocused();
     expect(await rolagem()).toBeGreaterThan(300);
     loja.pedidos.splice(3, 1);
@@ -169,6 +167,7 @@ test('o pedido aberto mostra os itens com o que muda em cada um, a taxa, o total
 });
 
 test('a janela só oferece o que cabe naquele pedido agora', async ({ page, loja }) => {
+  test.slow(); // it opens the site nine times
   const [CANCELAR, CORRIGIR, RECEBER] = ['Cancelar pedido 48', 'Corrigir forma de pagamento', 'Receber R$ 51,00'];
   const casos = [
     [{}, [CANCELAR, 'Pronto', 'Entregue', RECEBER]], [{ preparo: 'pronto' }, [CANCELAR, 'Entregue', RECEBER]], [{ preparo: 'entregue' }, [CANCELAR, RECEBER]],
@@ -308,6 +307,7 @@ test('cancelar um pago diz quanto volta e em que forma, e pede ao atendente a se
     loja.desvios['POST pedidos/470/cancelar'] = recusa(status, frase);
     await tocar(page, 'Cancelar pedido 47', { errado: frase });
     await expect(senha).toHaveValue(''); // not even for a second try: someone else may be there by then
+    await expect(senha).toHaveAccessibleDescription(''); // nobody forgot it yet
     await expect(campo(page, 'Motivo do cancelamento')).toHaveValue('Veio errado');
     expect(await guardado()).not.toContain(SENHA_DO_DONO);
   }
@@ -403,7 +403,7 @@ for (const [caminho, metodo, toques, certo, duvida, situacao] of [
     Object.assign(loja, { enviados: [], desvios: {}, pedidos: [pedido(48, 8, metodo === 'PUT' ? PAGO : {}), pedido(42, 19)] });
     await abrir(page, '/fila?pedido=480');
     await agir(page, loja, ...daAcao);
-    await expect.poll(() => loja.enviados).toHaveLength(1);
+    await assentar(page).then(() => expect(loja.enviados).toHaveLength(1));
     loja.desvios = {};
   };
   test(`quando a resposta de ${metodo} ${caminho} se perde, a tela lê o pedido de novo e diz como ele ficou, sem mandar outra vez`, async ({ page, loja }) => {
@@ -420,12 +420,12 @@ for (const [caminho, metodo, toques, certo, duvida, situacao] of [
     await agir(page, loja, {}, { certo });
     expect(loja.enviados).toHaveLength(2);
   });
-  for (const [lugar, resposta] of [['/fila?pedido=420', undefined], ['/fila?pedido=420', recusa(409, FRASES.cancelado)], ['/estoque', undefined], ['/entrar', null]] as const) {
-    test(`quem sai para ${lugar} no meio de ${metodo} ${caminho} fica onde está quando a resposta ${resposta === undefined ? 'chega' : resposta ? 'é uma recusa' : 'se perde'}`, async ({ page, context, loja }) => {
-      const desvios: Loja['desvios'] = {};
-      const soltar = segurar(desvios, chamada);
+  for (const [lugar, como, presa, resposta] of [['/fila?pedido=420', 'chega', chamada, undefined], ['/fila?pedido=420', 'chega e falta ler a lista', 'GET fila', undefined], ['/fila?pedido=420', 'é uma recusa', chamada, recusa(409, FRASES.cancelado)], ['/estoque', 'chega', chamada, undefined], ['/entrar', 'chega', chamada, undefined], ['/entrar', 'se perde e falta ler o pedido', 'GET pedidos/480', undefined]] as const) {
+    test(`quem sai para ${lugar} no meio de ${metodo} ${caminho} fica onde está quando a resposta ${como}`, async ({ page, context, loja }) => {
+      const desvios: Loja['desvios'] = presa === 'GET pedidos/480' ? { [chamada]: null } : {};
+      const soltar = segurar(desvios, presa);
       await comecar(page, loja, desvios);
-      if (lugar === '/entrar') await context.newPage().then((outra) => outra.goto(lugar).then(() => guardar(outra, 'null'))); // the person leaves in another tab
+      if (lugar === '/entrar') await context.newPage().then((outra) => outra.goto('/nada').then(() => guardar(outra, 'null'))); // the person leaves in another tab, in a screen that asks nothing
       else await irPara(page, lugar);
       await expect(page).toHaveURL(lugar);
       if (lugar === '/fila?pedido=420') await abriu(page, 42);
