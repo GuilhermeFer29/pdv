@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page } from '@playwright/test';
-import { conferirRegrasDoDesign, emRgb } from './regras';
+import { abrirPronta, botao, conferirTela, segurar, SEM_CONEXAO, titulo } from './cadastro';
+import { emRgb } from './regras';
 import { abrirComSessao, aviso, DONO, EU, FORA_DO_AR, SESSAO, test as base, type Resposta } from './simulacao';
 
 // The three days of backend/tests/test_relatorios.py, as the API answers them.
@@ -38,23 +39,16 @@ const test = base.extend<{ periodos: Periodos }>({
 test.use({ timezoneId: 'Asia/Tokyo' });
 
 const [HOJE, ONTEM, SEMANA] = ['?de=2026-03-11&ate=2026-03-11', '?de=2026-03-10&ate=2026-03-10', '?de=2026-03-05&ate=2026-03-11'];
-const abrir = async (page: Page, caminho = '/relatorios') => {
-  await abrirComSessao(page, caminho, DONO);
-  await expect(page.getByText('Carregando…')).toHaveCount(0);
-};
+const abrir = (page: Page, caminho = '/relatorios') => abrirPronta(page, caminho, DONO);
 const periodo = (page: Page, nome: string) => page.getByRole('radiogroup', { name: 'Período' }).getByRole('radio', { name: nome, exact: true });
 const linhas = (page: Page, tabela: string) => page.getByRole('table', { name: tabela, exact: true }).locator('tbody tr');
 const bloco = (page: Page, nome: string) => page.locator('section', { has: page.getByRole('heading', { level: 2, name: nome, exact: true }) }).last();
 const numeros = (onde: Locator) => onde.locator('dl > div');
-const ver = (page: Page) => page.getByRole('button', { name: 'Ver estas datas' });
+const ver = (page: Page) => botao(page, 'Ver estas datas');
 
 for (const width of [1366, 1024]) {
   test(`em ${width} px, o relatório cheio, as outras datas, o dia vazio e a falha cumprem as regras do design`, async ({ page, periodos }) => {
-    const conferir = async (verdes: string[]) => {
-      await conferirRegrasDoDesign(page);
-      await expect(page.locator('.bg-primary:visible')).toHaveText(verdes);
-      expect(await page.evaluate(() => document.documentElement.scrollWidth), 'nada passa da largura da tela').toBe(width);
-    };
+    const conferir = (verdes: string[]) => conferirTela(page, page.locator('body'), verdes);
     await page.setViewportSize({ width, height: 768 });
     await abrir(page, '/relatorios?periodo=7-dias');
     await conferir([]);
@@ -203,8 +197,7 @@ test('dia sem venda diz isso, sem parecer erro, e ainda mostra o dinheiro que en
 });
 
 test('enquanto o novo período não chega a tela não mostra os números do anterior, e a falha deixa tentar de novo ou escolher outro', async ({ page, periodos }) => {
-  let responder = (_: Resposta) => {};
-  periodos.respostas[ONTEM] = new Promise((resolve) => { responder = resolve; });
+  const responder = segurar(periodos.respostas, ONTEM);
   await abrir(page);
   await periodo(page, 'Ontem').click();
   await expect(page.getByText('Carregando…')).toBeVisible();
@@ -212,23 +205,30 @@ test('enquanto o novo período não chega a tela não mostra os números do ante
 
   periodos.respostas[SEMANA] = null;
   await periodo(page, '7 dias').click();
-  await expect(aviso(page)).toHaveText('Não deu certo. Não foi possível falar com o sistema. Confira a internet e tente de novo.');
+  await expect(aviso(page)).toHaveText(`Não deu certo. ${SEM_CONEXAO}`);
   // The answer that comes late is of a period that nobody is looking at.
   responder({ json: VAZIO });
   await page.waitForLoadState('networkidle');
   await expect(page.getByText('Nenhuma venda')).toHaveCount(0);
+  // Nor does the failure stay over another period, which is still on its way.
+  segurar(periodos.respostas, '?de=2026-03-01&ate=2026-03-11');
+  await periodo(page, 'Este mês').click();
+  await expect(page.getByText('Carregando…')).toBeVisible();
+  await expect(aviso(page)).toHaveCount(0);
+  await periodo(page, '7 dias').click();
+  await expect(aviso(page)).toBeVisible();
   periodos.respostas[SEMANA] = { json: RELATORIO };
-  await page.getByRole('button', { name: 'Tentar de novo' }).click();
+  await botao(page, 'Tentar de novo').click();
   await expect(numeros(bloco(page, 'Resumo'))).toHaveCount(6);
   await expect(aviso(page)).toHaveCount(0);
-  await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
+  await expect(titulo(page)).toBeFocused();
 });
 
 test('quem não é o dono lê que a tela é dele, e nenhum número é pedido', async ({ page, api, periodos }) => {
   for (const perfil of ['atendente', 'cozinha']) {
     api.respostas['/api/eu'] = { json: { ...EU, perfil } };
     await abrirComSessao(page, '/relatorios', { ...SESSAO, perfil });
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Esta tela é do dono');
+    await expect(titulo(page)).toHaveText('Esta tela é do dono');
     await expect(page.getByRole('link', { name: 'Relatórios' })).toHaveCount(0);
     await page.waitForLoadState('networkidle');
   }

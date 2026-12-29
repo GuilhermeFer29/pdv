@@ -8,7 +8,7 @@ import { formatarDia } from '../../formato';
 import { Contas } from './Contas';
 import { OPCOES, OutrasDatas, usePeriodo } from './Periodo';
 
-/** It lives as long as its period: another one starts from "Carregando…", and never under the numbers of the one before. */
+/** It lives as long as its period: another one starts from "Carregando…", and never under the numbers or the failure of the one before. That is why it says both, and not the Page. */
 function DoPeriodo({ de, ate }: { de: string; ate: string }) {
   const { dados, pagina: { loading, failure } } = useCadastro(useCallback(() => verRelatorio(de, ate), [de, ate]));
   return (
@@ -20,7 +20,7 @@ function DoPeriodo({ de, ate }: { de: string; ate: string }) {
   );
 }
 
-/** How much the store sold, received, earned and lost. The period stays on the screen while its numbers arrive, so the Page does not hear about the loading: it would hide everything. */
+/** How much the store sold, received, earned and lost. The period stays on the screen, with the focus, while its numbers arrive. */
 export function Relatorios() {
   const { opcao, de, ate, escolher, verDatas } = usePeriodo();
   return (
