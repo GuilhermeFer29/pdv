@@ -56,7 +56,7 @@ Há também o cadastro de **clientes**, com endereços e últimos pedidos, e a t
 
 O caminho é pelo Docker, porque ele é a única coisa a instalar: o resto vem dentro dele. No fim, você terá a loja das fotos, com um mês de vendas, e entra sem senha. Só foi testado em Linux.
 
-**1. Instale o Docker**, na versão 25 ou mais nova, pela [página oficial](https://docs.docker.com/engine/install/), e deixe 5 GB livres no disco. Depois rode, uma vez só:
+**1. Instale o Docker**, na versão 25 ou mais nova, pela [página oficial](https://docs.docker.com/engine/install/), e deixe 5 GB livres no disco. De memória, o sistema inteiro usa cerca de 110 MB. Depois rode, uma vez só:
 
 ```bash
 sudo systemctl enable --now docker    # liga o Docker agora e sempre que o computador ligar
@@ -146,12 +146,14 @@ cp -n backend/.env.example backend/.env
 sed -i "s/^JWT_SECRET=$/JWT_SECRET=$(python3 -c 'import secrets; print(secrets.token_urlsafe(48))')/" backend/.env
 ```
 
-**3. Crie as tabelas e a loja de exemplo.** O segundo comando pede uma senha, que não aparece enquanto você digita, e no fim mostra os três e-mails de entrada:
+**3. Crie as tabelas e a loja de exemplo.** O segundo comando pede uma senha e, no fim, mostra os três e-mails de entrada:
 
 ```bash
 (cd backend && uv run alembic upgrade head)
 (cd backend && IFS= read -rsp "Escolha uma senha de 8 letras ou mais: " SENHA_INICIAL && echo && export SENHA_INICIAL && uv run python -m scripts.semear)
 ```
+
+Assim a senha não aparece na tela nem fica em arquivo. Se preferir, escreva a `SENHA_INICIAL` no `backend/.env`, rode só `(cd backend && uv run python -m scripts.semear)` e depois apague a linha.
 
 **4. Ligue a API** e, em outro terminal, **o site**:
 
@@ -165,7 +167,7 @@ sed -i "s/^JWT_SECRET=$/JWT_SECRET=$(python3 -c 'import secrets; print(secrets.t
 
 O site abre em http://localhost:5173, e a API responde em http://127.0.0.1:8000/api/saude. Sempre que baixar código novo, rode de novo o `alembic upgrade head`.
 
-Mudar uma tabela, trocar uma senha esquecida e refazer as fotos: [docs/desenvolver.md](docs/desenvolver.md). Onde fica cada coisa: [o guia do código](.agents/skills/where-code-goes/SKILL.md). As cores, letras e medidas saem todas do [DESIGN.md](DESIGN.md).
+Mudar uma tabela, trocar uma senha esquecida (`scripts.nova_senha`) e refazer as fotos: [docs/desenvolver.md](docs/desenvolver.md). Onde fica cada coisa: [o guia do código](.agents/skills/where-code-goes/SKILL.md). As cores, letras e medidas saem todas do [DESIGN.md](DESIGN.md).
 
 ## Testar
 

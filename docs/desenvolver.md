@@ -4,7 +4,7 @@ Como ligar tudo pela primeira vez está no [README](../README.md#desenvolver). R
 
 ## A loja de exemplo
 
-O `scripts.semear` cria a "Lanchonete Modelo", com produtos, estoque, clientes e três usuários: dono, atendente e cozinha. Digitada no terminal, a senha não aparece na tela nem fica em arquivo. Se preferir, escreva a `SENHA_INICIAL` no `backend/.env` e rode só `(cd backend && uv run python -m scripts.semear)`; depois apague a linha, porque nada mais a usa. Se ela estiver nos dois lugares, vale a do terminal.
+O `scripts.semear` cria a "Lanchonete Modelo", com produtos, estoque, clientes e três usuários: dono, atendente e cozinha. Se a `SENHA_INICIAL` estiver no terminal e no `backend/.env`, vale a do terminal. Depois de criar a loja, nada mais a usa.
 
 Rodar de novo não muda nada, e ele se recusa se o banco já tiver outra loja: não é para banco de verdade.
 
